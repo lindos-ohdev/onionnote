@@ -66,7 +66,8 @@ class StreamFetchOutcome {
  * WebDAV 同步供应方。
  *
  * 清单的读写走 @ohos.http，优先存放在隐藏目录 `.onionnote/manifest.json`
- * （兼容只读旧版根目录 `mysidian-manifest.json`），避免污染 Obsidian 文件树；
+ * （只读回退兼容改名前 `.mysidian/manifest.json` 与更早的根目录
+ * `mysidian-manifest.json`，旧清单绝不写入/删除），避免污染 Obsidian 文件树；
  * 目录真实枚举优先 Depth: infinity 单请求全库 PROPFIND（fnOS 实测支持，
  * 把每轮同步的带认证请求降到 1 个），不支持时回退逐层 Depth:1；
  * 严格屏蔽 `.obsidian`、`.trash`、`conflicts` 及非同步扩展名；
@@ -75,6 +76,11 @@ class StreamFetchOutcome {
 export class WebDavProvider implements SyncProvider {
   private static readonly MANIFEST: string = '.onionnote/manifest.json';
   private static readonly MANIFEST_DIR: string = '.onionnote';
+  /**
+   * 改名前（MySidian）的清单位置：只读回退，绝不写入或删除——
+   * 旧版应用若仍在他处使用，其清单与远端数据必须原样保留。
+   */
+  private static readonly OLD_MANIFEST: string = '.mysidian/manifest.json';
   private static readonly LEGACY_MANIFEST: string = 'mysidian-manifest.json';
   private static readonly MAX_PROPFIND_DEPTH: number = 8;
   private static readonly PROPFIND_CONCURRENCY: number = 1;
@@ -468,14 +474,23 @@ export class WebDavProvider implements SyncProvider {
     await this.putManifest(updated);
   }
 
-  /** 读取远端清单条目；优先 `.onionnote/manifest.json`，不存在时只读兼容旧版根目录清单。 */
+  /**
+   * 读取远端清单条目；优先 `.onionnote/manifest.json`，不存在时依次只读回退
+   * 旧版 `.mysidian/manifest.json`（改名前应用写入）与更早的根目录
+   * `mysidian-manifest.json`。回退源只用于读取已知内容哈希（三方比较与
+   * 跨版本共存），写入一律走新位置，旧清单保持原样。
+   */
   private async listManifest(): Promise<RemoteEntry[]> {
     const primaryUrl: string = `${this.baseUrl}/${WebDavProvider.encodePath(WebDavProvider.MANIFEST)}`;
     let response: http.HttpResponse = await this.request(primaryUrl, http.RequestMethod.GET,
       http.HttpDataType.STRING);
     let fromPrimary: boolean = response.responseCode === 200;
     if (response.responseCode === 404) {
-      const legacyUrl: string = `${this.baseUrl}/${WebDavProvider.LEGACY_MANIFEST}`;
+      const oldUrl: string = `${this.baseUrl}/${WebDavProvider.encodePath(WebDavProvider.OLD_MANIFEST)}`;
+      response = await this.request(oldUrl, http.RequestMethod.GET, http.HttpDataType.STRING);
+    }
+    if (response.responseCode === 404) {
+      const legacyUrl: string = `${this.baseUrl}/${WebDavProvider.encodePath(WebDavProvider.LEGACY_MANIFEST)}`;
       response = await this.request(legacyUrl, http.RequestMethod.GET, http.HttpDataType.STRING);
     }
     if (response.responseCode === 404) {

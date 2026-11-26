@@ -119,6 +119,8 @@ export class SyncEngine {
   /** 单轮触发批量软删除确认的比例阈值（百分比，按基线总数 >= 10 启用）。 */
   public static readonly BULK_TRASH_PERCENT_THRESHOLD: number = 30;
   private static readonly IGNORE_FILE: string = '.onionnoteignore';
+  /** 改名前的忽略文件名：只读回退（zip 导入旧仓库时规则不丢失），不写入。 */
+  private static readonly LEGACY_IGNORE_FILE: string = '.mysidianignore';
 
   private provider: SyncProvider | null = null;
   private status: SyncStatus = new SyncStatus();
@@ -1078,14 +1080,17 @@ export class SyncEngine {
   }
 
   private static loadIgnoreRules(vaultRoot: string): string[] {
-    const ignorePath: string = `${vaultRoot}/${SyncEngine.IGNORE_FILE}`;
-    try {
-      if (fileIo.accessSync(ignorePath)) {
-        const content: string = fileIo.readTextSync(ignorePath);
-        return SyncPathGuard.parseIgnoreRules(content);
+    const candidates: string[] = [SyncEngine.IGNORE_FILE, SyncEngine.LEGACY_IGNORE_FILE];
+    for (const name of candidates) {
+      const ignorePath: string = `${vaultRoot}/${name}`;
+      try {
+        if (fileIo.accessSync(ignorePath)) {
+          const content: string = fileIo.readTextSync(ignorePath);
+          return SyncPathGuard.parseIgnoreRules(content);
+        }
+      } catch (error) {
+        LOG.warn(`read ${name} failed`);
       }
-    } catch (error) {
-      LOG.warn(`read ${SyncEngine.IGNORE_FILE} failed`);
     }
     return [];
   }

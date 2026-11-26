@@ -188,6 +188,12 @@ export default function syncEngineTest() {
       expect(SyncPathGuard.isSafeSyncPath('.obsidian/app.json')).assertFalse();
       expect(SyncPathGuard.isSafeSyncPath('.trash/deleted.md')).assertFalse();
       expect(SyncPathGuard.isSafeSyncPath('.onionnote/manifest.json')).assertFalse();
+      // 改名前旧版应用的远端清单与忽略文件：必须受保护，新应用绝不写入、上传或软删。
+      expect(SyncPathGuard.isSafeSyncPath('.mysidian/manifest.json')).assertFalse();
+      expect(SyncPathGuard.isSafeSyncPath('.mysidianignore')).assertFalse();
+      expect(SyncPathGuard.isSafeSyncPath('.onionnoteignore')).assertFalse();
+      expect(SyncPathGuard.isIgnoredDirName('.mysidian')).assertTrue();
+      expect(SyncPathGuard.isIgnoredDirName('.onionnote')).assertTrue();
       expect(SyncPathGuard.isSafeSyncPath('.git/HEAD')).assertFalse();
       expect(SyncPathGuard.isSafeSyncPath('conflicts/2026_note.md')).assertFalse();
       expect(SyncPathGuard.isSafeSyncPath('docs/board.canvas')).assertTrue();

@@ -171,6 +171,10 @@ export struct SyncSettingsSheet {
               .fontColor($r('app.color.design_on_accent'))
               .margin({ top: 10, bottom: 8 })
               .onClick(() => {
+                if (this.vault.rootPath.length === 0) {
+                  this.toast($r('app.string.design_need_vault'));
+                  return;
+                }
                 this.onSyncNow();
               })
 
