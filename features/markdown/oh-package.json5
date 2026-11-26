@@ -1,7 +1,7 @@
 {
   "name": "@ohos/markdown",
   "version": "1.0.0",
-  "description": "mysidian markdown parser and native renderer.",
+  "description": "onionnote markdown parser and native renderer.",
   "main": "Index.ets",
   "author": "",
   "license": "Apache-2.0",

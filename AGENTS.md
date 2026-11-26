@@ -24,7 +24,7 @@ devecocli run --skip-build               # 装机运行（必须先 build 成功
 
 ### 发布与提交前安全自检约定
 
-- 发布新版本时，GitHub Release 仅上传**未签名**安装包（`default-default-unsigned.hap`，重命名为 `mysidian-x.y.z-unsigned.hap`），严禁公开附带 `-signed.hap`（注：`v0.1.0`、`v0.1.1`、`v0.2.0`、`v0.6.0`、`v1.1.0` 等早期历史 Release 曾附带过 `-signed.hap`，现已严格禁止）。
+- 发布新版本时，GitHub Release 仅上传**未签名**安装包（`default-default-unsigned.hap`，重命名为 `onionnote-x.y.z-unsigned.hap`），严禁公开附带 `-signed.hap`（注：`v0.1.0`、`v0.1.1`、`v0.2.0`、`v0.6.0`、`v1.1.0` 等早期历史 Release 曾附带过 `-signed.hap`，现已严格禁止）。
 - 创建 Release 走 GitHub REST API：`git credential fill`（输入需 LF 文件重定向，PowerShell 管道 CRLF 会报错）取 token；body 用 `[System.IO.File]::ReadAllText` 读入（PS 5.1 的 `Get-Content` 字符串带 PSPath 属性导致 422）。
 - **提交与发版前必须自检**：检查 `git diff --cached`、新增文件及产出 `.hap` 包内条目，确保不含 `agconnect-services.json`、私钥/证书、凭据、本机绝对路径或个人隐私邮箱；Git 提交作者保持使用 noreply 邮箱，如工作区存在无关本地改动，须在干净隔离的 tag worktree 中打包发布以保证源码与产物一致。
 
@@ -37,7 +37,7 @@ devecocli run --skip-build               # 装机运行（必须先 build 成功
 | MatePad Pro 13 平板模拟器 | `127.0.0.1:5559` | 2880x1920，宽屏固定面板形态 |
 | 真机（无线调试） | `192.168.3.149:42073` | 端口可能变化；`hdc tconn <ip:port>` 重连（nova 14 Ultra） |
 
-- 启动应用：`hdc -t <dev> shell aa start -a DefaultAbility -b com.mrs.mysidian`（**没有** EntryAbility，用错报 10104001）。
+- 启动应用：`hdc -t <dev> shell aa start -a DefaultAbility -b com.mrsong.onionnote`（**没有** EntryAbility，用错报 10104001）。
 - 多设备在线时 devecocli 子命令必须带 `--device`。
 - 用户要求：**UI 功能验证尽量在三台模拟器上都做**。
 - **模拟器端口会变**：`devecocli emulator list` 的 Name↔Serial 映射以实际输出为准（2026-11-11 实测 5555=Mate 90 Pro、5557=Mate X7、5559=MatePad，与本文旧表相反）。
@@ -54,7 +54,7 @@ devecocli run --skip-build               # 装机运行（必须先 build 成功
 
 ### 模拟器专属技巧（userdebug）
 
-- 可直接访问应用沙箱：`hdc shell ls /data/app/el2/100/base/com.mrs.mysidian/haps/default/files/vaults/<id>_<name>/`；**真机不行**。
+- 可直接访问应用沙箱：`hdc shell ls /data/app/el2/100/base/com.mrsong.onionnote/haps/default/files/vaults/<id>_<name>/`；**真机不行**。
 - 测试数据注入：`hdc file send 本地.md 沙箱内已有笔记路径` 覆盖内容 → `aa force-stop` → 重启应用。必须**覆盖 DB 中已登记的笔记**，新文件不会被索引。
 - 真机锁屏自动解锁：power-shell wakeup + setmode 602 → 双击屏重试人脸 → 上滑。
 

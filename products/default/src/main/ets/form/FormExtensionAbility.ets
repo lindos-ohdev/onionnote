@@ -4,7 +4,7 @@ import { Want } from '@kit.AbilityKit';
 import { Logger } from '@ohos/common';
 import { VaultManager, VaultPath } from '@ohos/vault';
 
-const LOG: Logger = new Logger('MySidianForm');
+const LOG: Logger = new Logger('OnionNoteForm');
 
 /** 服务卡片数据：今日日记摘要 + 未完成任务。 */
 class FormCardData {
@@ -62,7 +62,7 @@ export default class FormExtensionAbility extends BaseFormExtensionAbility {
   /** 占位数据（同步返回，避免卡片空白）。 */
   private buildPlaceholder(): formBindingData.FormBindingData {
     const data: FormCardData = new FormCardData();
-    data.title = 'MySidian';
+    data.title = '洋葱笔记';
     data.dailyNote = '加载中…';
     return formBindingData.createFormBindingData(data);
   }
@@ -70,7 +70,7 @@ export default class FormExtensionAbility extends BaseFormExtensionAbility {
   /** 读取仓库：今日日记摘要 + 未完成任务。 */
   private async buildRealData(): Promise<FormCardData> {
     const data: FormCardData = new FormCardData();
-    data.title = 'MySidian';
+    data.title = '洋葱笔记';
     const now: Date = new Date();
     const pad = (value: number): string => value < 10 ? `0${value}` : `${value}`;
     data.updatedAt = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ` +

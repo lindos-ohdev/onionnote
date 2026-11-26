@@ -4,7 +4,7 @@ import { NoteRow, SearchHit, SearchQuery, TagRef } from '@ohos/domain';
 import { Logger } from '@ohos/common';
 import { FuzzyMatcher, NoteDao, SearchDao, TagDao } from '@ohos/vault';
 
-const LOG: Logger = new Logger('MySidianSearchVM');
+const LOG: Logger = new Logger('OnionNoteSearchVM');
 
 /**
  * 搜索与导航视图模型：全文搜索、快速切换器。

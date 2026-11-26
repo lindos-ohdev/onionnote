@@ -1,7 +1,7 @@
 {
   "name": "@ohos/vault",
   "version": "1.0.0",
-  "description": "mysidian vault storage, index and search.",
+  "description": "onionnote vault storage, index and search.",
   "main": "Index.ets",
   "author": "",
   "license": "Apache-2.0",

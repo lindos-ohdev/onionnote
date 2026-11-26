@@ -6,7 +6,7 @@ import { RemoteEntry, RemoteTrashStatus, SyncConfig, SyncPathGuard, SyncProvider
 import { Logger } from '@ohos/common';
 import { STREAM_HARD_CAP_BYTES, SyncOversizedError, isDeclaredOverCap, isStreamOverCap } from '../SyncLimits';
 
-const LOG: Logger = new Logger('MySidianWebDav');
+const LOG: Logger = new Logger('OnionNoteWebDav');
 
 /** 远端清单文件（JSON）原始结构。 */
 class WebDavManifestRaw {
@@ -65,7 +65,7 @@ class StreamFetchOutcome {
 /**
  * WebDAV 同步供应方。
  *
- * 清单的读写走 @ohos.http，优先存放在隐藏目录 `.mysidian/manifest.json`
+ * 清单的读写走 @ohos.http，优先存放在隐藏目录 `.onionnote/manifest.json`
  * （兼容只读旧版根目录 `mysidian-manifest.json`），避免污染 Obsidian 文件树；
  * 目录真实枚举优先 Depth: infinity 单请求全库 PROPFIND（fnOS 实测支持，
  * 把每轮同步的带认证请求降到 1 个），不支持时回退逐层 Depth:1；
@@ -73,8 +73,8 @@ class StreamFetchOutcome {
  * 远端删除优先通过 WebDAV `MOVE` 移入 `.trash/`，绝不发出裸 HTTP `DELETE`。
  */
 export class WebDavProvider implements SyncProvider {
-  private static readonly MANIFEST: string = '.mysidian/manifest.json';
-  private static readonly MANIFEST_DIR: string = '.mysidian';
+  private static readonly MANIFEST: string = '.onionnote/manifest.json';
+  private static readonly MANIFEST_DIR: string = '.onionnote';
   private static readonly LEGACY_MANIFEST: string = 'mysidian-manifest.json';
   private static readonly MAX_PROPFIND_DEPTH: number = 8;
   private static readonly PROPFIND_CONCURRENCY: number = 1;
@@ -447,7 +447,7 @@ export class WebDavProvider implements SyncProvider {
     this.manifestSnapshotKey = nextKey;
   }
 
-  /** 增量更新 `.mysidian/manifest.json` 中的单个条目（冲突确认覆盖远端后调用）。 */
+  /** 增量更新 `.onionnote/manifest.json` 中的单个条目（冲突确认覆盖远端后调用）。 */
   public async patchManifestEntry(entry: RemoteEntry): Promise<void> {
     WebDavProvider.assertSafeSyncPath(entry.path);
     const current: RemoteEntry[] = await this.listManifest();
@@ -468,7 +468,7 @@ export class WebDavProvider implements SyncProvider {
     await this.putManifest(updated);
   }
 
-  /** 读取远端清单条目；优先 `.mysidian/manifest.json`，不存在时只读兼容旧版根目录清单。 */
+  /** 读取远端清单条目；优先 `.onionnote/manifest.json`，不存在时只读兼容旧版根目录清单。 */
   private async listManifest(): Promise<RemoteEntry[]> {
     const primaryUrl: string = `${this.baseUrl}/${WebDavProvider.encodePath(WebDavProvider.MANIFEST)}`;
     let response: http.HttpResponse = await this.request(primaryUrl, http.RequestMethod.GET,

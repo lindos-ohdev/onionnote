@@ -2,7 +2,7 @@ import { relationalStore } from '@kit.ArkData';
 import { common } from '@kit.AbilityKit';
 import { Logger } from '@ohos/common';
 
-const LOG: Logger = new Logger('MySidianDb');
+const LOG: Logger = new Logger('OnionNoteDb');
 
 /**
  * 关系型数据库入口。
@@ -52,7 +52,7 @@ export class DbHelper {
       return;
     }
     const config: relationalStore.StoreConfig = {
-      name: 'mysidian.db',
+      name: 'onionnote.db',
       securityLevel: relationalStore.SecurityLevel.S1
     };
     const store: relationalStore.RdbStore = await relationalStore.getRdbStore(context, config);

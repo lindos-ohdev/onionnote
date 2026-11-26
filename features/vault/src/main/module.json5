@@ -2,7 +2,7 @@
   "module": {
     "name": "vault",
     "type": "har",
-    "description": "mysidian vault storage and index",
+    "description": "onionnote vault storage and index",
     "deviceTypes": [
       "phone",
       "tablet",

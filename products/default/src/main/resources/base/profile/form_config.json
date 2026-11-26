@@ -1,7 +1,7 @@
 {
   "forms": [
     {
-      "name": "MySidianCard",
+      "name": "OnionNoteCard",
       "description": "今日日记与待办任务速览",
       "src": "./ets/form/cards/FormCard.ets",
       "uiSyntax": "arkts",

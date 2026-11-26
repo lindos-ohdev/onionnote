@@ -5,7 +5,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '@ohos/common';
 import { VaultManager } from '@ohos/vault';
 
-const LOG: Logger = new Logger('MySidianShare');
+const LOG: Logger = new Logger('OnionNoteShare');
 
 /** 分享面板扩展：把系统分享的内容存为 Markdown 笔记。 */
 export default class ShareExtensionAbility extends BaseShareExtensionAbility {

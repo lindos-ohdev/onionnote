@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="doc/screenshots/app-icon.png" width="96" alt="MySidian 应用图标"/>
+<img src="doc/screenshots/app-icon.png" width="96" alt="洋葱笔记 应用图标"/>
 
-# MySidian
+# 洋葱笔记（OnionNote）
 
 **HarmonyOS NEXT 原生 · 本地优先 · 双链 Markdown 知识库应用**
 
@@ -25,7 +25,7 @@
 | 项目 | 说明 |
 |---|---|
 | **发布版本** | `v1.5.0`（`versionCode: 1000700`） |
-| **应用包名** | `com.mrs.mysidian` |
+| **应用包名** | `com.mrsong.onionnote` |
 | **入口与扩展能力** | `DefaultAbility`、桌面服务卡片（`FormExtensionAbility`）、系统文本分享与「打开方式」（`ShareExtensionAbility` / `skills`）、备份恢复（`DefaultBackupAbility`） |
 | **适配设备形态** | 手机（Phone）、折叠屏 / 阔直屏（Foldable）、平板（Tablet）与 PC / 2in1 键盘操作 |
 | **系统与构建工具** | HarmonyOS API 24+（`targetSdkVersion 26.0.0` / `compatible 6.1.1`），`hvigor` / `devecocli` |
@@ -176,14 +176,14 @@
 - **硬件级凭据加密与证书开关**：
   - 基于 HarmonyOS `@kit.AssetStoreKit`（`SecretStore`）加密存储 WebDAV 凭据，支持自定义 CA 证书导入及在「新建仓库」/「同步设置」独立开启自签名 HTTPS 跳过证书校验开关。
 - **全类型知识库附件双向同步与防误删保护**：
-  - 通过 `SyncFileFilter` 统一管理双向同步范围：除 Markdown 笔记与图片外，全面支持 **PDF、Office 文档（`docx/doc/xlsx/xls/pptx/ppt`）、文本数据（`txt/csv/tsv/rtf/odt/epub`）、音视频（`mp3/m4a/wav/ogg/aac/flac/mp4/mov/webm`）与白板文件（`excalidraw/canvas`）** 经 WebDAV 二进制通道双向同步，同时严密拦截 `.zip`/`.tmp`/`.db` 与 `.obsidian/`/`.trash/`/`.mysidian/`/`.git/`。
+  - 通过 `SyncFileFilter` 统一管理双向同步范围：除 Markdown 笔记与图片外，全面支持 **PDF、Office 文档（`docx/doc/xlsx/xls/pptx/ppt`）、文本数据（`txt/csv/tsv/rtf/odt/epub`）、音视频（`mp3/m4a/wav/ogg/aac/flac/mp4/mov/webm`）与白板文件（`excalidraw/canvas`）** 经 WebDAV 二进制通道双向同步，同时严密拦截 `.zip`/`.tmp`/`.db` 与 `.obsidian/`/`.trash/`/`.onionnote/`/`.git/`。
   - 采用干跑安全闸门、逐文件断点基线落盘、`mtime + size` 哈希缓存、`WebDAV MOVE` 至 `.trash/` 软删（兼容异常 502 自动降级处理），以及 `HEAD` 二次探测与本地 `TRASH_LOCAL` 决策，防止跨设备删除后同步自动恢复；0 字节空笔记不误判 401 冷却；双端冲突提供 LCS 行级 Diff 审阅。
 - **定时与手动 zip 快照备份**：
   - 打开仓库每 24 小时自动留存沙箱 zip 快照（保留最近 5 份），支持在设置中一键备份、恢复或导出完整桌面 Obsidian 兼容 zip。
 
 ### 六、全场景多端生态融合
 - **物理键盘快捷键（平板 / 2in1）**：`Ctrl+S` 保存、`Ctrl+E` 切换编辑/阅读、`Ctrl+F` 页内查找替换、`Ctrl+N` 新建笔记、`Ctrl+P` 命令面板、`Ctrl+O` 快速切换笔记。
-- **系统「打开方式」预览与生态集成**：支持从系统文件管理器或第三方应用通过「打开方式」直接唤醒 MySidian（冷/热启动）只读预览外部 `.md` / `.markdown` 文件并一键导入当前库或新建仓库；内置 Canvas 手写画板、桌面长按快捷方式、桌面服务卡片（`FormExtensionAbility`）与系统分享面板接收（`ShareExtensionAbility`）。
+- **系统「打开方式」预览与生态集成**：支持从系统文件管理器或第三方应用通过「打开方式」直接唤醒洋葱笔记（冷/热启动）只读预览外部 `.md` / `.markdown` 文件并一键导入当前库或新建仓库；内置 Canvas 手写画板、桌面长按快捷方式、桌面服务卡片（`FormExtensionAbility`）与系统分享面板接收（`ShareExtensionAbility`）。
 
 ---
 
@@ -286,10 +286,10 @@ devecocli build --build-mode release
 
 # 4. 安装到真机或模拟器并启动
 hdc install -r products/default/build/default/outputs/default/default-default-signed.hap
-hdc shell aa start -a DefaultAbility -b com.mrs.mysidian
+hdc shell aa start -a DefaultAbility -b com.mrsong.onionnote
 ```
 
-> Release 分发仅提供未签名包 `mysidian-1.5.0-unsigned.hap`（不分发开发者调试签名证书产物）；如需自行安装，请在 DevEco Studio 中配置个人签名证书重签安装，或直接从源码构建运行。
+> Release 分发仅提供未签名包 `onionnote-1.5.0-unsigned.hap`（不分发开发者调试签名证书产物）；如需自行安装，请在 DevEco Studio 中配置个人签名证书重签安装，或直接从源码构建运行。
 
 ---
 

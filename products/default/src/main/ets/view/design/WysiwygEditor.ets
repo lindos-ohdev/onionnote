@@ -40,7 +40,7 @@ export class WysiwygEditorBridge {
  */
 @ComponentV2
 export struct WysiwygEditor {
-  public static readonly EDITOR_ID: string = 'mysidian_wysiwyg_rich';
+  public static readonly EDITOR_ID: string = 'onionnote_wysiwyg_rich';
 
   @Param initialMarkdown: string = '';
   @Param docKey: string = '';

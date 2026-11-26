@@ -187,7 +187,7 @@ export default function syncEngineTest() {
       expect(SyncPathGuard.isSafeSyncPath('.obsidian/plugins/dataview/README.md')).assertFalse();
       expect(SyncPathGuard.isSafeSyncPath('.obsidian/app.json')).assertFalse();
       expect(SyncPathGuard.isSafeSyncPath('.trash/deleted.md')).assertFalse();
-      expect(SyncPathGuard.isSafeSyncPath('.mysidian/manifest.json')).assertFalse();
+      expect(SyncPathGuard.isSafeSyncPath('.onionnote/manifest.json')).assertFalse();
       expect(SyncPathGuard.isSafeSyncPath('.git/HEAD')).assertFalse();
       expect(SyncPathGuard.isSafeSyncPath('conflicts/2026_note.md')).assertFalse();
       expect(SyncPathGuard.isSafeSyncPath('docs/board.canvas')).assertTrue();
@@ -209,7 +209,7 @@ export default function syncEngineTest() {
       expect(SyncFileFilter.isSyncable('backup.zip')).assertFalse();
     });
 
-    it('parses and matches .mysidianignore rules cleanly', 0, () => {
+    it('parses and matches .onionnoteignore rules cleanly', 0, () => {
       const rules: string[] = SyncPathGuard.parseIgnoreRules(
         '# comment\nTemplates/\n*.excalidraw\n/Inbox/scratch.md\n');
       expect(rules.length).assertEqual(3);

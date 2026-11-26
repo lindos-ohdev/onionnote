@@ -2,7 +2,7 @@
   "module": {
     "name": "domain",
     "type": "har",
-    "description": "mysidian domain models",
+    "description": "onionnote domain models",
     "deviceTypes": [
       "phone",
       "tablet",

@@ -2,7 +2,7 @@
   "module": {
     "name": "markdown",
     "type": "har",
-    "description": "mysidian markdown parser and renderer",
+    "description": "onionnote markdown parser and renderer",
     "deviceTypes": [
       "phone",
       "tablet",

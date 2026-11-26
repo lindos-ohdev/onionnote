@@ -340,7 +340,7 @@ export class WysiwygEditorEngine {
   public requestFocus(): void {
     if (this.uiCtx !== null) {
       try {
-        this.uiCtx.getFocusController().requestFocus('mysidian_wysiwyg_rich');
+        this.uiCtx.getFocusController().requestFocus('onionnote_wysiwyg_rich');
       } catch (error) {
       }
     }

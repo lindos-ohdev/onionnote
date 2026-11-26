@@ -3,7 +3,7 @@ import { zlib, BusinessError } from '@kit.BasicServicesKit';
 import { common } from '@kit.AbilityKit';
 import { Logger } from '@ohos/common';
 
-const LOG: Logger = new Logger('MySidianZip');
+const LOG: Logger = new Logger('OnionNoteZip');
 
 /**
  * 仓库归档导入导出。

@@ -3,7 +3,7 @@ import { util } from '@kit.ArkTS';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from './Logger';
 
-const LOG: Logger = new Logger('MySidianSecret');
+const LOG: Logger = new Logger('OnionNoteSecret');
 
 /** Asset Store 返回「条目已存在」的错误码。 */
 const ERR_DUPLICATED: number = 24000003;

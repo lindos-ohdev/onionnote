@@ -1,14 +1,14 @@
 import { hilog } from '@kit.PerformanceAnalysisKit';
 
 /**
- * 轻量日志封装，tag 可自定义，默认 MySidian。
+ * 轻量日志封装，tag 可自定义，默认 OnionNote。
  */
 export class Logger {
   private readonly prefix: string;
   private readonly domain: number = 0xFF00;
   private readonly format: string = '%{public}s';
 
-  constructor(tag: string = 'MySidian') {
+  constructor(tag: string = 'OnionNote') {
     this.prefix = tag;
   }
 

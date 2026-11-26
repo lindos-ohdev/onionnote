@@ -32,7 +32,7 @@ export class SyncConfig {
   username: string = '';
   password: string = '';
   /** 远端根目录（相对服务器） */
-  remoteRoot: string = 'mysidian';
+  remoteRoot: string = 'onionnote';
   /** 自定义 CA 证书路径（PEM），用于自签名服务器 */
   caCertPath: string = '';
   /** 跳过 HTTPS 证书校验（不安全，仅自用服务器建议开启） */

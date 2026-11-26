@@ -9,7 +9,7 @@ import { ConflictResolver } from './ConflictResolver';
 import { WebDavProvider } from '../provider/WebDavProvider';
 import { MAX_SYNC_FILE_BYTES, SyncOversizedError } from '../SyncLimits';
 
-const LOG: Logger = new Logger('MySidianSync');
+const LOG: Logger = new Logger('OnionNoteSync');
 
 /**
  * 远端新文件拉取并发数。
@@ -118,7 +118,7 @@ export class SyncEngine {
   public static readonly BULK_TRASH_COUNT_THRESHOLD: number = 10;
   /** 单轮触发批量软删除确认的比例阈值（百分比，按基线总数 >= 10 启用）。 */
   public static readonly BULK_TRASH_PERCENT_THRESHOLD: number = 30;
-  private static readonly IGNORE_FILE: string = '.mysidianignore';
+  private static readonly IGNORE_FILE: string = '.onionnoteignore';
 
   private provider: SyncProvider | null = null;
   private status: SyncStatus = new SyncStatus();
@@ -232,7 +232,7 @@ export class SyncEngine {
 
   /**
    * 仅当用户在冲突界面明确点击「保留本地并覆盖远端」时调用：
-   * 推送本地文件到远端、增量更新 `.mysidian/manifest.json`，并把该路径基线收敛为 synced。
+   * 推送本地文件到远端、增量更新 `.onionnote/manifest.json`，并把该路径基线收敛为 synced。
    */
   public async pushConflictKeepLocal(vault: VaultInfo, config: SyncConfig,
     conflict: SyncConflict, context: common.Context): Promise<void> {

@@ -4,7 +4,7 @@ import { Logger } from '@ohos/common';
 import { LinkDao } from '../db/LinkDao';
 import { VaultPath } from './VaultPath';
 
-const LOG: Logger = new Logger('MySidianLinkRewrite');
+const LOG: Logger = new Logger('OnionNoteLinkRewrite');
 
 /**
  * 双链重写：笔记改名后，把其它笔记正文中指向旧名的 [[旧名]] 改写为 [[新名]]。

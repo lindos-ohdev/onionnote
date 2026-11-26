@@ -4398,7 +4398,7 @@ struct DesignIndex {
     this.syncVm.username = request.username.trim();
     this.syncVm.password = request.password;
     const root: string = request.remoteRoot.trim();
-    this.syncVm.remoteRoot = root.length > 0 ? root : 'mysidian';
+    this.syncVm.remoteRoot = root.length > 0 ? root : 'onionnote';
     this.syncVm.skipCertVerify = request.skipCertVerify;
     this.syncVm.autoSync = true;
     await this.syncVm.save();

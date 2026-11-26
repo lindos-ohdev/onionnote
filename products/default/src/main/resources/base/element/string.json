@@ -2,19 +2,19 @@
   "string": [
     {
       "name": "module_desc",
-      "value": "MySidian application module"
+      "value": "OnionNote application module"
     },
     {
       "name": "ability_desc",
-      "value": "MySidian entry ability"
+      "value": "OnionNote entry ability"
     },
     {
       "name": "ability_label",
-      "value": "MySidian"
+      "value": "洋葱笔记"
     },
     {
       "name": "app_title",
-      "value": "MySidian"
+      "value": "洋葱笔记"
     },
     {
       "name": "action_import_vault",
@@ -122,7 +122,7 @@
     },
     {
       "name": "sync_root_placeholder",
-      "value": "mysidian"
+      "value": "onionnote"
     },
     {
       "name": "sync_auto",
@@ -354,7 +354,7 @@
     },
     {
       "name": "welcome_title",
-      "value": "欢迎使用 MySidian"
+      "value": "欢迎使用洋葱笔记"
     },
     {
       "name": "welcome_desc",
@@ -810,7 +810,7 @@
     },
     {
       "name": "form_card_title",
-      "value": "MySidian 速记"
+      "value": "洋葱笔记 速记"
     },
     {
       "name": "msg_history_rolled_back",
@@ -954,7 +954,7 @@
     },
     {
       "name": "design_onboard_title",
-      "value": "欢迎使用 MySidian"
+      "value": "欢迎使用洋葱笔记"
     },
     {
       "name": "design_onboard_sub",
@@ -1170,7 +1170,7 @@
     },
     {
       "name": "sync_obsidian_guard_desc",
-      "value": "自动跳过 .obsidian/ 插件配置与非笔记附件，清单置于 .mysidian/；冲突时保留远端原样；本地删除仅移入远端 .trash/（绝不硬删）。"
+      "value": "自动跳过 .obsidian/ 插件配置与非笔记附件，清单置于 .onionnote/；冲突时保留远端原样；本地删除仅移入远端 .trash/（绝不硬删）。"
     },
     {
       "name": "sync_status_success_detail",

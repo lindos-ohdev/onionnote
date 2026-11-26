@@ -52,8 +52,8 @@ export class SyncFileFilter {
 
 /**
  * 同步路径安全防火墙（Obsidian 共存保护）：
- * 拒绝任何隐藏目录/文件（.obsidian、.trash、.git、.mysidian 等）、冲突备份目录
- * 与非同步扩展名进入上传、覆盖、移动或删除队列，同时支持可选的 .mysidianignore 规则。
+ * 拒绝任何隐藏目录/文件（.obsidian、.trash、.git、.onionnote 等）、冲突备份目录
+ * 与非同步扩展名进入上传、覆盖、移动或删除队列，同时支持可选的 .onionnoteignore 规则。
  */
 export class SyncPathGuard {
   /** 与点目录同等受保护的特殊目录名（小写比较）。 */
@@ -109,7 +109,7 @@ export class SyncPathGuard {
     return true;
   }
 
-  /** 解析 `.mysidianignore` 文本为规范化规则数组（忽略空行与 `#` 注释）。 */
+  /** 解析 `.onionnoteignore` 文本为规范化规则数组（忽略空行与 `#` 注释）。 */
   public static parseIgnoreRules(content: string): string[] {
     const lines: string[] = content.split(/\r?\n/);
     const rules: string[] = [];

@@ -1,7 +1,7 @@
 {
   "name": "@ohos/common",
   "version": "1.0.0",
-  "description": "mysidian shared utilities and UI components.",
+  "description": "onionnote shared utilities and UI components.",
   "main": "Index.ets",
   "author": "",
   "license": "Apache-2.0",

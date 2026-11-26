@@ -227,7 +227,7 @@ export struct SettingsSheet {
           .borderRadius(14)
           .border({ width: 1, color: $r('app.color.design_stroke') })
         Column({ space: 2 }) {
-          Text('MySidian')
+          Text('洋葱笔记')
             .fontSize(20)
             .fontWeight(FontWeight.Bold)
             .fontColor($r('app.color.design_text_primary'))

@@ -2,7 +2,7 @@
   "module": {
     "name": "sync",
     "type": "har",
-    "description": "mysidian sync service",
+    "description": "onionnote sync service",
     "deviceTypes": [
       "phone",
       "tablet",

@@ -14,7 +14,7 @@ import { DemoNote, DemoVaultContent } from './DemoVaultContent';
 import { FileHistory } from './FileHistory';
 import { TemplateEngine } from './TemplateEngine';
 
-const LOG: Logger = new Logger('MySidianVault');
+const LOG: Logger = new Logger('OnionNoteVault');
 
 /**
  * 仓库管理器：负责沙箱内的仓库目录、文件读写、导入导出与元数据索引。

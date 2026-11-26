@@ -14,8 +14,8 @@ import { AttachmentResolver, BlockDao, DbHelper, DiffLine, FileHistory, FileStat
   TemplateRenderResult, TrashFolderResult, VaultBackupInfo, VaultManager, VaultPath } from '@ohos/vault';
 import { AbilityContextHolder } from '../defaultability/AbilityContextHolder';
 
-const LOG: Logger = new Logger('MySidianVM');
-const PREFERENCE_STORE: string = 'mysidian_preferences';
+const LOG: Logger = new Logger('OnionNoteVM');
+const PREFERENCE_STORE: string = 'onionnote_preferences';
 const RECENT_LOG_KEY: string = 'recent_note_log';
 const RECENT_LOG_LIMIT: number = 100;
 

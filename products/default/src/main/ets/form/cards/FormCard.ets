@@ -12,7 +12,7 @@ struct FormCard {
   build() {
     Column() {
       Row() {
-        Text('MySidian')
+        Text('洋葱笔记')
           .fontSize(14)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.design_text_primary'))

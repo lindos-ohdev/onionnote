@@ -6,7 +6,7 @@
       "icon": "$media:layered_image",
       "wants": [
         {
-          "bundleName": "com.mrs.mysidian",
+          "bundleName": "com.mrsong.onionnote",
           "moduleName": "default",
           "abilityName": "DefaultAbility",
           "parameters": {
@@ -21,7 +21,7 @@
       "icon": "$media:layered_image",
       "wants": [
         {
-          "bundleName": "com.mrs.mysidian",
+          "bundleName": "com.mrsong.onionnote",
           "moduleName": "default",
           "abilityName": "DefaultAbility",
           "parameters": {
@@ -36,7 +36,7 @@
       "icon": "$media:layered_image",
       "wants": [
         {
-          "bundleName": "com.mrs.mysidian",
+          "bundleName": "com.mrsong.onionnote",
           "moduleName": "default",
           "abilityName": "DefaultAbility",
           "parameters": {

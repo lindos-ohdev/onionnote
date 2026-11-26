@@ -2,7 +2,7 @@ import { fileIo, hash } from '@kit.CoreFileKit';
 import { VaultInfo } from '@ohos/domain';
 import { Logger } from '@ohos/common';
 
-const LOG: Logger = new Logger('MySidianConflict');
+const LOG: Logger = new Logger('OnionNoteConflict');
 
 /**
  * 冲突处理：在保持远端不动的前提下，把远端冲突版本另存为本地冲突副本，

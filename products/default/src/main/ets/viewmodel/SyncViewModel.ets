@@ -7,10 +7,10 @@ import { Logger, SecretStore } from '@ohos/common';
 import { DiffLine, FileHistory } from '@ohos/vault';
 import { SyncEngine } from '@ohos/sync';
 
-const LOG: Logger = new Logger('MySidianSyncVM');
+const LOG: Logger = new Logger('OnionNoteSyncVM');
 
 /** WebDAV 密码在系统加密存储（Asset Store）中的别名。 */
-const PASSWORD_ALIAS: string = 'mysidian_webdav_password';
+const PASSWORD_ALIAS: string = 'onionnote_webdav_password';
 
 /**
  * 同步视图模型：配置持久化、同步执行与状态展示。
@@ -20,7 +20,7 @@ export class SyncViewModel {
   @Trace serverUrl: string = '';
   @Trace username: string = '';
   @Trace password: string = '';
-  @Trace remoteRoot: string = 'mysidian';
+  @Trace remoteRoot: string = 'onionnote';
   @Trace caCertPath: string = '';
   @Trace skipCertVerify: boolean = false;
   @Trace autoSync: boolean = false;
@@ -42,7 +42,7 @@ export class SyncViewModel {
   private confirmArmedAt: number = 0;
   private lastProblemAlertAt: number = 0;
   private lastConflictSignature: string = '';
-  private static readonly STORE: string = 'mysidian_sync';
+  private static readonly STORE: string = 'onionnote_sync';
   private static readonly EDIT_DEBOUNCE_MS: number = 1500;
   private static readonly PASSIVE_COOLDOWN_MS: number = 20000;
   private static readonly SILENT_RETRY_MS: number = 8000;
@@ -93,7 +93,7 @@ export class SyncViewModel {
       const url: preferences.ValueType = await store.get('serverUrl', '');
       const user: preferences.ValueType = await store.get('username', '');
       const legacyPass: preferences.ValueType = await store.get('password', '');
-      const root: preferences.ValueType = await store.get('remoteRoot', 'mysidian');
+      const root: preferences.ValueType = await store.get('remoteRoot', 'onionnote');
       const cert: preferences.ValueType = await store.get('caCertPath', '');
       const skipCert: preferences.ValueType = await store.get('skipCertVerify', false);
       const auto: preferences.ValueType = await store.get('autoSync', false);

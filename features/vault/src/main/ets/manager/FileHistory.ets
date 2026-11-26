@@ -5,7 +5,7 @@ import { VaultInfo } from '@ohos/domain';
 import { Logger } from '@ohos/common';
 import { VaultPath } from './VaultPath';
 
-const LOG: Logger = new Logger('MySidianHistory');
+const LOG: Logger = new Logger('OnionNoteHistory');
 
 /** 一条历史快照。 */
 export class HistorySnapshot {
