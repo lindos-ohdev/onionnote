@@ -16,9 +16,9 @@ export enum SettingsSheetMode {
  */
 @ComponentV2
 export struct SettingsSheet {
-  private static readonly GITHUB_URL: string = 'https://github.com/3586135/mysidian';
-  private static readonly RELEASES_URL: string = 'https://github.com/3586135/mysidian/releases';
-  private static readonly LICENSE_URL: string = 'https://github.com/3586135/mysidian/blob/main/LICENSE';
+  private static readonly GITHUB_URL: string = 'https://github.com/lindos-ohdev/onionnote';
+  private static readonly RELEASES_URL: string = 'https://github.com/lindos-ohdev/onionnote/releases';
+  private static readonly LICENSE_URL: string = 'https://github.com/lindos-ohdev/onionnote/blob/main/LICENSE';
 
   @Param vm: VaultViewModel = new VaultViewModel();
   @Param mode: number = SettingsSheetMode.APPEARANCE;
