@@ -1,7 +1,7 @@
 {
   "app": {
     "bundleName": "com.mrsong.onionnote",
-    "vendor": "example",
+    "vendor": "mrsong",
     "versionCode": 1000705,
     "versionName": "1.5.5",
     "buildVersion": "13",

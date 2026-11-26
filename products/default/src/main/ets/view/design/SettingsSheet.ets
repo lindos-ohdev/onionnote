@@ -17,7 +17,6 @@ export enum SettingsSheetMode {
 @ComponentV2
 export struct SettingsSheet {
   private static readonly GITHUB_URL: string = 'https://github.com/lindos-ohdev/onionnote';
-  private static readonly RELEASES_URL: string = 'https://github.com/lindos-ohdev/onionnote/releases';
   private static readonly LICENSE_URL: string = 'https://github.com/lindos-ohdev/onionnote/blob/main/LICENSE';
 
   @Param vm: VaultViewModel = new VaultViewModel();
@@ -263,10 +262,6 @@ export struct SettingsSheet {
       Column() {
         this.groupedRow($r('sys.symbol.doc_text'), $r('app.string.about_github'), '', (): void => {
           this.vm.openExternalLink(SettingsSheet.GITHUB_URL);
-        })
-        this.insetDivider()
-        this.groupedRow($r('sys.symbol.arrow_clockwise'), $r('app.string.about_check_update'), '', (): void => {
-          this.vm.openExternalLink(SettingsSheet.RELEASES_URL);
         })
         this.insetDivider()
         this.groupedRow($r('sys.symbol.doc_plaintext'), $r('app.string.about_license'), '', (): void => {
