@@ -1,6 +1,6 @@
 # 开发状态与设计决策
 
-> 最后更新：2026-11-24。本文档记录各里程碑的功能实现、关键设计决策、验证状态与已知问题，供后续开发（含 AI 协作）快速接续。
+> 最后更新：2026-11-27。本文档记录各里程碑的功能实现、关键设计决策、验证状态与已知问题，供后续开发（含 AI 协作）快速接续。
 
 ## 里程碑历史（git 提交）
 
@@ -17,6 +17,14 @@
 | v0.5.0 | **安全、性能与生产力增强**：Asset Store 密码硬件级加密、DB v4 同步哈希缓存、冲突处理中心、FTS5 自愈 + BM25 排序、未链接提及 RDB 化、页内查找替换、文件树节点操作菜单、图片全屏缩放预览、应用内主题切换 |
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
+
+## 近期变更（2026-11-27，隐私政策浮层接线：AGC 上架合规最后一环）
+
+承接 2026-11-26 的 `95b48d9`（PrivacyGateOverlay 组件 + PRIVACY.md + 19 条文案），本轮完成接线（`a16db82`）：
+
+- **首启强制同意门槛**：`DesignIndex.aboutToAppear` 重构为先查 `VaultViewModel.hasAgreedPrivacy`（preferences `onionnote_preferences`、键 `privacyAgreed`，读失败按未同意）；同意→`startAppInit`（searchVm.setContext、syncVm.init、vm.init、AbilityContextHolder 回调注册、darkModeListener 全部后移），未同意→`showPrivacyGate` 全屏浮层遮蔽 + `onBackPress` 拦截返回键。「不同意」= `AbilityContextHolder.context.terminateSelf()` 退出应用；「同意」= 持久化后关门槛再 `startAppInit`——同意前不初始化任何数据、不建立网络连接（华为上架合规要求）。
+- **设置内可持续访问**：SettingsSheet 关于页开源分组新增「隐私政策」行（`sys.symbol.lock_shield`），打开 `showPrivacyPolicy` 查看模式浮层（viewOnly：右上角 X、无同意/不同意按钮），返回键动画关闭。
+- 验证：`devecocli check arkts` 4 文件 0 错误、单测 markdown 80/80 + vault 24/24 + default 47/47、签名构建成功；**三台模拟器全流程实测通过**——5555 Mate 90 Pro 窄屏（首启门槛→不同意退出→重启门槛重现→同意进入→重启跳过门槛（持久化）→关于页入口→查看浮层→返回键关闭）、5557 Mate X7 展开宽屏（门槛全屏遮蔽无拉伸、同意进入）、5559 MatePad 横屏（居中布局无错位、同意进入）。
 
 ## 近期变更（2026-11-26，dataview 勾选冻结行修复 + 编辑态点标题改名）
 
