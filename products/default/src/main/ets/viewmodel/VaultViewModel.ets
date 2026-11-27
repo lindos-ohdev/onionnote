@@ -302,6 +302,31 @@ export class VaultViewModel {
     }
   }
 
+  /** 读取隐私政策同意状态（首启门槛，早于 init() 调用；读取失败按未同意处理）。 */
+  public async hasAgreedPrivacy(context: common.Context): Promise<boolean> {
+    try {
+      const store: preferences.Preferences = await preferences.getPreferences(context,
+        PREFERENCE_STORE);
+      const value: preferences.ValueType = await store.get('privacyAgreed', false);
+      return value === true;
+    } catch (error) {
+      LOG.error('read privacy consent failed');
+      return false;
+    }
+  }
+
+  /** 同意隐私政策并持久化（此后才允许初始化数据与网络）。 */
+  public async agreePrivacy(context: common.Context): Promise<void> {
+    try {
+      const store: preferences.Preferences = await preferences.getPreferences(context,
+        PREFERENCE_STORE);
+      await store.put('privacyAgreed', true);
+      await store.flush();
+    } catch (error) {
+      LOG.error('save privacy consent failed');
+    }
+  }
+
   private async loadPreferences(context: common.Context): Promise<void> {
     try {
       const store: preferences.Preferences = await preferences.getPreferences(context,

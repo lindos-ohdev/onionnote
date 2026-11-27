@@ -1021,6 +1021,10 @@
       "value": "不同意并退出"
     },
     {
+      "name": "about_privacy",
+      "value": "隐私政策"
+    },
+    {
       "name": "design_files_empty",
       "value": "还没有笔记，点按右下角 + 开始创作"
     },

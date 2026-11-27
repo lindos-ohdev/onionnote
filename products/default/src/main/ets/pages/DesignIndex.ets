@@ -1,5 +1,5 @@
 import { curves, KeyboardAvoidMode, mediaquery, window } from '@kit.ArkUI';
-import { ConfigurationConstant } from '@kit.AbilityKit';
+import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { picker } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { SyncState, TagRef } from '@ohos/domain';
@@ -10,6 +10,7 @@ import { TrashSheet } from '../view/design/TrashSheet';
 import { VaultManagerSheet } from '../view/design/VaultManagerSheet';
 import { TreeItemMenuSheet } from '../view/design/TreeItemMenuSheet';
 import { ImagePreviewOverlay } from '../view/design/ImagePreviewOverlay';
+import { PrivacyGateOverlay } from '../view/design/PrivacyGateOverlay';
 import {
   HomeBookCoverCard,
   HomeBookmarkNoteCard,
@@ -239,6 +240,11 @@ struct DesignIndex {
   private fabLongPressTimer: number = -1;      // FAB 防误触标志的延时清除定时器
   @Local showSyncPanel: boolean = false;   // 同步设置浮层（全局，首页/工作台共用）
   @Local settingsSheetMode: number = SettingsSheetMode.NONE; // 外观与维护浮层模式（-1 关闭 / 0 外观与阅读 / 1 备份与维护）
+
+  // 首启隐私政策门槛（未同意前遮蔽全部 UI，数据与网络初始化推迟到同意之后）
+  @Local showPrivacyGate: boolean = false;
+  // 设置内隐私政策查看浮层（关于页入口，viewOnly 模式右上角关闭）
+  @Local showPrivacyPolicy: boolean = false;
   @Local showVaultManager: boolean = false; // 仓库管理浮层（全局，首页/工作台共用）
   @Local homeMenuPath: string = '';        // 首页长按/更多操作菜单目标路径
   @Local homeMenuIsDir: boolean = false;   // 首页操作菜单目标是否目录
@@ -326,8 +332,23 @@ struct DesignIndex {
       return;
     }
     this.loadWindowInsets();
-    this.searchVm.setContext(context);
     this.vm.attachUi(this.getUIContext());
+    // 上架合规：隐私政策未同意前不初始化任何数据、不建立任何网络连接。
+    this.vm.hasAgreedPrivacy(context).then((agreed: boolean): void => {
+      if (this.disposed) {
+        return;
+      }
+      if (agreed) {
+        this.startAppInit(context);
+      } else {
+        this.showPrivacyGate = true;
+      }
+    });
+  }
+
+  /** 同意隐私政策后的完整启动链（数据初始化与网络连接均在此之后才发生）。 */
+  private startAppInit(context: common.Context): void {
+    this.searchVm.setContext(context);
     this.syncVm.init(context).then((): void => {
       this.syncReady = true;
       this.restartAutoSyncTimer();
@@ -379,6 +400,33 @@ struct DesignIndex {
     this.darkModeListener = this.getUIContext().getMediaQuery().matchMediaSync('(dark-mode: true)');
     this.darkModeListener.on('change', (result: mediaquery.MediaQueryResult) => {
       this.rebuildGraphLayout();
+    });
+  }
+
+  /** 首启隐私门槛：同意 → 持久化后进入正常启动链。 */
+  private handlePrivacyAgree(): void {
+    const context = this.getUIContext().getHostContext();
+    if (context === undefined) {
+      LOG.error('host context is unavailable');
+      return;
+    }
+    this.vm.agreePrivacy(context).then((): void => {
+      if (this.disposed) {
+        return;
+      }
+      this.showPrivacyGate = false;
+      this.startAppInit(context);
+    });
+  }
+
+  /** 首启隐私门槛：不同意 → 退出应用（合规要求：未同意不得使用）。 */
+  private handlePrivacyDisagree(): void {
+    const abilityContext: common.UIAbilityContext | undefined = AbilityContextHolder.context;
+    if (abilityContext === undefined) {
+      return;
+    }
+    abilityContext.terminateSelf().catch((error: BusinessError): void => {
+      LOG.error(`terminate self failed: ${error.message}`);
     });
   }
 
@@ -450,6 +498,15 @@ struct DesignIndex {
 
   /** 系统返回键：工作台 → 信号下发工作台返回链；首页 → 依次关闭浮层/抽屉 → 清目录筛选 → 默认退出。 */
   onBackPress(): boolean {
+    if (this.showPrivacyGate) {
+      return true; // 首启隐私门槛：未同意前不允许返回键绕过
+    }
+    if (this.showPrivacyPolicy) {
+      this.getUIContext().animateTo({ duration: 220, curve: Curve.Friction }, () => {
+        this.showPrivacyPolicy = false;
+      });
+      return true;
+    }
     if (this.homePreviewImageUri.length > 0) {
       this.getUIContext().animateTo({ duration: 220, curve: Curve.Friction }, () => {
         this.homePreviewImageUri = '';
@@ -612,6 +669,11 @@ struct DesignIndex {
         SettingsSheet({
           vm: this.vm,
           mode: this.settingsSheetMode,
+          onOpenPrivacy: (): void => {
+            this.getUIContext().animateTo({ duration: 240, curve: Curve.Friction }, () => {
+              this.showPrivacyPolicy = true;
+            });
+          },
           onClose: (): void => {
             this.getUIContext().animateTo({ duration: 240, curve: Curve.Friction }, () => {
               this.settingsSheetMode = SettingsSheetMode.NONE;
@@ -736,6 +798,36 @@ struct DesignIndex {
               this.homePreviewImageUri = '';
             });
           }
+        })
+      }
+
+      // 设置内隐私政策查看浮层（关于页入口，viewOnly 模式右上角关闭）
+      if (this.showPrivacyPolicy) {
+        PrivacyGateOverlay({
+          viewOnly: true,
+          topInset: this.topInset,
+          bottomInset: this.bottomInset,
+          onClose: (): void => {
+            this.getUIContext().animateTo({ duration: 220, curve: Curve.Friction }, () => {
+              this.showPrivacyPolicy = false;
+            });
+          }
+        })
+      }
+
+      // 首启隐私政策门槛：未同意前遮蔽全部界面（数据与网络初始化被推迟到同意之后）
+      if (this.showPrivacyGate) {
+        PrivacyGateOverlay({
+          viewOnly: false,
+          topInset: this.topInset,
+          bottomInset: this.bottomInset,
+          onAgree: (): void => {
+            this.handlePrivacyAgree();
+          },
+          onDisagree: (): void => {
+            this.handlePrivacyDisagree();
+          },
+          onClose: (): void => {}
         })
       }
     }

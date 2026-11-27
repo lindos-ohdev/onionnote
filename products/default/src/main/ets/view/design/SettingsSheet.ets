@@ -22,6 +22,7 @@ export struct SettingsSheet {
   @Param vm: VaultViewModel = new VaultViewModel();
   @Param mode: number = SettingsSheetMode.APPEARANCE;
   @Event onClose: () => void = (): void => {};
+  @Event onOpenPrivacy: () => void = (): void => {};
   @Local versionName: string = '';
 
   aboutToAppear(): void {
@@ -266,6 +267,10 @@ export struct SettingsSheet {
         this.insetDivider()
         this.groupedRow($r('sys.symbol.doc_plaintext'), $r('app.string.about_license'), '', (): void => {
           this.vm.openExternalLink(SettingsSheet.LICENSE_URL);
+        })
+        this.insetDivider()
+        this.groupedRow($r('sys.symbol.lock_shield'), $r('app.string.about_privacy'), '', (): void => {
+          this.onOpenPrivacy();
         })
       }
       .width('100%')
