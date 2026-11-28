@@ -1,6 +1,6 @@
 # 开发状态与设计决策
 
-> 最后更新：2026-11-27。本文档记录各里程碑的功能实现、关键设计决策、验证状态与已知问题，供后续开发（含 AI 协作）快速接续。
+> 最后更新：2026-11-28。本文档记录各里程碑的功能实现、关键设计决策、验证状态与已知问题，供后续开发（含 AI 协作）快速接续。
 
 ## 里程碑历史（git 提交）
 
@@ -17,6 +17,17 @@
 | v0.5.0 | **安全、性能与生产力增强**：Asset Store 密码硬件级加密、DB v4 同步哈希缓存、冲突处理中心、FTS5 自愈 + BM25 排序、未链接提及 RDB 化、页内查找替换、文件树节点操作菜单、图片全屏缩放预览、应用内主题切换 |
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
+
+## 近期变更（2026-11-28，v1.5.5 AGC 上架准备：发布证书与发布签名 App Pack）
+
+- **上架自检全通过**：敏感材料泄漏检查（git diff/包内条目）、权限（仅 INTERNET）、应用信息（v1.5.5/1000705、vendor=mrsong）、`devecocli build`、markdown 单测 80/80、`onionnote-1.5.5-signed.hap`（debug 签名装机包 4.65MB）。
+- **应用内隐私政策与 AGC 托管版逐字对齐**（`462ea56`）：string.json 全文替换为托管版内容（标题/引言/四章正文/生效日期），PrivacyGateOverlay 渲染标题→日期→引言→四章→生效日期；check arkts + build 通过。
+- **发布证书申请（AGC）**：keytool 首次 RSA 4096 被 AGC 拒"CSR 文件无效"，按 FAQ faqs-appgallery-69 改 **EC 256** 重新生成后通过；AGC 下发发布证书（华为 Root CA G2 → Developer Relations CA G2 → 叶子证书链）与发布 Profile（type=release、分发类型=app_gallery、有效期至 2029-11-28、bundle-name 一致、内嵌证书指纹一致）；密钥库密码换 36 位明文存 `release_key_password.txt`（密钥对不变）。
+- **build-profile 双 product 方案失败回滚**：尝试 release signingConfig + release product 构建，hvigor 00303116 要求密码字段 ≥32 且为 material 目录加密密文，明文走不通；已全部回滚，日常构建链路（default + debug 签名）不动。
+- **hap-sign-tool 发布签名成功**：release 模式构建 `onionnote-default-unsigned.app` → `sign-app`（SHA256withECDSA/localSign/发布证书+发布 Profile）→ `onionnote-1.5.5-release-signed.app`。
+- **产物验证全通过**：`verify-app` success（摘要校验 true；输出文件须 `.cer` 后缀，`.pem` 报 11012005）；`verify-profile` 确认包内 Profile type=release；解包确认 hap 结构完整（module.json/ets/resources/pack.info 齐全）；5555 Mate 90 Pro 装机冒烟——发布签名 hap `hdc install` 成功、启动正常、隐私政策首启门槛浮层（托管版文案）正确渲染。
+- **体积澄清（勿误判）**：release `.app` 仅 0.92MB vs debug hap 4.65MB——项目无 native 代码（hap 不含 .so），差异全部来自 release 混淆压缩 `modules.abc`（~4.4MB→1.7MB），内容完整。
+- 发布打包流程已固化到 AGENTS.md「AGC 上架发布签名与打包流程」。
 
 ## 近期变更（2026-11-27，隐私政策浮层接线：AGC 上架合规最后一环）
 

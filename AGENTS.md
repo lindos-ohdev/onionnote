@@ -22,6 +22,16 @@ devecocli run --skip-build               # 装机运行（必须先 build 成功
 - 无签名配置时 `devecocli build` 只产出 `default-default-unsigned.hap`（无法装机），必须带签名材料构建。
 - **AGC 与凭据文件防护**：`.gitignore` 已屏蔽 `agconnect-services.json`（`**/agconnect-services.json`）、签名与证书私钥（`*.p12`、`*.p7b`、`*.cer`、`*.pem`、`*.key`、`*.keystore`、`*.jks`）及 `.env*`；**严禁**使用 `git add -f` 强行提交，也禁止将 `client_secret`、`agcgw`、`developer_id`、`cp_id`、真实账号/Token/WebDAV 密码、本地用户绝对路径及私密笔记内容写入源码、测试、截图或 `README.md`。
 
+### AGC 上架发布签名与打包流程（hap-sign-tool）
+
+日常 `devecocli build`（debug 材料自动签名）仅供装机调试；**AGC 上架的发布签名 `.app` 不走 build-profile**（hvigor 密码字段仅接受 DevEco material 目录加密的密文，明文密码无法配置），改用官方 hap-sign-tool 对 unsigned 包明文签名：
+
+1. **发布证书与 Profile**（AGC 申请，放 git 仓库外独立目录，本机在项目同级 `鸿蒙调试与发布证书\`）：CSR 密钥算法必须 **EC**（`keytool -genkeypair -keyalg EC -keysize 256`），RSA 会被 AGC 拒"CSR 文件无效"（FAQ faqs-appgallery-69）；发布 Profile type=release、分发类型=app_gallery；keystore 密码明文存同目录 `release_key_password.txt`。
+2. **构建 unsigned release 包**：release 模式（混淆开启）产出 `build\outputs\default\onionnote-default-unsigned.app`；release 构建需 java 在 PATH（JBR 在 DevEco Studio `jbr\bin`），否则 `spawn java ENOENT`。注意：release 构建会把各模块生成的 `BuildProfile.ets`（`BUILD_MODE_NAME`/`DEBUG`）翻成 release，提交前 `git checkout -- */BuildProfile.ets` 还原。
+3. **sign-app 签名**：`java -jar <DevEco sdk>\default\openharmony\toolchains\lib\hap-sign-tool.jar sign-app -keyAlias "releaseKey" -signAlg "SHA256withECDSA" -mode "localSign" -appCertFile <发布.cer> -profileFile <发布.p7b> -inFile <unsigned.app> -keystoreFile <发布.p12> -outFile <版本-release-signed.app> -keyPwd <明文> -keystorePwd <明文>`。
+4. **验证**：`verify-app -inFile <signed.app> -outCertChain out.cer -outProfile out.p7b`（输出后缀必须 `.cer`，`.pem` 报 11012005）→ `verify-profile` 确认 type=release → 装机冒烟（发布签名 hap 可直接 `hdc install`，卸载重装会清沙箱数据，先 tar 备份 vaults）。
+5. **体积勿误判**：本项目无 native 代码（hap 不含 .so），release `.app` 约 1MB 属正常（混淆后 `modules.abc` ~1.7MB）；与 debug hap ~4.6MB 的差异是未混淆 abc，不是缺内容。
+
 ### 发布与提交前安全自检约定
 
 - 发布新版本时，GitHub Release 仅上传**未签名**安装包（`default-default-unsigned.hap`，重命名为 `onionnote-x.y.z-unsigned.hap`），严禁公开附带 `-signed.hap`（注：`v0.1.0`、`v0.1.1`、`v0.2.0`、`v0.6.0`、`v1.1.0` 等早期历史 Release 曾附带过 `-signed.hap`，现已严格禁止）。
