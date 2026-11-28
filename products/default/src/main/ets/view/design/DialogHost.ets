@@ -1,4 +1,5 @@
 import { PromptAction } from '@kit.ArkUI';
+import { DesignMotion } from '@ohos/common';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
 import { noteTitleFromPath } from './NoteActionHelper';
 
@@ -96,7 +97,7 @@ export struct DialogHost {
       .height('100%')
       .backgroundColor($r('app.color.design_dim'))
       .backgroundBlurStyle(BlurStyle.Thin)
-      .transition(TransitionEffect.OPACITY.animation({ duration: 220, curve: Curve.Friction }))
+      .transition(DesignMotion.sheetBackdropTransition())
       .onClick(() => {
         this.onClose();
       })
@@ -153,9 +154,7 @@ export struct DialogHost {
       .backgroundColor($r('app.color.design_surface_solid'))
       .border({ width: 1, color: $r('app.color.design_stroke') })
       .shadow({ radius: 32, color: $r('app.color.design_shadow'), offsetY: 10 })
-      .transition(TransitionEffect.scale({ x: 0.9, y: 0.9 })
-        .combine(TransitionEffect.opacity(0))
-        .animation({ duration: 220, curve: Curve.Friction }))
+      .transition(DesignMotion.sheetCardTransition(0.90))
     }
     .width('100%')
     .height('100%')
@@ -352,6 +351,7 @@ export struct DialogHost {
         .fontSize(16)
         .fontColor([$r('app.color.design_text_secondary')])
         .width(20)
+        .height(20)
       Text(label)
         .fontSize(15)
         .fontColor($r('app.color.design_text_primary'))

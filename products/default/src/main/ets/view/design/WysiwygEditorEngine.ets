@@ -1,3 +1,4 @@
+import { image } from '@kit.ImageKit';
 import { resourceManager } from '@kit.LocalizationKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
@@ -107,6 +108,7 @@ export class WysiwygEditorEngine {
   private lastSyncedMarkdown: string = '';
   private dirtyForSync: boolean = false;
   private syncTimerId: number = -1;
+  private detached: boolean = false;
 
   /** D3：撤销快照降频——纯文本输入期跳过按键内全量导出，结构变化/停顿同步时补拍。 */
   private structureChangedSinceSnapshot: boolean = false;
@@ -211,6 +213,7 @@ export class WysiwygEditorEngine {
 
   public onEditorReady(): void {
     this.ready = true;
+    this.detached = false;
     this.margins.syncTheme(this.resMgr);
     const md: string = this.pendingInitialMarkdown;
     const caret: number = this.pendingRestoreCaret;
@@ -224,8 +227,18 @@ export class WysiwygEditorEngine {
     }
   }
 
+  /** 在退出所见编辑器转场前解除草稿防抖回写，避免淡出期间覆盖后续草稿或源码态。 */
+  public detach(): void {
+    this.detached = true;
+    this.dirtyForSync = false;
+    this.clearSyncTimer();
+  }
+
   public onDisappear(): void {
-    this.flushDebouncedSync();
+    if (!this.detached) {
+      this.flushDebouncedSync();
+    }
+    this.detached = true;
     this.clearSyncTimer();
     this.ready = false;
     this.margins.clear();
@@ -920,16 +933,7 @@ export class WysiwygEditorEngine {
     record.rawMd = rawMd;
     this.imageMap.set(resolved, record);
 
-    const imgW: number = 220;
-    const imgH: number = 148;
-    const imgOpt: RichEditorImageSpanOptions = {
-      offset: caret,
-      imageStyle: {
-        size: [imgW, imgH],
-        objectFit: ImageFit.Cover,
-        layoutStyle: { borderRadius: 10, margin: { top: 4, bottom: 4 } }
-      }
-    };
+    const imgOpt: RichEditorImageSpanOptions = this.resolveImageSpanOptions(resolved, 0, caret);
 
     if (onEmptyLine) {
       this.metas[pIdx].kind = WysiwygBlockKind.IMAGE;
@@ -1480,16 +1484,9 @@ export class WysiwygEditorEngine {
             this.imageMap.set(resolved, rec);
             this.expectedProgrammaticText = localPlain + ' ';
             localPlain += ' ';
-            const w: number = inline.imageWidth > 0 ? Math.min(320, Math.max(80, inline.imageWidth)) : 240;
-            const imgOpt: RichEditorImageSpanOptions = {
-              imageStyle: {
-                size: [w, Math.round(w * 0.68)],
-                objectFit: ImageFit.Cover,
-                layoutStyle: { borderRadius: 10, margin: { top: 4, bottom: 4 } }
-              }
-            };
+            const imgOpt: RichEditorImageSpanOptions = this.resolveImageSpanOptions(
+              resolved, inline.imageWidth, useOffset ? cursorOffset : undefined);
             if (useOffset) {
-              imgOpt.offset = cursorOffset;
               cursorOffset += 1;
             }
             this.richController.addImageSpan(resolved, imgOpt);
@@ -2754,6 +2751,42 @@ export class WysiwygEditorEngine {
     return opts;
   }
 
+  /** 解析图片实际宽高并按编辑区可用宽度等比缩放，避免 ImageSpan 强行固定宽高裁剪或变形。 */
+  private resolveImageSpanOptions(resolvedUri: string, explicitWidth: number,
+    offset?: number): RichEditorImageSpanOptions {
+    const maxW: number = Math.max(180, Math.min(340, this.contentWidthVp - 32));
+    const targetW: number = explicitWidth > 0 ? Math.min(maxW, Math.max(80, explicitWidth)) : Math.min(260, maxW);
+    let targetH: number = Math.round(targetW * 0.68);
+    let imgSrc: image.ImageSource | undefined = undefined;
+    try {
+      imgSrc = image.createImageSource(resolvedUri);
+      const info: image.ImageInfo = imgSrc.getImageInfoSync();
+      if (info.size.width > 0 && info.size.height > 0) {
+        const aspect: number = info.size.height / info.size.width;
+        targetH = Math.max(48, Math.min(440, Math.round(targetW * aspect)));
+      }
+    } catch (error) {
+    } finally {
+      if (imgSrc !== undefined) {
+        try {
+          imgSrc.release();
+        } catch (releaseErr) {
+        }
+      }
+    }
+    const opts: RichEditorImageSpanOptions = {
+      imageStyle: {
+        size: [targetW, targetH],
+        objectFit: ImageFit.Contain,
+        layoutStyle: { borderRadius: 10, margin: { top: 4, bottom: 4 } }
+      }
+    };
+    if (offset !== undefined) {
+      opts.offset = offset;
+    }
+    return opts;
+  }
+
   private handleTableSpanClick(tableId: number): void {
     const pIdx: number = this.findTableParagraphIndex(tableId);
     if (pIdx < 0) {
@@ -3250,11 +3283,14 @@ export class WysiwygEditorEngine {
   }
 
   private scheduleDebouncedSync(): void {
+    if (this.detached) {
+      return;
+    }
     this.dirtyForSync = true;
     this.clearSyncTimer();
     this.syncTimerId = setTimeout((): void => {
       this.syncTimerId = -1;
-      if (this.ready && this.dirtyForSync) {
+      if (!this.detached && this.ready && this.dirtyForSync) {
         this.emitImmediateChange();
       }
     }, WysiwygEditorEngine.SYNC_DEBOUNCE_MS);
@@ -3265,7 +3301,7 @@ export class WysiwygEditorEngine {
       clearTimeout(this.syncTimerId);
       this.syncTimerId = -1;
     }
-    if (this.ready && this.dirtyForSync) {
+    if (!this.detached && this.ready && this.dirtyForSync) {
       this.emitImmediateChange();
     }
   }
@@ -3287,6 +3323,9 @@ export class WysiwygEditorEngine {
 
   private emitImmediateChange(): void {
     this.clearSyncTimer();
+    if (this.detached) {
+      return;
+    }
     const md: string = this.exportMarkdown();
     // D3：输入期被跳过的撤销快照在停顿同步时补拍（md 已导出，零额外成本）。
     if (this.typingSnapshotPending) {

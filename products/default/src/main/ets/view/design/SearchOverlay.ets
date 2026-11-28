@@ -1,3 +1,4 @@
+import { DesignMotion } from '@ohos/common';
 import { SearchHit, TagRef } from '@ohos/domain';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
 import { SearchViewModel, TagSortMode } from '../../viewmodel/SearchViewModel';
@@ -36,7 +37,7 @@ export struct SearchOverlay {
       .height('100%')
       .backgroundColor($r('app.color.design_dim'))
       .backgroundBlurStyle(BlurStyle.Thin)
-      .transition(TransitionEffect.OPACITY.animation({ duration: 220, curve: Curve.Friction }))
+      .transition(DesignMotion.sheetBackdropTransition())
       .onClick(() => {
         this.onClose();
       })
@@ -46,6 +47,8 @@ export struct SearchOverlay {
           SymbolGlyph($r('sys.symbol.magnifyingglass'))
             .fontSize(18)
             .fontColor([$r('app.color.design_accent')])
+            .width(20)
+            .height(20)
           TextInput({
             placeholder: this.placeholderText(),
             text: this.searchVm.keyword
@@ -101,9 +104,7 @@ export struct SearchOverlay {
       .border({ width: 1, color: $r('app.color.design_stroke') })
       .shadow({ radius: 32, color: $r('app.color.design_shadow'), offsetY: 10 })
       .alignItems(HorizontalAlign.Start)
-      .transition(TransitionEffect.scale({ x: 0.94, y: 0.94 })
-        .combine(TransitionEffect.opacity(0))
-        .animation({ duration: 220, curve: Curve.Friction }))
+      .transition(DesignMotion.sheetCardTransition(0.94))
     }
     .width('100%')
     .height('100%')
@@ -136,6 +137,8 @@ export struct SearchOverlay {
           SymbolGlyph($r('sys.symbol.hash'))
             .fontSize(14)
             .fontColor([$r('app.color.design_accent')])
+            .width(16)
+            .height(16)
           Text($r('app.string.search_tags_all_header', this.searchVm.tagChips.length))
             .fontSize(13)
             .fontWeight(FontWeight.Bold)
@@ -152,8 +155,10 @@ export struct SearchOverlay {
                 .fontWeight(FontWeight.Medium)
                 .fontColor($r('app.color.design_accent'))
               SymbolGlyph($r('sys.symbol.xmark'))
-                .fontSize(10)
+                .fontSize(12)
                 .fontColor([$r('app.color.design_accent')])
+                .width(14)
+                .height(14)
             }
             .padding({ left: 8, right: 8, top: 3, bottom: 3 })
             .borderRadius(10)

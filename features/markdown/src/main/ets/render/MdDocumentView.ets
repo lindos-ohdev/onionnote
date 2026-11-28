@@ -1,3 +1,4 @@
+import { DesignMotion } from '@ohos/common';
 import { DataViewResult, DataViewTask, MdBlock, MdDocument } from '@ohos/domain';
 import { MdBlockView } from './MdBlockView';
 import { MdPropertiesView } from './MdPropertiesView';
@@ -100,9 +101,7 @@ export struct MdDocumentView {
             }
           })
         }
-        .transition(TransitionEffect.opacity(0)
-          .combine(TransitionEffect.translate({ y: 8 }))
-          .animation({ duration: 240, curve: Curve.Friction }))
+        .transition(DesignMotion.subtleContentTransition())
       }, (block: MdBlock, index: number): string =>
         `${this.docKey}_${index}_${block.type}_${block.keyHash !== 0
           ? block.keyHash : MdDocumentView.contentHash(block.rawContent)}`)

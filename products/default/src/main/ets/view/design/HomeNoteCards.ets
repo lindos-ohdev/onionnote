@@ -1,3 +1,4 @@
+import { MoreDotsIcon } from '@ohos/common';
 import { RecentNoteItem } from '../../viewmodel/VaultViewModel';
 import {
   formatNoteRelativeTime,
@@ -22,12 +23,11 @@ struct CardMoreDotsButton {
 
   build() {
     Stack() {
-      Row({ space: this.compact ? 2.2 : 2.8 }) {
-        Circle({ width: this.compact ? 2.6 : 3.2, height: this.compact ? 2.6 : 3.2 }).fill(this.tintColor)
-        Circle({ width: this.compact ? 2.6 : 3.2, height: this.compact ? 2.6 : 3.2 }).fill(this.tintColor)
-        Circle({ width: this.compact ? 2.6 : 3.2, height: this.compact ? 2.6 : 3.2 }).fill(this.tintColor)
-      }
-      .opacity(0.78)
+      MoreDotsIcon({
+        iconSize: this.compact ? 16 : 18,
+        tintColor: this.tintColor,
+        iconOpacity: 0.78
+      })
     }
     .width(this.compact ? 26 : 34)
     .height(this.compact ? 24 : 34)
@@ -113,6 +113,8 @@ export struct HomeRecentNoteCard {
         SymbolGlyph(isDailyNotePath(this.item.path) ? $r('sys.symbol.calendar') : $r('sys.symbol.doc_plaintext'))
           .fontSize(18)
           .fontColor([noteTintFg(this.item.path)])
+          .width(20)
+          .height(20)
       }
       .width(38)
       .height(42)
@@ -130,8 +132,10 @@ export struct HomeRecentNoteCard {
             .textOverflow({ overflow: TextOverflow.Ellipsis })
           if (this.bookmarked) {
             SymbolGlyph($r('sys.symbol.star_fill'))
-              .fontSize(12)
+              .fontSize(13)
               .fontColor([$r('app.color.design_accent')])
+              .width(14)
+              .height(14)
           }
           if (this.item.openedAt > 0) {
             Text(formatNoteRelativeTime(this.item.openedAt))
@@ -205,6 +209,8 @@ export struct HomeBookmarkNoteCard {
         SymbolGlyph($r('sys.symbol.star_fill'))
           .fontSize(16)
           .fontColor([$r('app.color.design_accent')])
+          .width(18)
+          .height(18)
       }
       .width(36)
       .height(36)
@@ -339,6 +345,8 @@ export struct HomeTimelineNoteRow {
                 .fontSize(16)
                 .fontColor([this.bookmarked ?
                   $r('app.color.design_accent') : noteTintFg(this.item.path)])
+                .width(18)
+                .height(18)
             }
             .width(32)
             .height(32)
@@ -361,6 +369,8 @@ export struct HomeTimelineNoteRow {
           SymbolGlyph($r('sys.symbol.doc_plaintext'))
             .fontSize(13)
             .fontColor([noteTintFg(this.item.path)])
+            .width(14)
+            .height(14)
           Text(this.item.path)
             .fontSize(12)
             .fontColor($r('app.color.design_text_secondary'))
@@ -416,8 +426,10 @@ export struct HomeBookCoverCard {
             Blank()
             Stack() {
               SymbolGlyph(this.bookmarked ? $r('sys.symbol.star_fill') : $r('sys.symbol.star'))
-                .fontSize(12)
+                .fontSize(13)
                 .fontColor([$r('app.color.design_cover_text')])
+                .width(16)
+                .height(16)
                 .opacity(this.bookmarked ? 1.0 : 0.72)
             }
             .width(22)
@@ -450,7 +462,7 @@ export struct HomeBookCoverCard {
           Blank()
 
           Text(noteFolderBadge(this.item.path))
-            .fontSize(9)
+            .fontSize(10)
             .fontColor($r('app.color.design_cover_text'))
             .opacity(0.85)
             .maxLines(1)
@@ -557,8 +569,10 @@ export struct HomeFeaturedSpreadCard {
 
           Row({ space: 6 }) {
             SymbolGlyph($r('sys.symbol.doc_plaintext'))
-              .fontSize(11)
+              .fontSize(13)
               .fontColor([$r('app.color.design_cover_text')])
+              .width(14)
+              .height(14)
               .opacity(0.7)
             Text(this.item.path)
               .fontSize(10)
@@ -578,9 +592,11 @@ export struct HomeFeaturedSpreadCard {
 
         Stack() {
           SymbolGlyph(this.bookmarked ? $r('sys.symbol.star_fill') : $r('sys.symbol.star'))
-            .fontSize(14)
+            .fontSize(15)
             .fontColor([this.bookmarked ?
               $r('app.color.design_accent') : $r('app.color.design_cover_text')])
+            .width(16)
+            .height(16)
         }
         .width(28)
         .height(28)

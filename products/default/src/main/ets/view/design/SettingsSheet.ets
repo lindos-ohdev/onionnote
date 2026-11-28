@@ -1,4 +1,5 @@
 import { bundleManager, ConfigurationConstant } from '@kit.AbilityKit';
+import { DesignMotion } from '@ohos/common';
 import { VaultBackupInfo } from '@ohos/vault';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
 
@@ -18,11 +19,13 @@ export enum SettingsSheetMode {
 export struct SettingsSheet {
   private static readonly GITHUB_URL: string = 'https://github.com/lindos-ohdev/onionnote';
   private static readonly LICENSE_URL: string = 'https://github.com/lindos-ohdev/onionnote/blob/main/LICENSE';
+  // AGC 协议中心托管版隐私政策（应用市场标准化隐私弹窗即展示此协议；应用内入口跳转网页查看）
+  private static readonly PRIVACY_POLICY_URL: string =
+    'https://agreement-drcn.hispace.dbankcloud.cn/index.html?lang=zh&agreementId=2093566050594510080';
 
   @Param vm: VaultViewModel = new VaultViewModel();
   @Param mode: number = SettingsSheetMode.APPEARANCE;
   @Event onClose: () => void = (): void => {};
-  @Event onOpenPrivacy: () => void = (): void => {};
   @Local versionName: string = '';
 
   aboutToAppear(): void {
@@ -43,7 +46,7 @@ export struct SettingsSheet {
       .height('100%')
       .backgroundColor($r('app.color.design_dim'))
       .backgroundBlurStyle(BlurStyle.Thin)
-      .transition(TransitionEffect.OPACITY.animation({ duration: 220, curve: Curve.Friction }))
+      .transition(DesignMotion.sheetBackdropTransition())
       .onClick(() => {
         this.onClose();
       })
@@ -61,6 +64,8 @@ export struct SettingsSheet {
             SymbolGlyph($r('sys.symbol.xmark'))
               .fontSize(16)
               .fontColor([$r('app.color.design_text_primary')])
+              .width(18)
+              .height(18)
           }
           .width(36)
           .height(36)
@@ -208,9 +213,7 @@ export struct SettingsSheet {
       .border({ width: 1, color: $r('app.color.design_stroke') })
       .shadow({ radius: 32, color: $r('app.color.design_shadow'), offsetY: 10 })
       .alignItems(HorizontalAlign.Start)
-      .transition(TransitionEffect.scale({ x: 0.94, y: 0.94 })
-        .combine(TransitionEffect.opacity(0))
-        .animation({ duration: 220, curve: Curve.Friction }))
+      .transition(DesignMotion.sheetCardTransition(0.94))
     }
     .width('100%')
     .height('100%')
@@ -270,7 +273,7 @@ export struct SettingsSheet {
         })
         this.insetDivider()
         this.groupedRow($r('sys.symbol.lock_shield'), $r('app.string.about_privacy'), '', (): void => {
-          this.onOpenPrivacy();
+          this.vm.openExternalLink(SettingsSheet.PRIVACY_POLICY_URL);
         })
       }
       .width('100%')
@@ -334,6 +337,7 @@ export struct SettingsSheet {
         .fontSize(18)
         .fontColor([$r('app.color.design_accent')])
         .width(24)
+        .height(24)
       Text(label)
         .fontSize(15)
         .fontWeight(FontWeight.Medium)
@@ -350,6 +354,8 @@ export struct SettingsSheet {
       SymbolGlyph($r('sys.symbol.chevron_right'))
         .fontSize(14)
         .fontColor([$r('app.color.design_text_secondary')])
+        .width(16)
+        .height(16)
         .opacity(0.6)
     }
     .width('100%')

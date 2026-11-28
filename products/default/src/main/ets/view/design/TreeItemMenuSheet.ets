@@ -1,3 +1,4 @@
+import { DesignMotion } from '@ohos/common';
 import { noteTitleFromPath } from './NoteActionHelper';
 
 /**
@@ -39,6 +40,7 @@ export struct TreeItemMenuSheet {
         .fontSize(18)
         .fontColor([danger ? $r('app.color.design_danger') : $r('app.color.design_accent')])
         .width(24)
+        .height(24)
       Text(label)
         .fontSize(15)
         .fontColor(danger ? $r('app.color.design_danger') : $r('app.color.design_text_primary'))
@@ -64,6 +66,7 @@ export struct TreeItemMenuSheet {
       .height('100%')
       .backgroundColor($r('app.color.design_dim'))
       .backgroundBlurStyle(BlurStyle.Thin)
+      .transition(DesignMotion.sheetBackdropTransition())
       .onClick(() => {
         this.onClose();
       })
@@ -73,6 +76,8 @@ export struct TreeItemMenuSheet {
           SymbolGlyph(this.isDir ? $r('sys.symbol.folder') : $r('sys.symbol.doc_plaintext'))
             .fontSize(18)
             .fontColor([$r('app.color.design_accent')])
+            .width(20)
+            .height(20)
             .margin({ right: 8 })
           Text(this.titleText())
             .fontSize(16)
@@ -85,6 +90,8 @@ export struct TreeItemMenuSheet {
             SymbolGlyph($r('sys.symbol.xmark'))
               .fontSize(15)
               .fontColor([$r('app.color.design_text_secondary')])
+              .width(18)
+              .height(18)
           }
           .width(32)
           .height(32)
@@ -156,9 +163,7 @@ export struct TreeItemMenuSheet {
       .backgroundColor($r('app.color.design_surface_solid'))
       .border({ width: 1, color: $r('app.color.design_stroke') })
       .shadow({ radius: 32, color: $r('app.color.design_shadow'), offsetY: 10 })
-      .transition(TransitionEffect.scale({ x: 0.94, y: 0.94 })
-        .combine(TransitionEffect.opacity(0))
-        .animation({ duration: 200, curve: Curve.Friction }))
+      .transition(DesignMotion.sheetCardTransition(0.94))
     }
     .width('100%')
     .height('100%')

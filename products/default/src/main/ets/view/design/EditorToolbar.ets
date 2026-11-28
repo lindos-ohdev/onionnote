@@ -275,8 +275,10 @@ export struct EditorToolbar {
 
       Button() {
         SymbolGlyph($r('sys.symbol.chevron_down'))
-          .fontSize(15)
+          .fontSize(16)
           .fontColor([$r('app.color.design_text_primary')])
+          .width(18)
+          .height(18)
       }
       .type(ButtonType.Normal)
       .height(32)

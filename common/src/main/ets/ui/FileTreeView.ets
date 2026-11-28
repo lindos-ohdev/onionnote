@@ -1,6 +1,7 @@
 import { unifiedDataChannel } from '@kit.ArkData';
 import { FileNode, FlatFileNode } from '@ohos/domain';
 import { FileTreeDataSource } from './FileTreeDataSource';
+import { MoreDotsIcon } from './MoreDotsIcon';
 
 /** 拖拽数据使用的 MIME 类型。 */
 const DRAG_TYPE_TEXT: string = 'text/plain';
@@ -49,6 +50,7 @@ export struct FileTreeView {
                 .fontSize(14)
                 .fontColor([this.secondaryTextColor])
                 .width(16)
+                .height(16)
                 .onClick(() => {
                   this.onToggle(item.node.path);
                 })
@@ -56,6 +58,7 @@ export struct FileTreeView {
                 .fontSize(16)
                 .fontColor([this.secondaryTextColor])
                 .width(18)
+                .height(18)
                 .margin({ left: 2 })
             } else {
               Row() {
@@ -63,6 +66,8 @@ export struct FileTreeView {
                   .fontSize(16)
                   .fontColor([item.node.path === this.selectedPath ?
                     this.selectedTextColor : this.secondaryTextColor])
+                  .width(18)
+                  .height(18)
               }
               .width(36)
               .justifyContent(FlexAlign.End)
@@ -77,12 +82,11 @@ export struct FileTreeView {
               .textOverflow({ overflow: TextOverflow.Ellipsis })
               .layoutWeight(1)
             Stack() {
-              Row({ space: 2.5 }) {
-                Column().width(3).height(3).borderRadius(1.5).backgroundColor(this.secondaryTextColor)
-                Column().width(3).height(3).borderRadius(1.5).backgroundColor(this.secondaryTextColor)
-                Column().width(3).height(3).borderRadius(1.5).backgroundColor(this.secondaryTextColor)
-              }
-              .opacity(0.75)
+              MoreDotsIcon({
+                iconSize: 16,
+                tintColor: this.secondaryTextColor,
+                iconOpacity: 0.75
+              })
             }
             .width(28)
             .height(28)

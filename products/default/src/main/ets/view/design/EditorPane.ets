@@ -3,7 +3,7 @@ import { picker } from '@kit.CoreFileKit';
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { DataViewResult, DataViewTask, SyncFileFilter } from '@ohos/domain';
-import { EmptyState, Logger } from '@ohos/common';
+import { EmptyState, DesignMotion, Logger } from '@ohos/common';
 import { VaultManager } from '@ohos/vault';
 import { MdDocumentView, MdDocumentViewController, WysiwygCodec } from '@ohos/markdown';
 import { CompletionCandidate, EditorTextUtils, ListContinuation } from '../../viewmodel/EditorTextUtils';
@@ -199,9 +199,7 @@ export struct EditorPane {
         .onTouch((event: TouchEvent) => {
           this.onContentTouch(event);
         })
-        .transition(TransitionEffect.opacity(0)
-          .combine(TransitionEffect.scale({ x: 0.96, y: 0.96 }))
-          .animation({ duration: 240, curve: Curve.Friction }))
+        .transition(DesignMotion.sheetCardTransition(0.96))
       } else {
         this.editorHeader()
         if (this.vm.isExternalMode) {
@@ -289,8 +287,7 @@ export struct EditorPane {
                     this.lastSourceCaret = start;
                   }
                 })
-                .transition(TransitionEffect.opacity(0)
-                  .animation({ duration: 200, curve: Curve.Friction }))
+                .transition(DesignMotion.contentSlideTransition())
             } else {
               WysiwygEditor({
                 initialMarkdown: this.vm.draftBuffer,
@@ -301,6 +298,9 @@ export struct EditorPane {
                 bridge: this.wysiwygBridge,
                 onResolveAsset: (target: string): string => this.vm.resolveAsset(target),
                 onMarkdownChange: (md: string): void => {
+                  if (!this.vm.editMode || this.sourceMode) {
+                    return;
+                  }
                   this.vm.updateDraft(md);
                   if (this.showFind) {
                     this.refreshMatches();
@@ -344,6 +344,7 @@ export struct EditorPane {
                 .width('100%')
                 .height('100%')
                 .gesture(this.contentPanGesture())
+                .transition(DesignMotion.contentSlideTransition())
             }
             if (this.showCompletion && this.completionItems.length > 0) {
               CompletionPopup({
@@ -450,8 +451,7 @@ export struct EditorPane {
           .onTouch((event: TouchEvent) => {
             this.onContentTouch(event);
           })
-          .transition(TransitionEffect.opacity(0)
-            .animation({ duration: 200, curve: Curve.Friction }))
+          .transition(DesignMotion.contentSlideTransition())
         }
       }
     }
@@ -559,6 +559,9 @@ export struct EditorPane {
           .padding({ left: 8, right: 8 })
           .margin({ left: 4 })
           .onClick(() => {
+            if (!this.sourceMode) {
+              this.wysiwygBridge.detach();
+            }
             this.sourceMode = false;
             this.wysiwygInitialCaret = 0;
             this.wysiwygFocusOnLoad = false;
@@ -580,6 +583,7 @@ export struct EditorPane {
           .onClick(() => {
             if (!this.sourceMode) {
               this.vm.updateDraft(this.wysiwygBridge.exportMarkdown());
+              this.wysiwygBridge.detach();
             }
             this.sourceMode = false;
             this.wysiwygInitialCaret = 0;
@@ -662,6 +666,8 @@ export struct EditorPane {
         SymbolGlyph($r('sys.symbol.doc_text'))
           .fontSize(16)
           .fontColor([$r('app.color.design_accent')])
+          .width(18)
+          .height(18)
         Column({ space: 2 }) {
           Text(this.vm.externalFileName)
             .fontSize(13)
@@ -836,9 +842,12 @@ export struct EditorPane {
       const keepToolbar: boolean = this.showToolbar || this.keyboardHeight > 0;
       this.pendingSourceCaret = this.wysiwygBridge.getSourceCaretOffset();
       this.vm.updateDraft(this.wysiwygBridge.exportMarkdown());
+      this.wysiwygBridge.detach();
       this.clearFormatState();
       this.lastSourceCaret = -1;
-      this.sourceMode = true;
+      DesignMotion.animatePage(this.getUIContext(), (): void => {
+        this.sourceMode = true;
+      });
       this.showToolbar = keepToolbar;
       this.undoDepth = this.undoStack.length;
       this.redoDepth = this.redoStack.length;
@@ -848,7 +857,9 @@ export struct EditorPane {
       const srcCaret: number = ctrlCaret > 0 ? ctrlCaret : Math.max(0, this.lastSourceCaret);
       this.wysiwygInitialCaret = WysiwygCodec.wysiwygOffsetFromSource(this.vm.draftBuffer, srcCaret);
       this.wysiwygFocusOnLoad = true;
-      this.sourceMode = false;
+      DesignMotion.animatePage(this.getUIContext(), (): void => {
+        this.sourceMode = false;
+      });
       this.showToolbar = keepToolbar;
       this.undoDepth = this.wysiwygBridge.getUndoDepth();
       this.redoDepth = this.wysiwygBridge.getRedoDepth();

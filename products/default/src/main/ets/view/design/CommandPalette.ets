@@ -1,3 +1,4 @@
+import { DesignMotion } from '@ohos/common';
 import { AppCommand } from '../../viewmodel/AppCommand';
 
 /**
@@ -20,7 +21,7 @@ export struct CommandPalette {
       .height('100%')
       .backgroundColor($r('app.color.design_dim'))
       .backgroundBlurStyle(BlurStyle.Thin)
-      .transition(TransitionEffect.OPACITY.animation({ duration: 220, curve: Curve.Friction }))
+      .transition(DesignMotion.sheetBackdropTransition())
       .onClick(() => {
         this.onClose();
       })
@@ -30,6 +31,8 @@ export struct CommandPalette {
           SymbolGlyph($r('sys.symbol.arrow_left_arrow_right_and_rectangle_portrait'))
             .fontSize(18)
             .fontColor([$r('app.color.design_accent')])
+            .width(20)
+            .height(20)
           TextInput({
             placeholder: $r('app.string.command_placeholder'),
             text: this.keyword
@@ -50,6 +53,8 @@ export struct CommandPalette {
             SymbolGlyph($r('sys.symbol.xmark'))
               .fontSize(14)
               .fontColor([$r('app.color.design_text_secondary')])
+              .width(18)
+              .height(18)
               .onClick(() => {
                 this.keyword = '';
               })
@@ -71,6 +76,8 @@ export struct CommandPalette {
                 SymbolGlyph($r('sys.symbol.chevron_right'))
                   .fontSize(14)
                   .fontColor([$r('app.color.design_text_secondary')])
+                  .width(16)
+                  .height(16)
                 Text(command.title)
                   .fontSize(15)
                   .fontColor($r('app.color.design_text_primary'))
@@ -103,9 +110,7 @@ export struct CommandPalette {
       .border({ width: 1, color: $r('app.color.design_stroke') })
       .shadow({ radius: 32, color: $r('app.color.design_shadow'), offsetY: 10 })
       .alignItems(HorizontalAlign.Start)
-      .transition(TransitionEffect.scale({ x: 0.94, y: 0.94 })
-        .combine(TransitionEffect.opacity(0))
-        .animation({ duration: 220, curve: Curve.Friction }))
+      .transition(DesignMotion.sheetCardTransition(0.94))
     }
     .width('100%')
     .height('100%')

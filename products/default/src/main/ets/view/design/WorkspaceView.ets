@@ -1,7 +1,7 @@
 import { picker } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { MdBlock, MdBlockType, OutlineEntry, VaultInfo } from '@ohos/domain';
-import { FileTreeView, Logger } from '@ohos/common';
+import { DesignMotion, FileTreeView, Logger } from '@ohos/common';
 import { MdDocumentView, MdDocumentViewController, MdInlineFlattener } from '@ohos/markdown';
 import { AppCommand } from '../../viewmodel/AppCommand';
 import { SearchViewModel } from '../../viewmodel/SearchViewModel';
@@ -515,6 +515,7 @@ export struct WorkspaceView {
     }
     .width('100%')
     .height('100%')
+    .transition(DesignMotion.contentSlideTransition())
   }
 
   // ==================== 窄屏布局 ====================
@@ -590,6 +591,7 @@ export struct WorkspaceView {
     }
     .width('100%')
     .height('100%')
+    .transition(DesignMotion.contentSlideTransition())
   }
 
   /** 无任何仓库时打开外部 Markdown 的全屏只读预览布局（支持右侧信息面板）。 */
@@ -609,6 +611,7 @@ export struct WorkspaceView {
     }
     .width('100%')
     .height('100%')
+    .transition(DesignMotion.contentSlideTransition())
   }
 
   /** 共享编辑器面板实例（宽屏三栏 / 窄屏抽屉 / 无仓库外部预览统一复用）。 */
@@ -719,6 +722,8 @@ export struct WorkspaceView {
             SymbolGlyph($r('sys.symbol.xmark'))
               .fontSize(16)
               .fontColor([$r('app.color.design_text_secondary')])
+              .width(18)
+              .height(18)
           }
           .width(32)
           .height(32)
@@ -749,12 +754,11 @@ export struct WorkspaceView {
       .shadow({ radius: 20, color: $r('app.color.design_shadow'), offsetX: -4 })
       .onClick(() => {
       })
-      .transition(TransitionEffect.translate({ x: '100%' })
-        .animation({ duration: 260, curve: Curve.Friction }))
+      .transition(DesignMotion.rightDrawerTransition())
     }
     .width('100%')
     .height('100%')
-    .transition(TransitionEffect.OPACITY.animation({ duration: 260, curve: Curve.Friction }))
+    .transition(DesignMotion.sheetBackdropTransition())
   }
 
   /** 文件树头部：返回首页 + 仓库名 + 更多菜单。 */
@@ -821,8 +825,10 @@ export struct WorkspaceView {
     Column({ space: 2 }) {
       Row({ space: 6 }) {
         SymbolGlyph($r('sys.symbol.star_fill'))
-          .fontSize(12)
+          .fontSize(13)
           .fontColor([$r('app.color.design_accent')])
+          .width(14)
+          .height(14)
         Text($r('app.string.bookmark_section'))
           .fontSize(11)
           .fontWeight(FontWeight.Medium)
@@ -837,6 +843,8 @@ export struct WorkspaceView {
             .fontSize(14)
             .fontColor([path === this.vm.selectedPath ?
               $r('app.color.design_accent') : $r('app.color.design_text_secondary')])
+            .width(16)
+            .height(16)
           Text(this.noteTitleOf(path))
             .fontSize(13)
             .fontColor(path === this.vm.selectedPath ?
@@ -846,7 +854,7 @@ export struct WorkspaceView {
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .layoutWeight(1)
           SymbolGlyph($r('sys.symbol.star_fill'))
-            .fontSize(13)
+            .fontSize(14)
             .fontColor([$r('app.color.design_accent')])
             .width(24)
             .height(24)
@@ -1004,6 +1012,8 @@ export struct WorkspaceView {
           SymbolGlyph($r('sys.symbol.xmark'))
             .fontSize(15)
             .fontColor([$r('app.color.design_text_secondary')])
+            .width(18)
+            .height(18)
         }
         .width(30)
         .height(30)
@@ -1050,6 +1060,8 @@ export struct WorkspaceView {
       SymbolGlyph($r('sys.symbol.square_and_pencil'))
         .fontSize(24)
         .fontColor([$r('app.color.design_text_primary')])
+        .width(24)
+        .height(24)
     }
     .width(56)
     .height(56)
@@ -1061,9 +1073,7 @@ export struct WorkspaceView {
     .margin({ right: 20, bottom: bottomMargin })
     .accessibilityText($r('app.string.action_edit'))
     .keyboardShortcut('e', [ModifierKey.CTRL])
-    .transition(TransitionEffect.scale({ x: 0, y: 0 })
-      .combine(TransitionEffect.opacity(0))
-      .animation({ duration: 250, curve: Curve.Friction }))
+    .transition(DesignMotion.sheetCardTransition(0.84))
     .onClick(() => {
       this.vm.startEdit();
     })
@@ -1094,6 +1104,7 @@ export struct WorkspaceView {
         this.onRequestSync();
       }
     })
+    .transition(DesignMotion.contentSlideTransition())
   }
 
   // ==================== 布局判定与交互 ====================
@@ -1110,7 +1121,7 @@ export struct WorkspaceView {
 
   /** 在过渡动画中修改状态。 */
   private animAssign(action: () => void): void {
-    this.getUIContext().animateTo({ duration: 240, curve: Curve.Friction }, action);
+    DesignMotion.animateSheet(this.getUIContext(), action);
   }
 
   /** 系统返回链：关闭弹层 → 退出编辑（自动保存）→ 收窄屏浮层 → 返回首页。 */

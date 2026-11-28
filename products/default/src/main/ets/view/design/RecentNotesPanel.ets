@@ -1,3 +1,4 @@
+import { DesignMotion } from '@ohos/common';
 import { RecentNoteItem, VaultViewModel } from '../../viewmodel/VaultViewModel';
 
 /**
@@ -21,7 +22,7 @@ export struct RecentNotesPanel {
       .height('100%')
       .backgroundColor($r('app.color.design_dim'))
       .backgroundBlurStyle(BlurStyle.Thin)
-      .transition(TransitionEffect.OPACITY.animation({ duration: 220, curve: Curve.Friction }))
+      .transition(DesignMotion.sheetBackdropTransition())
       .onClick(() => {
         this.onClose();
       })
@@ -31,14 +32,18 @@ export struct RecentNotesPanel {
           SymbolGlyph($r('sys.symbol.clock'))
             .fontSize(18)
             .fontColor([$r('app.color.design_accent')])
+            .width(20)
+            .height(20)
           Text($r('app.string.recent_notes_title'))
             .fontSize(16)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.design_text_primary'))
             .layoutWeight(1)
           SymbolGlyph($r('sys.symbol.xmark'))
-            .fontSize(14)
+            .fontSize(15)
             .fontColor([$r('app.color.design_text_secondary')])
+            .width(30)
+            .height(30)
             .padding(8)
             .onClick(() => {
               this.onClose();
@@ -107,9 +112,7 @@ export struct RecentNotesPanel {
       .border({ width: 1, color: $r('app.color.design_stroke') })
       .shadow({ radius: 32, color: $r('app.color.design_shadow'), offsetY: 10 })
       .alignItems(HorizontalAlign.Start)
-      .transition(TransitionEffect.scale({ x: 0.94, y: 0.94 })
-        .combine(TransitionEffect.opacity(0))
-        .animation({ duration: 220, curve: Curve.Friction }))
+      .transition(DesignMotion.sheetCardTransition(0.94))
     }
     .width('100%')
     .height('100%')

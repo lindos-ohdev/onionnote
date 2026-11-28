@@ -1,3 +1,4 @@
+import { display, LengthMetricsUnit } from '@kit.ArkUI';
 import { resourceManager } from '@kit.LocalizationKit';
 import { WysiwygBlockKind } from '@ohos/markdown';
 import { DesignPalette } from '../../viewmodel/DesignPalette';
@@ -14,14 +15,40 @@ export class WysiwygMarginCache {
   private readonly cache: Map<string, PixelMap> = new Map<string, PixelMap>();
   private lastThemeSignature: string = '';
 
+  private resolveDensity(): number {
+    try {
+      const d: display.Display = display.getDefaultDisplaySync();
+      if (d.densityPixels >= 1 && d.densityPixels <= 4) {
+        return d.densityPixels;
+      }
+    } catch (error) {
+    }
+    return 2;
+  }
+
+  /** 按当前屏幕像素密度构建离屏画布，保证 RichEditor 前导位图在 HiDPI 屏下保持矢量级清晰度。 */
+  private createScaledCanvas(width: number, height: number,
+    onDraw: (ctx: OffscreenCanvasRenderingContext2D) => void): PixelMap {
+    const dpr: number = this.resolveDensity();
+    const pixelW: number = Math.max(1, Math.round(width * dpr));
+    const pixelH: number = Math.max(1, Math.round(height * dpr));
+    const canvas: OffscreenCanvas = new OffscreenCanvas(pixelW, pixelH, LengthMetricsUnit.PX);
+    const ctx: OffscreenCanvasRenderingContext2D =
+      canvas.getContext('2d', new RenderingContextSettings(true));
+    ctx.scale(dpr, dpr);
+    onDraw(ctx);
+    return ctx.getPixelMap(0, 0, pixelW, pixelH);
+  }
+
   /** 根据深浅色主题刷新缓存签名，主题变化时自动释放旧图并返回是否发生切换。 */
   public syncTheme(mgr: resourceManager.ResourceManager | null): boolean {
     const signature: string = mgr === null ? 'default'
       : `${DesignPalette.color(mgr, 'design_accent')}|${DesignPalette.color(mgr, 'design_text_secondary')}|${DesignPalette.color(mgr, 'design_stroke')}`;
-    if (signature !== this.lastThemeSignature) {
+    const cacheSig: string = `${signature}@${this.resolveDensity().toFixed(2)}`;
+    if (cacheSig !== this.lastThemeSignature) {
       const hadPrev: boolean = this.lastThemeSignature.length > 0;
       this.clear();
-      this.lastThemeSignature = signature;
+      this.lastThemeSignature = cacheSig;
       return hadPrev;
     }
     return false;
@@ -86,22 +113,22 @@ export class WysiwygMarginCache {
     if (hit !== undefined) {
       return hit;
     }
-    const canvas: OffscreenCanvas = new OffscreenCanvas(width, height);
-    const ctx: OffscreenCanvasRenderingContext2D = canvas.getContext('2d', new RenderingContextSettings(true));
     const color: string = this.resolveColor(mgr, 'design_text_secondary', '#6E6660');
-    const cx: number = indent * 18 + 11;
-    const cy: number = height / 2;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 3.1, 0, Math.PI * 2);
-    if (indent >= 1) {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
-    } else {
-      ctx.fillStyle = color;
-      ctx.fill();
-    }
-    const pm: PixelMap = ctx.getPixelMap(0, 0, width, height);
+    const pm: PixelMap = this.createScaledCanvas(width, height,
+      (ctx: OffscreenCanvasRenderingContext2D): void => {
+        const cx: number = indent * 18 + 11;
+        const cy: number = height / 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 3.1, 0, Math.PI * 2);
+        if (indent >= 1) {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = color;
+          ctx.fill();
+        }
+      });
     this.cache.set(key, pm);
     return pm;
   }
@@ -112,14 +139,15 @@ export class WysiwygMarginCache {
     if (hit !== undefined) {
       return hit;
     }
-    const canvas: OffscreenCanvas = new OffscreenCanvas(width, height);
-    const ctx: OffscreenCanvasRenderingContext2D = canvas.getContext('2d', new RenderingContextSettings(true));
-    ctx.fillStyle = this.resolveColor(mgr, 'design_text_secondary', '#6E6660');
-    ctx.font = `${Math.max(12, Math.round(fontSize * 0.88))}vp sans-serif`;
-    ctx.textAlign = 'right';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, width - 6, height / 2 + 0.5);
-    const pm: PixelMap = ctx.getPixelMap(0, 0, width, height);
+    const textColor: string = this.resolveColor(mgr, 'design_text_secondary', '#6E6660');
+    const pm: PixelMap = this.createScaledCanvas(width, height,
+      (ctx: OffscreenCanvasRenderingContext2D): void => {
+        ctx.fillStyle = textColor;
+        ctx.font = `${Math.max(12, Math.round(fontSize * 0.88))}px sans-serif`;
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, width - 6, height / 2 + 0.5);
+      });
     this.cache.set(key, pm);
     return pm;
   }
@@ -130,30 +158,30 @@ export class WysiwygMarginCache {
     if (hit !== undefined) {
       return hit;
     }
-    const canvas: OffscreenCanvas = new OffscreenCanvas(width, height);
-    const ctx: OffscreenCanvasRenderingContext2D = canvas.getContext('2d', new RenderingContextSettings(true));
-    const boxSize: number = 15;
-    const left: number = width - 22;
-    const top: number = (height - boxSize) / 2;
-    this.traceRoundedRect(ctx, left, top, boxSize, boxSize, 4);
-    if (checked) {
-      ctx.fillStyle = this.resolveColor(mgr, 'design_accent', '#6F5BD6');
-      ctx.fill();
-      ctx.beginPath();
-      ctx.strokeStyle = this.resolveColor(mgr, 'design_on_accent', '#FFFFFF');
-      ctx.lineWidth = 1.9;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.moveTo(left + 3.6, top + 7.6);
-      ctx.lineTo(left + 6.4, top + 10.6);
-      ctx.lineTo(left + 11.4, top + 4.8);
-      ctx.stroke();
-    } else {
-      ctx.strokeStyle = this.resolveColor(mgr, 'design_text_secondary', '#6E6660');
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-    }
-    const pm: PixelMap = ctx.getPixelMap(0, 0, width, height);
+    const pm: PixelMap = this.createScaledCanvas(width, height,
+      (ctx: OffscreenCanvasRenderingContext2D): void => {
+        const boxSize: number = 15;
+        const left: number = width - 22;
+        const top: number = (height - boxSize) / 2;
+        this.traceRoundedRect(ctx, left, top, boxSize, boxSize, 4);
+        if (checked) {
+          ctx.fillStyle = this.resolveColor(mgr, 'design_accent', '#6F5BD6');
+          ctx.fill();
+          ctx.beginPath();
+          ctx.strokeStyle = this.resolveColor(mgr, 'design_on_accent', '#FFFFFF');
+          ctx.lineWidth = 1.9;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.moveTo(left + 3.6, top + 7.6);
+          ctx.lineTo(left + 6.4, top + 10.6);
+          ctx.lineTo(left + 11.4, top + 4.8);
+          ctx.stroke();
+        } else {
+          ctx.strokeStyle = this.resolveColor(mgr, 'design_text_secondary', '#6E6660');
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+      });
     this.cache.set(key, pm);
     return pm;
   }
@@ -164,18 +192,18 @@ export class WysiwygMarginCache {
     if (hit !== undefined) {
       return hit;
     }
-    const canvas: OffscreenCanvas = new OffscreenCanvas(width, height);
-    const ctx: OffscreenCanvasRenderingContext2D = canvas.getContext('2d', new RenderingContextSettings(true));
-    this.traceRoundedRect(ctx, 2, 2, barW, Math.max(8, height - 4), barW / 2);
-    if (accent) {
-      ctx.fillStyle = this.resolveColor(mgr, 'design_accent', '#6F5BD6');
-    } else {
-      const dark: boolean = mgr !== null && DesignPalette.isDarkMode(mgr);
-      const base: string = this.resolveColor(mgr, 'design_text_secondary', '#6E6660');
-      ctx.fillStyle = DesignPalette.rgba(base, dark ? 0.42 : 0.28);
-    }
-    ctx.fill();
-    const pm: PixelMap = ctx.getPixelMap(0, 0, width, height);
+    const pm: PixelMap = this.createScaledCanvas(width, height,
+      (ctx: OffscreenCanvasRenderingContext2D): void => {
+        this.traceRoundedRect(ctx, 2, 2, barW, Math.max(8, height - 4), barW / 2);
+        if (accent) {
+          ctx.fillStyle = this.resolveColor(mgr, 'design_accent', '#6F5BD6');
+        } else {
+          const dark: boolean = mgr !== null && DesignPalette.isDarkMode(mgr);
+          const base: string = this.resolveColor(mgr, 'design_text_secondary', '#6E6660');
+          ctx.fillStyle = DesignPalette.rgba(base, dark ? 0.42 : 0.28);
+        }
+        ctx.fill();
+      });
     this.cache.set(key, pm);
     return pm;
   }

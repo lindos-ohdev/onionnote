@@ -7,7 +7,7 @@ import { BacklinkItem, CalendarDay, DataViewEntry, DataViewResult, DataViewTask,
   FlatFileNode, GraphData, GraphEdge, GraphNode, LinkRef, MdBlock, MdBlockType, MdDocument,
   MdFrontmatter, MdListItem, MdPropType, MdProperty, NoteRow, OutlineEntry, SyncFileFilter,
   TagRef, UnlinkedMention, VaultInfo } from '@ohos/domain';
-import { Logger } from '@ohos/common';
+import { DesignMotion, Logger } from '@ohos/common';
 import { DataViewQuery, FrontmatterSerializer, MarkdownParser, TaskMetadata } from '@ohos/markdown';
 import { AttachmentResolver, BlockDao, DbHelper, DiffLine, FileHistory, FileStatInfo, HistorySnapshot,
   IndexPipeline, LinkDao, LinkRewriter, NoteDao, NoteResolver, PropDao, TagDao, TemplateEngine,
@@ -299,31 +299,6 @@ export class VaultViewModel {
       }
     } catch (error) {
       LOG.warn('apply theme mode failed');
-    }
-  }
-
-  /** 读取隐私政策同意状态（首启门槛，早于 init() 调用；读取失败按未同意处理）。 */
-  public async hasAgreedPrivacy(context: common.Context): Promise<boolean> {
-    try {
-      const store: preferences.Preferences = await preferences.getPreferences(context,
-        PREFERENCE_STORE);
-      const value: preferences.ValueType = await store.get('privacyAgreed', false);
-      return value === true;
-    } catch (error) {
-      LOG.error('read privacy consent failed');
-      return false;
-    }
-  }
-
-  /** 同意隐私政策并持久化（此后才允许初始化数据与网络）。 */
-  public async agreePrivacy(context: common.Context): Promise<void> {
-    try {
-      const store: preferences.Preferences = await preferences.getPreferences(context,
-        PREFERENCE_STORE);
-      await store.put('privacyAgreed', true);
-      await store.flush();
-    } catch (error) {
-      LOG.error('save privacy consent failed');
     }
   }
 
@@ -1265,7 +1240,7 @@ export class VaultViewModel {
       this.draftBuffer = '';
       return;
     }
-    ui.animateTo({ duration: 240, curve: Curve.Friction }, (): void => {
+    DesignMotion.animatePage(ui, (): void => {
       this.externalUri = '';
       this.externalFileName = '';
       this.selectedPath = path;
@@ -1304,7 +1279,7 @@ export class VaultViewModel {
       assignState();
       return;
     }
-    ui.animateTo({ duration: 240, curve: Curve.Friction }, assignState);
+    DesignMotion.animatePage(ui, assignState);
   }
 
   /** 仅为尚未建立索引的当前笔记补建索引，避免每次打开全量重建。 */
@@ -2339,13 +2314,17 @@ export class VaultViewModel {
       return;
     }
     this.draftBuffer = this.noteContent;
-    this.editMode = true;
+    DesignMotion.animatePage(this.uiContext, (): void => {
+      this.editMode = true;
+    });
   }
 
   /** 取消编辑。 */
   public cancelEdit(): void {
-    this.editMode = false;
-    this.draftBuffer = '';
+    DesignMotion.animatePage(this.uiContext, (): void => {
+      this.editMode = false;
+      this.draftBuffer = '';
+    });
   }
 
   /** 更新编辑草稿。 */
@@ -2364,10 +2343,12 @@ export class VaultViewModel {
     // 用快照保证磁盘 / noteContent / 索引三者一致，不产生"假已保存"内容。
     const draft: string = this.draftBuffer;
     await manager.writeNote(this.currentVault, this.selectedPath, draft);
-    this.noteContent = draft;
-    this.document = MarkdownParser.parse(draft);
-    this.editMode = false;
-    this.draftBuffer = '';
+    DesignMotion.animatePage(this.uiContext, (): void => {
+      this.noteContent = draft;
+      this.document = MarkdownParser.parse(draft);
+      this.editMode = false;
+      this.draftBuffer = '';
+    });
     this.dataViewCache.clear();
     await this.refreshNoteMeta();
     await this.reindexCurrentNote();

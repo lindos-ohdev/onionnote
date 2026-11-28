@@ -188,8 +188,10 @@ export struct WysiwygPropertiesCard {
                   .fontColor(prop.key.toLowerCase() === 'tags'
                     ? $r('app.color.design_accent') : $r('app.color.design_text_primary'))
                 SymbolGlyph($r('sys.symbol.xmark'))
-                  .fontSize(10)
+                  .fontSize(12)
                   .fontColor([$r('app.color.design_text_secondary')])
+                  .width(14)
+                  .height(14)
                   .onClick(() => {
                     this.removeListItem(prop, idx);
                   })
@@ -221,9 +223,11 @@ export struct WysiwygPropertiesCard {
                 })
             } else {
               SymbolGlyph($r('sys.symbol.plus'))
-                .fontSize(13)
+                .fontSize(14)
                 .fontColor([$r('app.color.design_accent')])
-                .padding(5)
+                .width(16)
+                .height(16)
+                .padding(4)
                 .borderRadius(9)
                 .backgroundColor($r('app.color.design_accent_weak'))
                 .margin({ bottom: 4 })
@@ -278,8 +282,10 @@ export struct WysiwygPropertiesCard {
       .alignItems(HorizontalAlign.Start)
 
       SymbolGlyph($r('sys.symbol.xmark'))
-        .fontSize(12)
+        .fontSize(13)
         .fontColor([$r('app.color.design_text_secondary')])
+        .width(26)
+        .height(26)
         .padding(6)
         .onClick(() => {
           this.removeProp(prop.key);
@@ -297,6 +303,8 @@ export struct WysiwygPropertiesCard {
           SymbolGlyph($r('sys.symbol.list_bullet'))
             .fontSize(14)
             .fontColor([$r('app.color.design_text_secondary')])
+            .width(16)
+            .height(16)
           Text($r('app.string.editor_props_title'))
             .fontSize(13)
             .fontWeight(FontWeight.Medium)
@@ -311,8 +319,10 @@ export struct WysiwygPropertiesCard {
           }
           if (this.properties.length > 0) {
             SymbolGlyph(this.expanded ? $r('sys.symbol.chevron_down') : $r('sys.symbol.chevron_right'))
-              .fontSize(12)
+              .fontSize(13)
               .fontColor([$r('app.color.design_text_secondary')])
+              .width(16)
+              .height(16)
           }
         }
         .layoutWeight(1)
@@ -327,8 +337,10 @@ export struct WysiwygPropertiesCard {
 
         Row({ space: 4 }) {
           SymbolGlyph($r('sys.symbol.plus'))
-            .fontSize(13)
+            .fontSize(14)
             .fontColor([$r('app.color.design_accent')])
+            .width(16)
+            .height(16)
           Text($r('app.string.editor_props_add'))
             .fontSize(12)
             .fontColor($r('app.color.design_accent'))

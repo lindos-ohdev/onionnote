@@ -1,3 +1,4 @@
+import { DesignMotion } from '@ohos/common';
 import { SyncConflict, VaultInfo } from '@ohos/domain';
 import { DiffLine } from '@ohos/vault';
 import { SyncViewModel } from '../../viewmodel/SyncViewModel';
@@ -26,7 +27,7 @@ export struct SyncSettingsSheet {
       .height('100%')
       .backgroundColor($r('app.color.design_dim'))
       .backgroundBlurStyle(BlurStyle.Thin)
-      .transition(TransitionEffect.OPACITY.animation({ duration: 220, curve: Curve.Friction }))
+      .transition(DesignMotion.sheetBackdropTransition())
       .onClick(() => {
         this.onClose();
       })
@@ -42,6 +43,8 @@ export struct SyncSettingsSheet {
             SymbolGlyph($r('sys.symbol.xmark'))
               .fontSize(16)
               .fontColor([$r('app.color.design_text_secondary')])
+              .width(18)
+              .height(18)
           }
           .width(32)
           .height(32)
@@ -352,9 +355,7 @@ export struct SyncSettingsSheet {
       .border({ width: 1, color: $r('app.color.design_stroke') })
       .shadow({ radius: 32, color: $r('app.color.design_shadow'), offsetY: 10 })
       .alignItems(HorizontalAlign.Start)
-      .transition(TransitionEffect.scale({ x: 0.94, y: 0.94 })
-        .combine(TransitionEffect.opacity(0))
-        .animation({ duration: 220, curve: Curve.Friction }))
+      .transition(DesignMotion.sheetCardTransition(0.94))
     }
     .width('100%')
     .height('100%')

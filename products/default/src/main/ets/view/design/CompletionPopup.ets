@@ -19,6 +19,7 @@ export struct CompletionPopup {
             .fontSize(14)
             .fontColor([$r('app.color.design_text_secondary')])
             .width(18)
+            .height(18)
           Text(item.title)
             .fontSize(14)
             .fontColor($r('app.color.design_text_primary'))

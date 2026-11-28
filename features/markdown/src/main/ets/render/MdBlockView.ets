@@ -270,6 +270,7 @@ export struct MdBlockView {
             .fontColor([item.checked ? $r('app.color.md_accent')
               : $r('app.color.md_text_secondary')])
             .width(26)
+            .height(26)
             .margin({ top: 2 })
             .onClick(() => {
               this.onToggleTask(item.rawLine, item.lineNumber, !item.checked);
@@ -393,8 +394,10 @@ export struct MdBlockView {
           .fontColor($r('app.color.md_text_secondary'))
           .layoutWeight(1)
         SymbolGlyph(this.copied ? $r('sys.symbol.checkmark') : $r('sys.symbol.doc_text_on_doc_text'))
-          .fontSize(15)
+          .fontSize(16)
           .fontColor([$r('app.color.md_text_secondary')])
+          .width(28)
+          .height(28)
           .padding(6)
           .borderRadius(12)
           .onClick(() => {
@@ -507,6 +510,7 @@ export struct MdBlockView {
             .fontColor([task.item.checked ? $r('app.color.md_accent')
               : $r('app.color.md_text_secondary')])
             .width(26)
+            .height(26)
             .margin({ top: 2 })
             .onClick(() => {
               this.toggleDataViewTask(task);
@@ -717,9 +721,10 @@ export struct MdBlockView {
     Column() {
       Row() {
         SymbolGlyph(this.calloutOpen ? $r('sys.symbol.chevron_down') : $r('sys.symbol.chevron_right'))
-          .fontSize(12)
+          .fontSize(14)
           .fontColor([$r('app.color.md_text_secondary')])
           .width(18)
+          .height(18)
         Text(this.calloutTitle())
           .fontSize(this.fontSize)
           .fontWeight(FontWeight.Bold)

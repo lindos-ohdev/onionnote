@@ -18,6 +18,23 @@
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
 
+## 近期变更（2026-11-28，AGC 审核 UX/兼容性 4 项修复：图标尺寸、弹簧转场、HiDPI 离屏与响应式布局）
+
+- **统一设备分级弹簧转场**（`common/src/main/ets/utils/DesignMotion.ets`）：根据屏幕物理对角线英寸与逻辑像素自适应页面/浮层时长（<8.5" 280ms、8.5"–12" 320ms、>12" 360ms），全仓替换 `Curve.Friction` 与编辑态/源码切换 0ms 硬切为 `curves.springCurve` + 位移/缩放淡入淡出；为 `WysiwygEditor` / `WysiwygEditorEngine` 补充 `detach()` 防止退场动画期防抖回调串写。
+- **全端图标最小尺寸合规**（`common/src/main/ets/ui/MoreDotsIcon.ets`、`ic_more_horiz.svg`、`ic_menu_staggered.svg`）：消除微粒几何拼装图标，改为单节点 ≥16vp SVG；全仓小号 `SymbolGlyph` 补显式 `.width()`/`.height()`（≥14–18vp），消除紧凑字宽导致的 `<12vp`/`<8vp` 不通过项。
+- **HiDPI 离屏画布与响应式防截断**：`WysiwygTableRenderer` / `WysiwygMarginCache` 升级 `LengthMetricsUnit.PX` 按 `densityPixels` 绘制原生高分位图；`WysiwygEditorEngine.resolveImageSpanOptions` 按真实尺寸 `ImageFit.Contain` 等比落排；`DesignIndex` 搜索标签广场改纵向 `Scroll + Flex(FlexWrap.Wrap)`、`filesToolbarRow` 去 `Blank()` 消除窄屏右溢出截断。
+- **验证**：`devecocli check arkts`（39 文件）0 真实错误；`:markdown@default` 80/80、`:vault@default` 24/24 全通过；`devecocli build` 成功；三模拟器四形态（Mate 90 Pro、Mate X7 展开/折叠、MatePad Pro 13）实测图标 ≥14vp、无截断/模糊。
+
+## 近期变更（2026-11-28，隐私同意架构切换：删除应用内首启门槛，交由应用市场托管系统弹窗）
+
+合规复查发现**比 datashare 更严重的上架隐患**：应用在 AGC 用「协议中心托管」隐私声明时，官方《隐私管理服务》文档明确——首次打开系统会默认弹标准化隐私弹窗，"请勿在应用内自行实现弹窗展示隐私声明，否则发布审核将被驳回"（FAQ faqs-appgallery-84 即双弹窗真实驳回案例）。此前不知道系统弹窗存在：hdc/sideload 安装在上架前永远不弹系统弹窗（FAQ faqs-appgallery-67），模拟器测试存在结构性盲区，自建门槛浮层因此被误当成唯一方案。
+
+- **架构决策（用户定案方案 A）**：隐私同意完全交由应用市场协议中心托管的系统标准弹窗（商店分发渠道自动生效）；GitHub sideload 版无任何同意门槛；**应用内严禁再自建首启同意弹窗/门槛**（托管+自建=双弹窗=审核驳回）。
+- **删除首启门槛**：`DesignIndex.aboutToAppear` 改为直接 `startAppInit`；删除 `showPrivacyGate` 状态、`handlePrivacyAgree`/`handlePrivacyDisagree`、`onBackPress` 门槛拦截、门槛浮层挂载；`VaultViewModel.hasAgreedPrivacy`/`agreePrivacy` 死代码删除（存量 `privacyAgreed` preferences 键成孤儿，无害）。
+- **应用内入口改网页跳转**：删除 PrivacyGateOverlay 组件文件与 string.json 16 条隐私文案（gate 4 条 + 政策正文 12 条）；SettingsSheet 关于页「隐私政策」行改为 `vm.openExternalLink` 跳转 AGC 托管协议网页（`PRIVACY_POLICY_URL = https://agreement-drcn.hispace.dbankcloud.cn/index.html?lang=zh&agreementId=2093566050594510080`），与 GitHub/License 行同模式；`onOpenPrivacy` 事件链整体移除。「应用内可持续访问隐私政策」合规要求由该跳转入口满足。
+- 验证：`devecocli check arkts`（3 文件）0 错误；`devecocli build` exitCode=0；string.json 381 条解析合法；全项目无 privacy_gate/PrivacyGateOverlay/hasAgreedPrivacy 等残留引用。
+- 后续如需运行时查同意状态/主动拉起标准弹窗：`@kit.AppGalleryKit` 的 `privacyManager`（`getAppPrivacyResult`/`requestAppPrivacyConsent`，需上架后真机，模拟器不支持）。
+
 ## 近期变更（2026-11-28，v1.5.5 AGC 上架准备：发布证书与发布签名 App Pack）
 
 - **上架自检全通过**：敏感材料泄漏检查（git diff/包内条目）、权限（仅 INTERNET）、应用信息（v1.5.5/1000705、vendor=mrsong）、`devecocli build`、markdown 单测 80/80、`onionnote-1.5.5-signed.hap`（debug 签名装机包 4.65MB）。

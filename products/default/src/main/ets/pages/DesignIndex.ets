@@ -3,14 +3,13 @@ import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { picker } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { SyncState, TagRef } from '@ohos/domain';
-import { Logger } from '@ohos/common';
+import { DesignMotion, Logger, MoreDotsIcon } from '@ohos/common';
 import { SettingsSheet, SettingsSheetMode } from '../view/design/SettingsSheet';
 import { SyncSettingsSheet } from '../view/design/SyncSettingsSheet';
 import { TrashSheet } from '../view/design/TrashSheet';
 import { VaultManagerSheet } from '../view/design/VaultManagerSheet';
 import { TreeItemMenuSheet } from '../view/design/TreeItemMenuSheet';
 import { ImagePreviewOverlay } from '../view/design/ImagePreviewOverlay';
-import { PrivacyGateOverlay } from '../view/design/PrivacyGateOverlay';
 import {
   HomeBookCoverCard,
   HomeBookmarkNoteCard,
@@ -241,10 +240,6 @@ struct DesignIndex {
   @Local showSyncPanel: boolean = false;   // 同步设置浮层（全局，首页/工作台共用）
   @Local settingsSheetMode: number = SettingsSheetMode.NONE; // 外观与维护浮层模式（-1 关闭 / 0 外观与阅读 / 1 备份与维护）
 
-  // 首启隐私政策门槛（未同意前遮蔽全部 UI，数据与网络初始化推迟到同意之后）
-  @Local showPrivacyGate: boolean = false;
-  // 设置内隐私政策查看浮层（关于页入口，viewOnly 模式右上角关闭）
-  @Local showPrivacyPolicy: boolean = false;
   @Local showVaultManager: boolean = false; // 仓库管理浮层（全局，首页/工作台共用）
   @Local homeMenuPath: string = '';        // 首页长按/更多操作菜单目标路径
   @Local homeMenuIsDir: boolean = false;   // 首页操作菜单目标是否目录
@@ -333,20 +328,12 @@ struct DesignIndex {
     }
     this.loadWindowInsets();
     this.vm.attachUi(this.getUIContext());
-    // 上架合规：隐私政策未同意前不初始化任何数据、不建立任何网络连接。
-    this.vm.hasAgreedPrivacy(context).then((agreed: boolean): void => {
-      if (this.disposed) {
-        return;
-      }
-      if (agreed) {
-        this.startAppInit(context);
-      } else {
-        this.showPrivacyGate = true;
-      }
-    });
+    // 隐私同意由应用市场协议中心托管的系统标准弹窗负责；应用内自建首启同意弹窗会与系统弹窗
+    // 叠加成双弹窗（官方 FAQ：审核将被驳回），故此处直接进入启动链。
+    this.startAppInit(context);
   }
 
-  /** 同意隐私政策后的完整启动链（数据初始化与网络连接均在此之后才发生）。 */
+  /** 完整启动链：数据初始化与网络连接。 */
   private startAppInit(context: common.Context): void {
     this.searchVm.setContext(context);
     this.syncVm.init(context).then((): void => {
@@ -400,33 +387,6 @@ struct DesignIndex {
     this.darkModeListener = this.getUIContext().getMediaQuery().matchMediaSync('(dark-mode: true)');
     this.darkModeListener.on('change', (result: mediaquery.MediaQueryResult) => {
       this.rebuildGraphLayout();
-    });
-  }
-
-  /** 首启隐私门槛：同意 → 持久化后进入正常启动链。 */
-  private handlePrivacyAgree(): void {
-    const context = this.getUIContext().getHostContext();
-    if (context === undefined) {
-      LOG.error('host context is unavailable');
-      return;
-    }
-    this.vm.agreePrivacy(context).then((): void => {
-      if (this.disposed) {
-        return;
-      }
-      this.showPrivacyGate = false;
-      this.startAppInit(context);
-    });
-  }
-
-  /** 首启隐私门槛：不同意 → 退出应用（合规要求：未同意不得使用）。 */
-  private handlePrivacyDisagree(): void {
-    const abilityContext: common.UIAbilityContext | undefined = AbilityContextHolder.context;
-    if (abilityContext === undefined) {
-      return;
-    }
-    abilityContext.terminateSelf().catch((error: BusinessError): void => {
-      LOG.error(`terminate self failed: ${error.message}`);
     });
   }
 
@@ -498,23 +458,14 @@ struct DesignIndex {
 
   /** 系统返回键：工作台 → 信号下发工作台返回链；首页 → 依次关闭浮层/抽屉 → 清目录筛选 → 默认退出。 */
   onBackPress(): boolean {
-    if (this.showPrivacyGate) {
-      return true; // 首启隐私门槛：未同意前不允许返回键绕过
-    }
-    if (this.showPrivacyPolicy) {
-      this.getUIContext().animateTo({ duration: 220, curve: Curve.Friction }, () => {
-        this.showPrivacyPolicy = false;
-      });
-      return true;
-    }
     if (this.homePreviewImageUri.length > 0) {
-      this.getUIContext().animateTo({ duration: 220, curve: Curve.Friction }, () => {
+      DesignMotion.animateSheet(this.getUIContext(), () => {
         this.homePreviewImageUri = '';
       });
       return true;
     }
     if (this.homeDialogKind !== DesignDialogKind.NONE) {
-      this.getUIContext().animateTo({ duration: 220, curve: Curve.Friction }, () => {
+      DesignMotion.animateSheet(this.getUIContext(), () => {
         this.homeDialogKind = DesignDialogKind.NONE;
         this.homeDialogTargetPath = '';
       });
@@ -522,38 +473,38 @@ struct DesignIndex {
     }
     if (this.homeMenuPath.length > 0) {
       this.itemLongPressConsumed = false;
-      this.getUIContext().animateTo({ duration: 220, curve: Curve.Friction }, () => {
+      DesignMotion.animateSheet(this.getUIContext(), () => {
         this.homeMenuPath = '';
       });
       return true;
     }
     if (this.showHomeTrashSheet) {
-      this.getUIContext().animateTo({ duration: 220, curve: Curve.Friction }, () => {
+      DesignMotion.animateSheet(this.getUIContext(), () => {
         this.showHomeTrashSheet = false;
       });
       return true;
     }
     // 全局浮层优先（首页 / 工作台两模式均可出现）。
     if (this.showCreateVaultDialog) {
-      this.getUIContext().animateTo({ duration: 240, curve: Curve.Friction }, () => {
+      DesignMotion.animateSheet(this.getUIContext(), () => {
         this.showCreateVaultDialog = false;
       });
       return true;
     }
     if (this.showVaultManager) {
-      this.getUIContext().animateTo({ duration: 240, curve: Curve.Friction }, () => {
+      DesignMotion.animateSheet(this.getUIContext(), () => {
         this.showVaultManager = false;
       });
       return true;
     }
     if (this.showSyncPanel) {
-      this.getUIContext().animateTo({ duration: 240, curve: Curve.Friction }, () => {
+      DesignMotion.animateSheet(this.getUIContext(), () => {
         this.showSyncPanel = false;
       });
       return true;
     }
     if (this.settingsSheetMode !== SettingsSheetMode.NONE) {
-      this.getUIContext().animateTo({ duration: 240, curve: Curve.Friction }, () => {
+      DesignMotion.animateSheet(this.getUIContext(), () => {
         this.settingsSheetMode = SettingsSheetMode.NONE;
       });
       return true;
@@ -609,7 +560,7 @@ struct DesignIndex {
             this.createVaultFromDialog(request);
           },
           onRequestSync: (): void => {
-            this.getUIContext().animateTo({ duration: 240, curve: Curve.Friction }, () => {
+            DesignMotion.animateSheet(this.getUIContext(), () => {
               this.showSyncPanel = true;
             });
           },
@@ -620,7 +571,7 @@ struct DesignIndex {
             this.closeExternalPreview();
           }
         })
-        .transition(TransitionEffect.OPACITY.animation({ duration: 260, curve: Curve.Friction }))
+        .transition(DesignMotion.pagePushTransition())
       }
 
       // ===== 全局浮层（首页 / 工作台两模式共用）=====
@@ -631,7 +582,7 @@ struct DesignIndex {
           kind: DesignDialogKind.CREATE_VAULT,
           vm: this.vm,
           onClose: (): void => {
-            this.getUIContext().animateTo({ duration: 240, curve: Curve.Friction }, () => {
+            DesignMotion.animateSheet(this.getUIContext(), () => {
               this.showCreateVaultDialog = false;
             });
           },
@@ -657,7 +608,7 @@ struct DesignIndex {
             this.syncVm.runSync(this.vm.currentVault, false, true);
           },
           onClose: (): void => {
-            this.getUIContext().animateTo({ duration: 240, curve: Curve.Friction }, () => {
+            DesignMotion.animateSheet(this.getUIContext(), () => {
               this.showSyncPanel = false;
             });
           }
@@ -669,13 +620,8 @@ struct DesignIndex {
         SettingsSheet({
           vm: this.vm,
           mode: this.settingsSheetMode,
-          onOpenPrivacy: (): void => {
-            this.getUIContext().animateTo({ duration: 240, curve: Curve.Friction }, () => {
-              this.showPrivacyPolicy = true;
-            });
-          },
           onClose: (): void => {
-            this.getUIContext().animateTo({ duration: 240, curve: Curve.Friction }, () => {
+            DesignMotion.animateSheet(this.getUIContext(), () => {
               this.settingsSheetMode = SettingsSheetMode.NONE;
             });
           }
@@ -687,13 +633,13 @@ struct DesignIndex {
         VaultManagerSheet({
           vm: this.vm,
           onCreateVault: (): void => {
-            this.getUIContext().animateTo({ duration: 240, curve: Curve.Friction }, () => {
+            DesignMotion.animateSheet(this.getUIContext(), () => {
               this.showVaultManager = false;
               this.showCreateVaultDialog = true;
             });
           },
           onClose: (): void => {
-            this.getUIContext().animateTo({ duration: 240, curve: Curve.Friction }, () => {
+            DesignMotion.animateSheet(this.getUIContext(), () => {
               this.showVaultManager = false;
             });
           }
@@ -705,7 +651,7 @@ struct DesignIndex {
         TrashSheet({
           vm: this.vm,
           onClose: (): void => {
-            this.getUIContext().animateTo({ duration: 220, curve: Curve.Friction }, () => {
+            DesignMotion.animateSheet(this.getUIContext(), () => {
               this.showHomeTrashSheet = false;
             });
           },
@@ -725,7 +671,7 @@ struct DesignIndex {
           showOpenFolder: true,
           onClose: (): void => {
             this.itemLongPressConsumed = false;
-            this.getUIContext().animateTo({ duration: 220, curve: Curve.Friction }, () => {
+            DesignMotion.animateSheet(this.getUIContext(), () => {
               this.homeMenuPath = '';
             });
           },
@@ -779,7 +725,7 @@ struct DesignIndex {
           targetPath: this.homeDialogTargetPath,
           vm: this.vm,
           onClose: (): void => {
-            this.getUIContext().animateTo({ duration: 220, curve: Curve.Friction }, () => {
+            DesignMotion.animateSheet(this.getUIContext(), () => {
               this.homeDialogKind = DesignDialogKind.NONE;
               this.homeDialogTargetPath = '';
             });
@@ -794,40 +740,10 @@ struct DesignIndex {
         ImagePreviewOverlay({
           uri: this.homePreviewImageUri,
           onClose: (): void => {
-            this.getUIContext().animateTo({ duration: 220, curve: Curve.Friction }, () => {
+            DesignMotion.animateSheet(this.getUIContext(), () => {
               this.homePreviewImageUri = '';
             });
           }
-        })
-      }
-
-      // 设置内隐私政策查看浮层（关于页入口，viewOnly 模式右上角关闭）
-      if (this.showPrivacyPolicy) {
-        PrivacyGateOverlay({
-          viewOnly: true,
-          topInset: this.topInset,
-          bottomInset: this.bottomInset,
-          onClose: (): void => {
-            this.getUIContext().animateTo({ duration: 220, curve: Curve.Friction }, () => {
-              this.showPrivacyPolicy = false;
-            });
-          }
-        })
-      }
-
-      // 首启隐私政策门槛：未同意前遮蔽全部界面（数据与网络初始化被推迟到同意之后）
-      if (this.showPrivacyGate) {
-        PrivacyGateOverlay({
-          viewOnly: false,
-          topInset: this.topInset,
-          bottomInset: this.bottomInset,
-          onAgree: (): void => {
-            this.handlePrivacyAgree();
-          },
-          onDisagree: (): void => {
-            this.handlePrivacyDisagree();
-          },
-          onClose: (): void => {}
         })
       }
     }
@@ -908,7 +824,7 @@ struct DesignIndex {
     .height('100%')
     .clip(true)
     .backgroundColor($r('app.color.design_bg'))
-    .transition(TransitionEffect.OPACITY.animation({ duration: 240, curve: Curve.Friction }))
+    .transition(DesignMotion.pageUnderTransition())
   }
 
   /** 左侧抽屉文件夹面板：全部笔记 / 收藏 / 最近删除 + 嵌套文件夹树 + 底部新建文件夹。 */
@@ -922,6 +838,8 @@ struct DesignIndex {
             SymbolGlyph($r('sys.symbol.folder'))
               .fontSize(14)
               .fontColor([$r('app.color.design_accent')])
+              .width(16)
+              .height(16)
           }
           .width(26)
           .height(26)
@@ -937,8 +855,10 @@ struct DesignIndex {
             .layoutWeight(1)
 
           SymbolGlyph($r('sys.symbol.chevron_down'))
-            .fontSize(12)
+            .fontSize(13)
             .fontColor([$r('app.color.design_text_secondary')])
+            .width(16)
+            .height(16)
         }
         .layoutWeight(1)
         .height(38)
@@ -949,7 +869,7 @@ struct DesignIndex {
         .alignItems(VerticalAlign.Center)
         .onClick(() => {
           this.closeFolderDrawer();
-          this.getUIContext().animateTo({ duration: 240, curve: Curve.Friction }, () => {
+          DesignMotion.animateSheet(this.getUIContext(), () => {
             this.showVaultManager = true;
           });
         })
@@ -958,6 +878,8 @@ struct DesignIndex {
           SymbolGlyph($r('sys.symbol.chevron_left'))
             .fontSize(16)
             .fontColor([$r('app.color.design_text_primary')])
+            .width(20)
+            .height(20)
         }
         .width(36)
         .height(36)
@@ -1043,6 +965,8 @@ struct DesignIndex {
         SymbolGlyph($r('sys.symbol.plus'))
           .fontSize(16)
           .fontColor([$r('app.color.design_accent')])
+          .width(18)
+          .height(18)
         Text($r('app.string.drawer_new_folder'))
           .fontSize(14)
           .fontWeight(FontWeight.Medium)
@@ -1084,6 +1008,8 @@ struct DesignIndex {
           .fontSize(16)
           .fontColor([this.drawerQuickSelected(kind) ?
             $r('app.color.design_accent') : $r('app.color.design_text_secondary')])
+          .width(18)
+          .height(18)
       }
       .width(30)
       .height(30)
@@ -1107,8 +1033,10 @@ struct DesignIndex {
             $r('app.color.design_accent') : $r('app.color.design_text_secondary'))
       } else {
         SymbolGlyph($r('sys.symbol.chevron_right'))
-          .fontSize(12)
+          .fontSize(13)
           .fontColor([$r('app.color.design_text_secondary')])
+          .width(16)
+          .height(16)
           .opacity(0.6)
       }
     }
@@ -1166,7 +1094,7 @@ struct DesignIndex {
       return;
     }
     this.closeFolderDrawer();
-    this.getUIContext().animateTo({ duration: 220, curve: Curve.Friction }, () => {
+    DesignMotion.animateSheet(this.getUIContext(), () => {
       this.showHomeTrashSheet = true;
     });
   }
@@ -1179,8 +1107,10 @@ struct DesignIndex {
         Stack() {
           SymbolGlyph(this.isDrawerDirExpanded(folder.path) ?
             $r('sys.symbol.chevron_down') : $r('sys.symbol.chevron_right'))
-            .fontSize(12)
+            .fontSize(13)
             .fontColor([$r('app.color.design_text_secondary')])
+            .width(16)
+            .height(16)
         }
         .width(22)
         .height(28)
@@ -1197,6 +1127,8 @@ struct DesignIndex {
         SymbolGlyph($r('sys.symbol.folder'))
           .fontSize(15)
           .fontColor([this.tintFgOf(folder.path)])
+          .width(16)
+          .height(16)
       }
       .width(28)
       .height(28)
@@ -1286,7 +1218,6 @@ struct DesignIndex {
     }
     .width('100%')
     .height('100%')
-    .transition(TransitionEffect.OPACITY.animation({ duration: 240, curve: Curve.Friction }))
   }
 
   // ==================== 底部悬浮毛玻璃栏 ====================
@@ -1315,6 +1246,8 @@ struct DesignIndex {
                 .fontSize(22)
                 .fontColor([index === this.currentTabIndex ?
                   $r('app.color.design_text_primary') : $r('app.color.design_text_secondary')])
+                .width(24)
+                .height(24)
               Text(tab.label)
                 .fontSize(10)
                 .fontWeight(index === this.currentTabIndex ? FontWeight.Bold : FontWeight.Normal)
@@ -1348,6 +1281,8 @@ struct DesignIndex {
         SymbolGlyph($r('sys.symbol.plus'))
           .fontSize(26)
           .fontColor([$r('app.color.design_text_primary')])
+          .width(26)
+          .height(26)
       }
       .width(FAB_SIZE_VP)
       .height(FAB_SIZE_VP)
@@ -1474,8 +1409,10 @@ struct DesignIndex {
                   .constraintSize({ maxWidth: 180 })
                 if (this.currentFolderPath.length === 0) {
                   SymbolGlyph($r('sys.symbol.chevron_down'))
-                    .fontSize(12)
+                    .fontSize(13)
                     .fontColor([$r('app.color.design_text_secondary')])
+                    .width(16)
+                    .height(16)
                 }
               }
               .alignItems(VerticalAlign.Center)
@@ -1494,7 +1431,7 @@ struct DesignIndex {
               if (this.currentFolderPath.length > 0) {
                 this.openFolderDrawer();
               } else {
-                this.getUIContext().animateTo({ duration: 240, curve: Curve.Friction }, () => {
+                DesignMotion.animateSheet(this.getUIContext(), () => {
                   this.showVaultManager = true;
                 });
               }
@@ -1566,28 +1503,15 @@ struct DesignIndex {
     })
   }
 
-  /** 左上角抽屉开关圆形毛玻璃按钮（三道圆角横线）。 */
+  /** 左上角抽屉开关圆形毛玻璃按钮（单节点 SVG 图标，保证 >= 12vp 且降低节点数）。 */
   @Builder
   drawerMenuButton() {
     Stack() {
-      Column({ space: 4 }) {
-        Row()
-          .width(16)
-          .height(2)
-          .borderRadius(1)
-          .backgroundColor($r('app.color.design_text_primary'))
-        Row()
-          .width(12)
-          .height(2)
-          .borderRadius(1)
-          .backgroundColor($r('app.color.design_text_primary'))
-        Row()
-          .width(16)
-          .height(2)
-          .borderRadius(1)
-          .backgroundColor($r('app.color.design_text_primary'))
-      }
-      .alignItems(HorizontalAlign.Start)
+      Image($r('app.media.ic_menu_staggered'))
+        .width(18)
+        .height(18)
+        .objectFit(ImageFit.Contain)
+        .fillColor($r('app.color.design_text_primary'))
     }
     .width(38)
     .height(38)
@@ -1611,6 +1535,8 @@ struct DesignIndex {
           (this.filesViewMode === 2 ? $r('sys.symbol.square_grid_2x2') : $r('sys.symbol.list_bullet'))))
         .fontSize(17)
         .fontColor([$r('app.color.design_text_primary')])
+        .width(20)
+        .height(20)
     }
     .width(38)
     .height(38)
@@ -1750,49 +1676,60 @@ struct DesignIndex {
         if (this.filesSortMode === mode) {
           return;
         }
-        this.getUIContext().animateTo({ duration: 200, curve: Curve.Friction }, () => {
+        DesignMotion.animateMicro(this.getUIContext(), () => {
           this.filesSortMode = mode;
         });
       })
   }
 
-  /** 文件页固定工具行（文件夹筛选胶囊 + 排序胶囊），不随列表滚动。 */
+  /** 文件页固定工具行（文件夹筛选胶囊 + 排序胶囊），窄屏自动换行避免横向溢出截断。 */
   @Builder
   filesToolbarRow() {
-    Row({ space: 8 }) {
+    Flex({
+      wrap: FlexWrap.Wrap,
+      justifyContent: this.currentFolderPath.length > 0 ? FlexAlign.SpaceBetween : FlexAlign.End,
+      alignItems: ItemAlign.Center
+    }) {
       if (this.currentFolderPath.length > 0) {
         Row({ space: 5 }) {
           SymbolGlyph($r('sys.symbol.folder'))
-            .fontSize(12)
+            .fontSize(13)
             .fontColor([this.tintFgOf(this.currentFolderPath)])
+            .width(14)
+            .height(14)
           Text(this.folderLeafName(this.currentFolderPath))
             .fontSize(11.5)
             .fontWeight(FontWeight.Medium)
             .fontColor(this.tintFgOf(this.currentFolderPath))
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .flexShrink(1)
           SymbolGlyph($r('sys.symbol.xmark'))
-            .fontSize(10)
+            .fontSize(12)
             .fontColor([this.tintFgOf(this.currentFolderPath)])
+            .width(14)
+            .height(14)
         }
         .padding({ left: 9, right: 8, top: 4, bottom: 4 })
         .borderRadius(12)
         .backgroundColor(this.tintPillOf(this.currentFolderPath))
-        .constraintSize({ maxWidth: 140 })
+        .constraintSize({ maxWidth: '100%' })
+        .margin({ right: 8, top: 2, bottom: 2 })
         .onClick(() => {
           this.selectFolderFilter('');
         })
       }
-      Blank()
-      this.filesSortChips()
+      Row() {
+        this.filesSortChips()
+      }
+      .margin({ top: 2, bottom: 2 })
     }
     .width('100%')
-    .alignItems(VerticalAlign.Center)
     .padding({
       left: BAR_SIDE_VP,
       right: BAR_SIDE_VP,
       top: this.topInset + 114,
-      bottom: 10
+      bottom: 8
     })
   }
 
@@ -2315,7 +2252,7 @@ struct DesignIndex {
     } else {
       next.push(path);
     }
-    this.getUIContext().animateTo({ duration: 200, curve: Curve.Friction }, () => {
+    DesignMotion.animateMicro(this.getUIContext(), () => {
       this.expandedDrawerDirs = next;
     });
   }
@@ -2327,7 +2264,7 @@ struct DesignIndex {
   /** 循环切换视图样式：素雅列表 → 时间线流 → 书架宫格。 */
   private cycleFilesViewMode(): void {
     const next: number = (this.filesViewMode + 1) % 3;
-    this.getUIContext().animateTo({ duration: 220, curve: Curve.Friction }, () => {
+    DesignMotion.animatePage(this.getUIContext(), () => {
       this.filesViewMode = next;
     });
     const label: Resource = next === 0 ? $r('app.string.files_view_list_label') :
@@ -2358,6 +2295,8 @@ struct DesignIndex {
       SymbolGlyph($r('sys.symbol.doc_text'))
         .fontSize(30)
         .fontColor([$r('app.color.design_accent')])
+        .width(32)
+        .height(32)
       Text($r('app.string.design_onboard_title'))
         .fontSize(18)
         .fontWeight(FontWeight.Bold)
@@ -2375,7 +2314,7 @@ struct DesignIndex {
         .backgroundColor($r('app.color.design_accent_weak'))
         .margin({ top: 6 })
         .onClick(() => {
-          this.getUIContext().animateTo({ duration: 240, curve: Curve.Friction }, () => {
+          DesignMotion.animateSheet(this.getUIContext(), () => {
             this.showCreateVaultDialog = true;
           });
         })
@@ -2410,7 +2349,7 @@ struct DesignIndex {
         if (this.searchVm.tagSortMode === mode) {
           return;
         }
-        this.getUIContext().animateTo({ duration: 180, curve: Curve.Friction }, () => {
+        DesignMotion.animateMicro(this.getUIContext(), () => {
           this.searchVm.setTagSortMode(mode);
         });
       })
@@ -2419,7 +2358,7 @@ struct DesignIndex {
   /** 在首页打开或预览选中文件夹下的附件（图片弹出缩放预览，PDF/DOCX 调用系统查看）。 */
   private openHomeAttachment(item: VaultAttachmentItem): void {
     this.vm.onPreviewAttachment = (uri: string): void => {
-      this.getUIContext().animateTo({ duration: 220, curve: Curve.Friction }, () => {
+      DesignMotion.animateSheet(this.getUIContext(), () => {
         this.homePreviewImageUri = uri;
       });
     };
@@ -2434,8 +2373,10 @@ struct DesignIndex {
   attachmentChipCard(item: VaultAttachmentItem) {
     Row({ space: 6 }) {
       SymbolGlyph($r('sys.symbol.doc_text'))
-        .fontSize(13)
+        .fontSize(14)
         .fontColor([this.tintFgOf(item.path)])
+        .width(16)
+        .height(16)
       Text(item.name)
         .fontSize(12)
         .fontWeight(FontWeight.Medium)
@@ -2479,6 +2420,8 @@ struct DesignIndex {
           SymbolGlyph($r('sys.symbol.doc_text'))
             .fontSize(18)
             .fontColor([this.tintFgOf(item.path)])
+            .width(20)
+            .height(20)
         }
       }
       .width(38)
@@ -2567,6 +2510,8 @@ struct DesignIndex {
                 SymbolGlyph($r('sys.symbol.magnifyingglass'))
                   .fontSize(16)
                   .fontColor([$r('app.color.design_accent')])
+                  .width(18)
+                  .height(18)
                 Text($r('app.string.design_search_full_hint'))
                   .fontSize(13)
                   .fontColor($r('app.color.design_text_secondary'))
@@ -2579,13 +2524,15 @@ struct DesignIndex {
               .border({ width: 1, color: $r('app.color.design_stroke') })
             }
 
-            // 标签模式：多行自动换行平铺标签面板（随页面上下滑动）
+            // 标签模式：多行自动换行平铺标签面板（限高纵向滚动，消除窄屏横向分栏截断）
             if (this.searchVm.searchMode === 1) {
               if (this.searchVm.tagChips.length === 0) {
                 Row({ space: 10 }) {
                   SymbolGlyph($r('sys.symbol.hash'))
                     .fontSize(16)
                     .fontColor([$r('app.color.design_accent')])
+                    .width(18)
+                    .height(18)
                   Text($r('app.string.design_search_tag_hint'))
                     .fontSize(13)
                     .fontColor($r('app.color.design_text_secondary'))
@@ -2602,6 +2549,8 @@ struct DesignIndex {
                     SymbolGlyph($r('sys.symbol.hash'))
                       .fontSize(15)
                       .fontColor([$r('app.color.design_accent')])
+                      .width(16)
+                      .height(16)
                     Text($r('app.string.search_tags_all_header', this.searchVm.tagChips.length))
                       .fontSize(14)
                       .fontWeight(FontWeight.Bold)
@@ -2623,8 +2572,10 @@ struct DesignIndex {
                           .fontWeight(FontWeight.Medium)
                           .fontColor($r('app.color.design_accent'))
                         SymbolGlyph($r('sys.symbol.xmark'))
-                          .fontSize(11)
+                          .fontSize(12)
                           .fontColor([$r('app.color.design_accent')])
+                          .width(14)
+                          .height(14)
                       }
                       .padding({ left: 10, right: 10, top: 4, bottom: 4 })
                       .borderRadius(12)
@@ -2641,55 +2592,60 @@ struct DesignIndex {
                   .width('100%')
                   .alignItems(VerticalAlign.Center)
 
-                  // 固定 5 行、左右滑动的懒加载标签网格（几百个标签不再撑高页面，筛选结果紧跟其后）
-                  Grid() {
-                    Repeat<TagRef>(this.searchVm.tagChips)
-                      .virtualScroll({ totalCount: this.searchVm.tagChips.length })
-                      .key((chip: TagRef) =>
-                        `${this.searchVm.tagSortMode}_${chip.tag}_${chip.count}`)
-                      .each((ri: RepeatItem<TagRef>) => {
-                        GridItem() {
-                          Row({ space: 6 }) {
-                            Text(`#${ri.item.tag}`)
-                              .fontSize(13)
-                              .fontWeight(ri.item.tag === this.searchVm.activeTag ? FontWeight.Bold : FontWeight.Medium)
-                              .fontColor(ri.item.tag === this.searchVm.activeTag ?
-                                $r('app.color.design_on_accent') : $r('app.color.design_text_primary'))
-                            Text(`${ri.item.count}`)
-                              .fontSize(11)
-                              .fontWeight(FontWeight.Medium)
-                              .fontColor(ri.item.tag === this.searchVm.activeTag ?
-                                $r('app.color.design_on_accent') : $r('app.color.design_accent'))
-                              .padding({ left: 6, right: 6, top: 1, bottom: 1 })
-                              .borderRadius(8)
-                              .backgroundColor(ri.item.tag === this.searchVm.activeTag ?
-                                $r('app.color.design_glass_pill') : $r('app.color.design_accent_weak'))
-                          }
-                          .padding({ left: 12, right: 10, top: 6, bottom: 6 })
-                          .borderRadius(16)
-                          .backgroundColor(ri.item.tag === this.searchVm.activeTag ?
-                            $r('app.color.design_accent') : $r('app.color.design_elevated'))
-                          .border({
-                            width: 1,
-                            color: ri.item.tag === this.searchVm.activeTag ?
-                              $r('app.color.design_accent') : $r('app.color.design_stroke')
-                          })
-                          .onClick(() => {
-                            this.selectTagChip(ri.item.tag);
-                          })
+                  // 多行自动换行标签区（限高纵向滚动，确保每个标签胶囊完整显示无右侧截断）
+                  Scroll() {
+                    Flex({
+                      wrap: FlexWrap.Wrap,
+                      alignItems: ItemAlign.Start,
+                      alignContent: FlexAlign.Start
+                    }) {
+                      ForEach(this.searchVm.tagChips, (chip: TagRef) => {
+                        Row({ space: 6 }) {
+                          Text(`#${chip.tag}`)
+                            .fontSize(13)
+                            .fontWeight(chip.tag === this.searchVm.activeTag ? FontWeight.Bold : FontWeight.Medium)
+                            .fontColor(chip.tag === this.searchVm.activeTag ?
+                              $r('app.color.design_on_accent') : $r('app.color.design_text_primary'))
+                            .maxLines(1)
+                            .textOverflow({ overflow: TextOverflow.Ellipsis })
+                            .flexShrink(1)
+                          Text(`${chip.count}`)
+                            .fontSize(11)
+                            .fontWeight(FontWeight.Medium)
+                            .fontColor(chip.tag === this.searchVm.activeTag ?
+                              $r('app.color.design_on_accent') : $r('app.color.design_accent'))
+                            .padding({ left: 6, right: 6, top: 1, bottom: 1 })
+                            .borderRadius(8)
+                            .backgroundColor(chip.tag === this.searchVm.activeTag ?
+                              $r('app.color.design_glass_pill') : $r('app.color.design_accent_weak'))
                         }
-                      })
+                        .padding({ left: 12, right: 10, top: 6, bottom: 6 })
+                        .borderRadius(16)
+                        .backgroundColor(chip.tag === this.searchVm.activeTag ?
+                          $r('app.color.design_accent') : $r('app.color.design_elevated'))
+                        .border({
+                          width: 1,
+                          color: chip.tag === this.searchVm.activeTag ?
+                            $r('app.color.design_accent') : $r('app.color.design_stroke')
+                        })
+                        .constraintSize({ maxWidth: '100%' })
+                        .margin({ right: 8, bottom: 8 })
+                        .onClick(() => {
+                          this.selectTagChip(chip.tag);
+                        })
+                      }, (chip: TagRef): string =>
+                        `${this.searchVm.tagSortMode}_${chip.tag}_${chip.count}`)
+                    }
+                    .width('100%')
                   }
-                  .rowsTemplate('1fr 1fr 1fr 1fr 1fr')
-                  .rowsGap(8)
-                  .columnsGap(8)
                   .width('100%')
-                  .height(212)
+                  .align(Alignment.TopStart)
+                  .constraintSize({ maxHeight: 224 })
                   .scrollBar(BarState.Auto)
                   .edgeEffect(EdgeEffect.Spring)
                 }
                 .width('100%')
-                .padding({ left: 16, right: 16, top: 14, bottom: 8 })
+                .padding({ left: 16, right: 16, top: 14, bottom: 10 })
                 .borderRadius(20)
                 .backgroundColor($r('app.color.design_surface_solid'))
                 .border({ width: 1, color: $r('app.color.design_stroke') })
@@ -2702,6 +2658,8 @@ struct DesignIndex {
                 SymbolGlyph($r('sys.symbol.list_bullet'))
                   .fontSize(16)
                   .fontColor([$r('app.color.design_accent')])
+                  .width(18)
+                  .height(18)
                 Text($r('app.string.design_search_prop_hint'))
                   .fontSize(13)
                   .fontColor($r('app.color.design_text_secondary'))
@@ -2749,6 +2707,8 @@ struct DesignIndex {
             SymbolGlyph($r('sys.symbol.magnifyingglass'))
               .fontSize(18)
               .fontColor([$r('app.color.design_text_secondary')])
+              .width(20)
+              .height(20)
             TextInput({ text: this.searchKeyword, placeholder: $r('app.string.design_search_hint') })
               .layoutWeight(1)
               .height(40)
@@ -2766,6 +2726,8 @@ struct DesignIndex {
               SymbolGlyph($r('sys.symbol.xmark'))
                 .fontSize(14)
                 .fontColor([$r('app.color.design_text_secondary')])
+                .width(18)
+                .height(18)
                 .onClick(() => {
                   this.clearSearch();
                 })
@@ -2822,6 +2784,8 @@ struct DesignIndex {
       SymbolGlyph($r('sys.symbol.folder'))
         .fontSize(28)
         .fontColor([$r('app.color.design_accent')])
+        .width(30)
+        .height(30)
       Text($r('app.string.design_need_vault'))
         .fontSize(15)
         .fontWeight(FontWeight.Medium)
@@ -2835,7 +2799,7 @@ struct DesignIndex {
         .backgroundColor($r('app.color.design_accent_weak'))
         .margin({ top: 6 })
         .onClick(() => {
-          this.getUIContext().animateTo({ duration: 240, curve: Curve.Friction }, () => {
+          DesignMotion.animateSheet(this.getUIContext(), () => {
             this.showCreateVaultDialog = true;
           });
         })
@@ -3048,6 +3012,8 @@ struct DesignIndex {
       Stack() {
         SymbolGlyph($r('sys.symbol.plus'))
           .fontSize(15)
+          .width(18)
+          .height(18)
           .fontColor([$r('app.color.design_text_primary')])
       }
       .width(34)
@@ -3063,6 +3029,8 @@ struct DesignIndex {
       Stack() {
         SymbolGlyph($r('sys.symbol.minus'))
           .fontSize(15)
+          .width(18)
+          .height(18)
           .fontColor([$r('app.color.design_text_primary')])
       }
       .width(34)
@@ -3078,6 +3046,8 @@ struct DesignIndex {
       Stack() {
         SymbolGlyph($r('sys.symbol.arrow_counterclockwise'))
           .fontSize(15)
+          .width(18)
+          .height(18)
           .fontColor([$r('app.color.design_text_primary')])
       }
       .width(34)
@@ -3256,6 +3226,8 @@ struct DesignIndex {
         SymbolGlyph(entry.symbol)
           .fontSize(20)
           .fontColor([$r('app.color.design_accent')])
+          .width(22)
+          .height(22)
       }
       .width(40)
       .height(40)
@@ -3277,6 +3249,8 @@ struct DesignIndex {
       SymbolGlyph($r('sys.symbol.chevron_right'))
         .fontSize(14)
         .fontColor([$r('app.color.design_text_secondary')])
+        .width(16)
+        .height(16)
         .opacity(0.6)
     }
     .width('100%')
@@ -3298,6 +3272,8 @@ struct DesignIndex {
             SymbolGlyph(action.symbol)
               .fontSize(18)
               .fontColor([$r('app.color.design_accent')])
+              .width(20)
+              .height(20)
             Text(action.label)
               .fontSize(14)
               .fontWeight(FontWeight.Medium)
@@ -3338,7 +3314,7 @@ struct DesignIndex {
     .width('100%')
     .height('100%')
     .backgroundColor($r('app.color.design_dim'))
-    .transition(TransitionEffect.OPACITY.animation({ duration: 220, curve: Curve.Friction }))
+    .transition(DesignMotion.sheetBackdropTransition())
     .onClick(() => {
       onTap();
     })
@@ -3438,7 +3414,7 @@ struct DesignIndex {
     // 启动动作（templates 等）经 launchAction 传入工作台，由其在挂载时消费。
     const actionRaw: Object | undefined = params['action'];
     this.workspaceLaunchAction = typeof actionRaw === 'string' ? actionRaw : '';
-    this.getUIContext().animateTo({ duration: 300, curve: Curve.Friction }, () => {
+    DesignMotion.animatePage(this.getUIContext(), () => {
       this.viewMode = DesignViewMode.WORKSPACE;
     });
   }
@@ -3449,7 +3425,7 @@ struct DesignIndex {
     this.workspaceLaunchAction = '';
     this.homeInitialTabIndex = this.currentTabIndex;
     this.homeInitialSubTab = this.filesSegment;
-    this.getUIContext().animateTo({ duration: 260, curve: Curve.Friction }, () => {
+    DesignMotion.animatePage(this.getUIContext(), () => {
       this.viewMode = DesignViewMode.HOME;
     });
     this.refreshAfterReturn();
@@ -3511,7 +3487,7 @@ struct DesignIndex {
       return;
     }
     if (action === 'vaults') {
-      this.getUIContext().animateTo({ duration: 240, curve: Curve.Friction }, () => {
+      DesignMotion.animateSheet(this.getUIContext(), () => {
         this.showVaultManager = true;
       });
       return;
@@ -3604,7 +3580,7 @@ struct DesignIndex {
     if (this.vm.vaults.length === 0) {
       this.pendingExternalImport = true;
       this.pendingExternalEditAfter = editAfter;
-      this.getUIContext().animateTo({ duration: 240, curve: Curve.Friction }, () => {
+      DesignMotion.animateSheet(this.getUIContext(), () => {
         this.showCreateVaultDialog = true;
       });
       return;
@@ -3687,7 +3663,7 @@ struct DesignIndex {
 
   /** FAB 气泡菜单开关。 */
   private toggleFabMenu(): void {
-    this.getUIContext().animateTo({ duration: 240, curve: Curve.Friction }, () => {
+    DesignMotion.animateSheet(this.getUIContext(), () => {
       this.showFabMenu = !this.showFabMenu;
     });
   }
@@ -3743,9 +3719,9 @@ struct DesignIndex {
     });
   }
 
-  /** 带摩擦力曲线动效打开外观 / 维护设置弹窗。 */
+  /** 带弹簧曲线动效打开外观 / 维护设置弹窗。 */
   private openSettingsSheet(mode: number): void {
-    this.getUIContext().animateTo({ duration: 240, curve: Curve.Friction }, () => {
+    DesignMotion.animateSheet(this.getUIContext(), () => {
       this.settingsSheetMode = mode;
     });
   }
@@ -3761,13 +3737,13 @@ struct DesignIndex {
       return;
     }
     if (keyId === 'm_vaults') {
-      this.getUIContext().animateTo({ duration: 240, curve: Curve.Friction }, () => {
+      DesignMotion.animateSheet(this.getUIContext(), () => {
         this.showVaultManager = true;
       });
       return;
     }
     if (keyId === 'm_sync') {
-      this.getUIContext().animateTo({ duration: 240, curve: Curve.Friction }, () => {
+      DesignMotion.animateSheet(this.getUIContext(), () => {
         this.showSyncPanel = true;
       });
       return;
@@ -3994,7 +3970,7 @@ struct DesignIndex {
     if (path.length === 0) {
       return;
     }
-    this.getUIContext().animateTo({ duration: 220, curve: Curve.Friction }, () => {
+    DesignMotion.animateSheet(this.getUIContext(), () => {
       this.homeMenuIsDir = isDir;
       this.homeMenuPath = path;
     });
@@ -4002,7 +3978,7 @@ struct DesignIndex {
 
   /** 打开首页重命名 / 新建子目录 / 移动笔记对话框（不强行进入工作台）。 */
   private openHomeDialog(kind: string, targetPath: string): void {
-    this.getUIContext().animateTo({ duration: 220, curve: Curve.Friction }, () => {
+    DesignMotion.animateSheet(this.getUIContext(), () => {
       this.homeDialogTargetPath = targetPath;
       this.homeDialogKind = kind;
     });
@@ -4535,7 +4511,7 @@ struct DesignIndex {
         value: $r('app.string.sync_conflict_alert_go'),
         fontColor: $r('app.color.design_accent'),
         action: (): void => {
-          this.getUIContext().animateTo({ duration: 240, curve: Curve.Friction }, () => {
+          DesignMotion.animateSheet(this.getUIContext(), () => {
             this.showSyncPanel = true;
           });
         }
@@ -4558,7 +4534,7 @@ struct DesignIndex {
         value: $r('app.string.sync_conflict_alert_go'),
         fontColor: $r('app.color.design_accent'),
         action: (): void => {
-          this.getUIContext().animateTo({ duration: 240, curve: Curve.Friction }, () => {
+          DesignMotion.animateSheet(this.getUIContext(), () => {
             this.showSyncPanel = true;
           });
         }

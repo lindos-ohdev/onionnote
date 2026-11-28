@@ -16,6 +16,8 @@ export struct EmptyState {
         SymbolGlyph(this.icon)
           .fontSize(56)
           .fontColor([this.iconColor])
+          .width(56)
+          .height(56)
           .margin({ bottom: 16 })
       }
       Text(this.title)

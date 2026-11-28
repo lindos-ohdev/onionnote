@@ -1,3 +1,4 @@
+import { display, LengthMetricsUnit } from '@kit.ArkUI';
 import { resourceManager } from '@kit.LocalizationKit';
 import {
   WysiwygCodec,
@@ -60,6 +61,18 @@ export class WysiwygTableRenderer {
   private static readonly MAX_NATURAL_COL_VP: number = 220;
   private static readonly MAX_CANVAS_HEIGHT_VP: number = 2800;
 
+  /** 获取当前屏幕逻辑密度倍率（HiDPI 离屏位图倍率，避免 ImageSpan 被拉伸糊化）。 */
+  private static resolveDensityPixels(): number {
+    try {
+      const d: display.Display = display.getDefaultDisplaySync();
+      if (d.densityPixels >= 1 && d.densityPixels <= 4) {
+        return d.densityPixels;
+      }
+    } catch (error) {
+    }
+    return 2;
+  }
+
   /** 解析当前深浅色主题对应的表格绘图色板。 */
   private static resolvePalette(mgr: resourceManager.ResourceManager | null): TablePalette {
     const p: TablePalette = new TablePalette();
@@ -118,8 +131,8 @@ export class WysiwygTableRenderer {
     const padX: number = colCount >= 4 || safeMaxW < 360 ? 8 : 11;
     const padY: number = 8;
 
-    // 使用轻量临时画布准确测量各单元格自然宽度与换行行数
-    const measureCanvas: OffscreenCanvas = new OffscreenCanvas(safeMaxW, 80);
+    // 使用轻量临时画布准确测量各单元格自然宽度与换行行数（px 1:1 等同逻辑 vp 度量，不受系统缩放叠乘）
+    const measureCanvas: OffscreenCanvas = new OffscreenCanvas(safeMaxW, 80, LengthMetricsUnit.PX);
     const measureCtx: OffscreenCanvasRenderingContext2D =
       measureCanvas.getContext('2d', new RenderingContextSettings(true));
 
@@ -189,10 +202,14 @@ export class WysiwygTableRenderer {
     const footerH: number = truncatedRows > 0 ? 26 : 0;
     const totalH: number = Math.max(headerH, accumulatedH + footerH);
 
-    // 创建最终画布并按圆角容器裁切渲染
-    const canvas: OffscreenCanvas = new OffscreenCanvas(totalW, totalH);
+    // 按实际显示倍率分配物理像素级 OffscreenCanvas 并 scale(dpr, dpr)，消除 3x+ 高分屏模糊拉伸
+    const dpr: number = WysiwygTableRenderer.resolveDensityPixels();
+    const pixelW: number = Math.max(1, Math.round(totalW * dpr));
+    const pixelH: number = Math.max(1, Math.round(totalH * dpr));
+    const canvas: OffscreenCanvas = new OffscreenCanvas(pixelW, pixelH, LengthMetricsUnit.PX);
     const ctx: OffscreenCanvasRenderingContext2D =
       canvas.getContext('2d', new RenderingContextSettings(true));
+    ctx.scale(dpr, dpr);
 
     const radius: number = 10;
     ctx.save();
@@ -267,7 +284,7 @@ export class WysiwygTableRenderer {
     WysiwygTableRenderer.traceRoundedRect(ctx, badgeX, badgeY, badgeSize, badgeSize, 5);
     ctx.fill();
     ctx.fillStyle = palette.accent;
-    ctx.font = `600 11vp sans-serif`;
+    ctx.font = `600 11px sans-serif`;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'center';
     ctx.fillText('✎', badgeX + badgeSize / 2, badgeY + badgeSize / 2 + 0.5);
@@ -293,7 +310,7 @@ export class WysiwygTableRenderer {
       ctx.fillStyle = palette.headerBg;
       ctx.fillRect(0, totalH - footerH, totalW, footerH);
       ctx.fillStyle = palette.textMuted;
-      ctx.font = `11vp sans-serif`;
+      ctx.font = `11px sans-serif`;
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'center';
       ctx.fillText(`还有 ${truncatedRows} 行未展开（点击表格可编辑全部行）`, totalW / 2, totalH - footerH / 2);
@@ -308,7 +325,7 @@ export class WysiwygTableRenderer {
     WysiwygTableRenderer.traceRoundedRect(ctx, 0.5, 0.5, totalW - 1, totalH - 1, radius);
     ctx.stroke();
 
-    out.pixelMap = ctx.getPixelMap(0, 0, totalW, totalH);
+    out.pixelMap = ctx.getPixelMap(0, 0, pixelW, pixelH);
     // 确保实际展示宽度不超出当前编辑器容器宽度（多列窄屏等比自适应）
     if (totalW > safeMaxW) {
       const ratio: number = safeMaxW / totalW;
@@ -598,7 +615,7 @@ export class WysiwygTableRenderer {
     const weight: string = isHeader || inline.bold ? '600 ' : '';
     const style: string = inline.italic ? 'italic ' : '';
     const family: string = inline.code ? 'monospace' : 'sans-serif';
-    return `${style}${weight}${size}vp ${family}`;
+    return `${style}${weight}${size}px ${family}`;
   }
 
   private static pickInlineColor(inline: WysiwygInline, palette: TablePalette): string {

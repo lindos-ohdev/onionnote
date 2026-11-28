@@ -1,3 +1,4 @@
+import { DesignMotion } from '@ohos/common';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
 
 /**
@@ -19,7 +20,7 @@ export struct QuickNoteSheet {
       .height('100%')
       .backgroundColor($r('app.color.design_dim'))
       .backgroundBlurStyle(BlurStyle.Thin)
-      .transition(TransitionEffect.OPACITY.animation({ duration: 220, curve: Curve.Friction }))
+      .transition(DesignMotion.sheetBackdropTransition())
       .onClick(() => {
         this.onClose();
       })
@@ -82,9 +83,7 @@ export struct QuickNoteSheet {
       .backgroundColor($r('app.color.design_surface_solid'))
       .border({ width: 1, color: $r('app.color.design_stroke') })
       .shadow({ radius: 32, color: $r('app.color.design_shadow'), offsetY: 10 })
-      .transition(TransitionEffect.scale({ x: 0.92, y: 0.92 })
-        .combine(TransitionEffect.opacity(0))
-        .animation({ duration: 220, curve: Curve.Friction }))
+      .transition(DesignMotion.sheetCardTransition(0.92))
     }
     .width('100%')
     .height('100%')

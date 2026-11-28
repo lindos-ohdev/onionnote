@@ -1,7 +1,7 @@
 import { picker } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { VaultInfo } from '@ohos/domain';
-import { Logger } from '@ohos/common';
+import { DesignMotion, Logger } from '@ohos/common';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
 
 const LOG: Logger = new Logger('VaultManagerSheet');
@@ -24,7 +24,7 @@ export struct VaultManagerSheet {
       .height('100%')
       .backgroundColor($r('app.color.design_dim'))
       .backgroundBlurStyle(BlurStyle.Thin)
-      .transition(TransitionEffect.OPACITY.animation({ duration: 220, curve: Curve.Friction }))
+      .transition(DesignMotion.sheetBackdropTransition())
       .onClick(() => {
         this.onClose();
       })
@@ -40,6 +40,8 @@ export struct VaultManagerSheet {
             SymbolGlyph($r('sys.symbol.xmark'))
               .fontSize(16)
               .fontColor([$r('app.color.design_text_secondary')])
+              .width(18)
+              .height(18)
           }
           .width(32)
           .height(32)
@@ -102,9 +104,7 @@ export struct VaultManagerSheet {
       .border({ width: 1, color: $r('app.color.design_stroke') })
       .shadow({ radius: 32, color: $r('app.color.design_shadow'), offsetY: 10 })
       .alignItems(HorizontalAlign.Start)
-      .transition(TransitionEffect.scale({ x: 0.94, y: 0.94 })
-        .combine(TransitionEffect.opacity(0))
-        .animation({ duration: 220, curve: Curve.Friction }))
+      .transition(DesignMotion.sheetCardTransition(0.94))
     }
     .width('100%')
     .height('100%')
@@ -118,6 +118,8 @@ export struct VaultManagerSheet {
         SymbolGlyph($r('sys.symbol.folder'))
           .fontSize(20)
           .fontColor([$r('app.color.design_accent')])
+          .width(20)
+          .height(20)
         Text(vault.name)
           .fontSize(16)
           .fontWeight(FontWeight.Medium)

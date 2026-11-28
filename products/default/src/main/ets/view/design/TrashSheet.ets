@@ -1,3 +1,4 @@
+import { DesignMotion } from '@ohos/common';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
 
 /** 回收站条目显示名：去掉回收时添加的时间戳前缀。 */
@@ -36,7 +37,7 @@ export struct TrashSheet {
       .height('100%')
       .backgroundColor($r('app.color.design_dim'))
       .backgroundBlurStyle(BlurStyle.Thin)
-      .transition(TransitionEffect.OPACITY.animation({ duration: 220, curve: Curve.Friction }))
+      .transition(DesignMotion.sheetBackdropTransition())
       .onClick(() => {
         this.onClose();
       })
@@ -52,6 +53,8 @@ export struct TrashSheet {
             SymbolGlyph($r('sys.symbol.xmark'))
               .fontSize(16)
               .fontColor([$r('app.color.design_text_secondary')])
+              .width(18)
+              .height(18)
           }
           .width(32)
           .height(32)
@@ -119,9 +122,7 @@ export struct TrashSheet {
       .backgroundColor($r('app.color.design_surface_solid'))
       .border({ width: 1, color: $r('app.color.design_stroke') })
       .shadow({ radius: 32, color: $r('app.color.design_shadow'), offsetY: 10 })
-      .transition(TransitionEffect.scale({ x: 0.92, y: 0.92 })
-        .combine(TransitionEffect.opacity(0))
-        .animation({ duration: 220, curve: Curve.Friction }))
+      .transition(DesignMotion.sheetCardTransition(0.92))
     }
     .width('100%')
     .height('100%')

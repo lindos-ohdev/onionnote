@@ -29,7 +29,8 @@ export class DesignTokens {
   public static readonly RADIUS_XL: number = 20;
   public static readonly RADIUS_SHEET: number = 28;
 
-  // ===== 触控与图标尺寸（vp） =====
+  // ===== 触控与图标尺寸（vp，所有独立图标布局框 >= 14vp 且 <= 12vp 下限不出现） =====
+  public static readonly ICON_XS: number = 14;
   public static readonly ICON_SM: number = 16;
   public static readonly ICON_MD: number = 20;
   public static readonly ICON_LG: number = 24;

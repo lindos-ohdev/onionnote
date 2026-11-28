@@ -1,4 +1,5 @@
 import { UIContext } from '@kit.ArkUI';
+import { MoreDotsIcon } from '@ohos/common';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
 
 /** 长按手势修饰器：为首页笔记/文件夹条目统一绑定长按弹出操作菜单，避免卡片重复代码；支持动态路径解析以适配虚拟滚动复用。 */
@@ -41,15 +42,14 @@ export class ItemLongPressModifier implements GestureModifier {
   }
 }
 
-/** 通用三点「更多操作」图标：避免 sys.symbol.more 渲染为四宫格图标而与视图切换/更多页混淆。 */
+/** 通用三点「更多操作」图标：统一走单节点矢量 SVG >= 16vp，避免微粒 Circle 与 sys.symbol.more 四宫格混淆。 */
 @Builder
-export function ThreeDotsIcon(dotSize: number, gap: number, color: Resource, iconOpacity: number) {
-  Row({ space: gap }) {
-    Circle({ width: dotSize, height: dotSize }).fill(color)
-    Circle({ width: dotSize, height: dotSize }).fill(color)
-    Circle({ width: dotSize, height: dotSize }).fill(color)
-  }
-  .opacity(iconOpacity)
+export function ThreeDotsIcon(dotSize: number, _gap: number, color: Resource, iconOpacity: number) {
+  MoreDotsIcon({
+    iconSize: dotSize >= 3.4 ? 18 : 16,
+    tintColor: color,
+    iconOpacity: iconOpacity
+  })
 }
 
 /** 从相对路径提取展示标题（笔记去掉 .md 扩展名，目录取最后一段）。 */

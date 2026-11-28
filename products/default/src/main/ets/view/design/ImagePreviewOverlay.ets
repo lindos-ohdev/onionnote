@@ -1,3 +1,5 @@
+import { DesignMotion } from '@ohos/common';
+
 /**
  * 图片全屏预览浮层：支持双指捏合缩放（1x ~ 5x）、放大后单指拖拽平移、
  * 双击在 1x / 2.5x 之间切换，点遮罩或右上角关闭按钮退出。
@@ -67,7 +69,7 @@ export struct ImagePreviewOverlay {
                 }),
               TapGesture({ count: 2 })
                 .onAction(() => {
-                  this.getUIContext().animateTo({ duration: 200, curve: Curve.Friction }, () => {
+                  DesignMotion.animateMicro(this.getUIContext(), () => {
                     if (this.scaleValue > ImagePreviewOverlay.MIN_SCALE) {
                       this.scaleValue = ImagePreviewOverlay.MIN_SCALE;
                       this.offsetX = 0;
@@ -89,6 +91,8 @@ export struct ImagePreviewOverlay {
         SymbolGlyph($r('sys.symbol.xmark'))
           .fontSize(18)
           .fontColor([$r('app.color.design_text_primary')])
+          .width(20)
+          .height(20)
       }
       .width(40)
       .height(40)
@@ -104,6 +108,6 @@ export struct ImagePreviewOverlay {
     }
     .width('100%')
     .height('100%')
-    .transition(TransitionEffect.OPACITY.animation({ duration: 200, curve: Curve.Friction }))
+    .transition(DesignMotion.sheetBackdropTransition())
   }
 }

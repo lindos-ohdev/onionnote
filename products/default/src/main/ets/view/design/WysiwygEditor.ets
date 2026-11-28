@@ -28,6 +28,7 @@ export class WysiwygEditorBridge {
   public getRedoDepth: () => number = (): number => 0;
   public requestFocus: () => void = (): void => {};
   public stopEditing: () => void = (): void => {};
+  public detach: () => void = (): void => {};
   public applyTableEdit: (tableId: number, nextRawMd: string) => void =
     (_id: number, _md: string): void => {};
 }
@@ -172,6 +173,9 @@ export struct WysiwygEditor {
     };
     this.bridge.stopEditing = (): void => {
       this.engine.richController.stopEditing();
+    };
+    this.bridge.detach = (): void => {
+      this.engine.detach();
     };
     this.bridge.applyTableEdit = (tableId: number, nextRawMd: string): void => {
       this.engine.applyTableEdit(tableId, nextRawMd);
@@ -330,8 +334,10 @@ export struct WysiwygEditor {
   codeBlockMetaBar() {
     Row({ space: 8 }) {
       SymbolGlyph($r('sys.symbol.doc_text'))
-        .fontSize(13)
+        .fontSize(14)
         .fontColor([$r('app.color.design_accent')])
+        .width(16)
+        .height(16)
       Text($r('app.string.editor_code_block_badge'))
         .fontSize(12)
         .fontColor($r('app.color.design_text_secondary'))

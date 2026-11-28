@@ -32,6 +32,13 @@ devecocli run --skip-build               # 装机运行（必须先 build 成功
 4. **验证**：`verify-app -inFile <signed.app> -outCertChain out.cer -outProfile out.p7b`（输出后缀必须 `.cer`，`.pem` 报 11012005）→ `verify-profile` 确认 type=release → 装机冒烟（发布签名 hap 可直接 `hdc install`，卸载重装会清沙箱数据，先 tar 备份 vaults）。
 5. **体积勿误判**：本项目无 native 代码（hap 不含 .so），release `.app` 约 1MB 属正常（混淆后 `modules.abc` ~1.7MB）；与 debug hap ~4.6MB 的差异是未混淆 abc，不是缺内容。
 
+### 隐私同意架构（2026-11-28 定案，勿回退）
+
+- AGC「协议中心托管」隐私声明 → **系统标准隐私弹窗**负责首启征得同意（仅商店分发渠道生效）；**应用内严禁自建首启同意弹窗/门槛**——托管+自建=双弹窗，官方明确"发布审核将被驳回"（《隐私管理服务》文档、FAQ faqs-appgallery-84）。
+- hdc/sideload 安装在上架前不弹系统弹窗属正常现象（FAQ faqs-appgallery-67），模拟器测试看不到系统弹窗不是 bug；GitHub sideload 版无同意门槛是**预期行为**。
+- 应用内「关于 → 隐私政策」入口 = `vm.openExternalLink` 跳转 AGC 托管协议网页（URL 在 `SettingsSheet.PRIVACY_POLICY_URL`），满足"应用内可持续访问"合规要求。
+- 如需运行时查同意状态/主动拉起标准弹窗：`@kit.AppGalleryKit` 的 `privacyManager`（`getAppPrivacyResult`/`requestAppPrivacyConsent`/`getAppPrivacyMgmtInfo`，需应用上架后真机，模拟器不支持）。
+
 ### 发布与提交前安全自检约定
 
 - 发布新版本时，GitHub Release 仅上传**未签名**安装包（`default-default-unsigned.hap`，重命名为 `onionnote-x.y.z-unsigned.hap`），严禁公开附带 `-signed.hap`（注：`v0.1.0`、`v0.1.1`、`v0.2.0`、`v0.6.0`、`v1.1.0` 等早期历史 Release 曾附带过 `-signed.hap`，现已严格禁止）。
@@ -79,7 +86,7 @@ devecocli run --skip-build               # 装机运行（必须先 build 成功
 - 生命周期钩子（aboutToAppear 等）不得 private；V1 struct 不定义 getter 访问器。
 - `@Param` 命名避开组件属性名（width/height/size 等）；跨文件引用必须 export，import 形式与 export 形式匹配。
 - 深层状态突变不触发 V2 浅观察：用"突变 + 数组 slice()"或 key 含变化字段的 ForEach 强制重建。
-- 动画统一 `Curve.Friction`；`hilog` 记日志（`@kit.PerformanceAnalysisKit`）；`BusinessError` 仅从 `@kit.BasicServicesKit` 导入。
+- 动画统一通过 `@ohos/common` `DesignMotion`（设备分级时长 280/320/360ms + 弹簧曲线 `springCurve`，局部手势指示器可用 `curves.springMotion`，禁止新建 `Curve.Friction` 或 0ms 硬切）；`hilog` 记日志（`@kit.PerformanceAnalysisKit`）；`BusinessError` 仅从 `@kit.BasicServicesKit` 导入。
 - 深浅色双模式：颜色一律走 `app.color.*` 资源，禁止硬编码。
 
 ## 编辑文件注意

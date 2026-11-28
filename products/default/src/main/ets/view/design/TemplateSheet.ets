@@ -1,3 +1,4 @@
+import { DesignMotion } from '@ohos/common';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
 
 /** 模板显示名：去掉路径前缀与 .md 扩展名。 */
@@ -33,7 +34,7 @@ export struct TemplateSheet {
       .height('100%')
       .backgroundColor($r('app.color.design_dim'))
       .backgroundBlurStyle(BlurStyle.Thin)
-      .transition(TransitionEffect.OPACITY.animation({ duration: 220, curve: Curve.Friction }))
+      .transition(DesignMotion.sheetBackdropTransition())
       .onClick(() => {
         this.onClose();
       })
@@ -49,6 +50,8 @@ export struct TemplateSheet {
             SymbolGlyph($r('sys.symbol.xmark'))
               .fontSize(16)
               .fontColor([$r('app.color.design_text_secondary')])
+              .width(18)
+              .height(18)
           }
           .width(32)
           .height(32)
@@ -101,9 +104,7 @@ export struct TemplateSheet {
       .backgroundColor($r('app.color.design_surface_solid'))
       .border({ width: 1, color: $r('app.color.design_stroke') })
       .shadow({ radius: 32, color: $r('app.color.design_shadow'), offsetY: 10 })
-      .transition(TransitionEffect.scale({ x: 0.92, y: 0.92 })
-        .combine(TransitionEffect.opacity(0))
-        .animation({ duration: 220, curve: Curve.Friction }))
+      .transition(DesignMotion.sheetCardTransition(0.92))
     }
     .width('100%')
     .height('100%')
@@ -117,6 +118,7 @@ export struct TemplateSheet {
         .fontSize(15)
         .fontColor([$r('app.color.design_text_secondary')])
         .width(20)
+        .height(20)
       Text(templateDisplayName(item))
         .fontSize(15)
         .fontColor($r('app.color.design_text_primary'))

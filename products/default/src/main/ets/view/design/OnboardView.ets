@@ -41,6 +41,8 @@ export struct OnboardView {
           SymbolGlyph($r('sys.symbol.doc_plaintext'))
             .fontSize(48)
             .fontColor([$r('app.color.design_accent')])
+            .width(48)
+            .height(48)
         }
         .width(96)
         .height(96)
@@ -100,6 +102,8 @@ export struct OnboardView {
         SymbolGlyph(icon)
           .fontSize(22)
           .fontColor([$r('app.color.design_accent')])
+          .width(24)
+          .height(24)
       }
       .width(44)
       .height(44)
@@ -126,6 +130,8 @@ export struct OnboardView {
       SymbolGlyph($r('sys.symbol.chevron_right'))
         .fontSize(16)
         .fontColor([$r('app.color.design_text_secondary')])
+        .width(18)
+        .height(18)
     }
     .width('100%')
     .padding({ top: 10, bottom: 10, left: 10, right: 14 })
