@@ -87,16 +87,6 @@
                 "type": "application/octet-stream",
                 "pathRegex": ".*\\.(md|markdown|MD|MARKDOWN)$",
                 "linkFeature": "FileOpen"
-              },
-              {
-                "scheme": "datashare",
-                "type": "text/markdown",
-                "linkFeature": "FileOpen"
-              },
-              {
-                "scheme": "datashare",
-                "pathRegex": ".*\\.(md|markdown|MD|MARKDOWN)$",
-                "linkFeature": "FileOpen"
               }
             ]
           }
