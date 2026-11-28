@@ -26,7 +26,7 @@ devecocli run --skip-build               # 装机运行（必须先 build 成功
 
 日常 `devecocli build`（debug 材料自动签名）仅供装机调试；**AGC 上架的发布签名 `.app` 不走 build-profile**（hvigor 密码字段仅接受 DevEco material 目录加密的密文，明文密码无法配置），改用官方 hap-sign-tool 对 unsigned 包明文签名：
 
-1. **发布证书与 Profile**（AGC 申请，放 git 仓库外独立目录，本机在项目同级 `鸿蒙调试与发布证书\`）：CSR 密钥算法必须 **EC**（`keytool -genkeypair -keyalg EC -keysize 256`），RSA 会被 AGC 拒"CSR 文件无效"（FAQ faqs-appgallery-69）；发布 Profile type=release、分发类型=app_gallery；keystore 密码明文存同目录 `release_key_password.txt`。
+1. **发布证书与 Profile**（AGC 申请，放 git 仓库外独立目录，本机在项目同级 `鸿蒙调试与发布证书\`）：CSR 密钥算法必须 **EC**（`keytool -genkeypair -keyalg EC -keysize 256`），RSA 会被 AGC 拒"CSR 文件无效"（FAQ faqs-appgallery-69）；发布 Profile type=release、分发类型=app_gallery；keystore 密码明文存同目录 `release_key_password.txt`。**续期节点：发布证书与发布 Profile 同日到期 2029-11-28**（3 年期），到期前需在 AGC 重新申请并重签；发布证书每账号上限 3 个（已用 1），**发布私钥 p12+密码是唯一不可再生资产**（丢失即烧配额），必须保持 git 仓库外独立目录 + 异地加密备份。
 2. **构建 unsigned release 包**：release 模式（混淆开启）产出 `build\outputs\default\onionnote-default-unsigned.app`；release 构建需 java 在 PATH（JBR 在 DevEco Studio `jbr\bin`），否则 `spawn java ENOENT`。注意：release 构建会把各模块生成的 `BuildProfile.ets`（`BUILD_MODE_NAME`/`DEBUG`）翻成 release，提交前 `git checkout -- */BuildProfile.ets` 还原。
 3. **sign-app 签名**：`java -jar <DevEco sdk>\default\openharmony\toolchains\lib\hap-sign-tool.jar sign-app -keyAlias "releaseKey" -signAlg "SHA256withECDSA" -mode "localSign" -appCertFile <发布.cer> -profileFile <发布.p7b> -inFile <unsigned.app> -keystoreFile <发布.p12> -outFile <版本-release-signed.app> -keyPwd <明文> -keystorePwd <明文>`。
 4. **验证**：`verify-app -inFile <signed.app> -outCertChain out.cer -outProfile out.p7b`（输出后缀必须 `.cer`，`.pem` 报 11012005）→ `verify-profile` 确认 type=release → 装机冒烟（发布签名 hap 可直接 `hdc install`，卸载重装会清沙箱数据，先 tar 备份 vaults）。
