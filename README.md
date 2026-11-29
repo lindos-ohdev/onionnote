@@ -6,7 +6,7 @@
 
 **HarmonyOS 原生 · 本地优先 · 双链 Markdown 知识库应用**
 
-[![Version](https://img.shields.io/badge/version-v1.5.6-6F5BD6?style=flat-square)](AppScope/app.json5)
+[![Version](https://img.shields.io/badge/version-v1.5.7-6F5BD6?style=flat-square)](AppScope/app.json5)
 [![Platform](https://img.shields.io/badge/HarmonyOS-API%2024%2B%20(%E5%85%BC%E5%AE%B9%2026.0.0)-262321?style=flat-square)](#构建与运行)
 [![ArkTS](https://img.shields.io/badge/ArkTS-ComponentV2%20%2B%20Trace-556F5A?style=flat-square)](#技术架构与模块结构)
 [![Local-First](https://img.shields.io/badge/Storage-Local--First%20%2B%20WebDAV-7A6842?style=flat-square)](#五webdav-流式安全同步与本地快照备份)
@@ -15,7 +15,7 @@
 面向 HarmonyOS 生态的本地优先（Local-First）Markdown 知识库与双链笔记应用。<br/>
 纯血 ArkTS 原生渲染与所见即所得写作 · HiDPI 表格与矢量图表 · 毫秒级 RDB / FTS5 中文检索引擎 · WebDAV 流式增量同步 · 全场景多端自适应。
 
-[**华为应用市场邀请测试**](https://appgallery.huawei.com/link/invite-test-wap?taskId=e117f6f4969a53f6ff215aacf00a5e60) · [**GitHub Release (v1.5.6)**](https://github.com/lindos-ohdev/onionnote/releases/tag/v1.5.6) · [界面预览](#界面预览) · [核心特性](#核心特性) · [架构设计](#技术架构与模块结构) · [构建与运行](#构建与运行)
+[**华为应用市场邀请测试**](https://appgallery.huawei.com/link/invite-test-wap?taskId=a555057e3e43a1a3a23c07163954d950&invitationCode=6FXXXyK3tnD) · [**GitHub Release (v1.5.7)**](https://github.com/lindos-ohdev/onionnote/releases/tag/v1.5.7) · [界面预览](#界面预览) · [核心特性](#核心特性) · [架构设计](#技术架构与模块结构) · [构建与运行](#构建与运行)
 
 </div>
 
@@ -25,8 +25,8 @@
 
 | 渠道 | 适用对象与说明 | 获取入口 |
 |---|---|---|
-| **华为应用市场（AppGallery 邀请测试）** | 推荐终端用户直接使用，官方商店通道分发与自动更新（当前处于公开邀请测试阶段） | [**加入邀请测试体验**](https://appgallery.huawei.com/link/invite-test-wap?taskId=e117f6f4969a53f6ff215aacf00a5e60)<br/>`https://appgallery.huawei.com/link/invite-test-wap?taskId=e117f6f4969a53f6ff215aacf00a5e60` |
-| **GitHub Releases（未签名包）** | 供开发者源码对照、模拟器调试或自行配置个人签名证书重签安装（严禁分发调试签名包） | [`onionnote-1.5.6-unsigned.hap`](https://github.com/lindos-ohdev/onionnote/releases/download/v1.5.6/onionnote-1.5.6-unsigned.hap)（[v1.5.6 发布页](https://github.com/lindos-ohdev/onionnote/releases/tag/v1.5.6)） |
+| **华为应用市场（AppGallery 邀请测试）** | 推荐终端用户直接使用，官方商店通道分发与自动更新（当前处于公开邀请测试阶段） | [**加入邀请测试体验**](https://appgallery.huawei.com/link/invite-test-wap?taskId=a555057e3e43a1a3a23c07163954d950&invitationCode=6FXXXyK3tnD)<br/>`https://appgallery.huawei.com/link/invite-test-wap?taskId=a555057e3e43a1a3a23c07163954d950&invitationCode=6FXXXyK3tnD` |
+| **GitHub Releases（未签名包）** | 供开发者源码对照、模拟器调试或自行配置个人签名证书重签安装（严禁分发调试签名包） | [`onionnote-1.5.7-unsigned.hap`](https://github.com/lindos-ohdev/onionnote/releases/download/v1.5.7/onionnote-1.5.7-unsigned.hap)（[v1.5.7 发布页](https://github.com/lindos-ohdev/onionnote/releases/tag/v1.5.7)） |
 
 ---
 
@@ -34,7 +34,7 @@
 
 | 项目 | 说明 |
 |---|---|
-| **当前版本** | `v1.5.6`（`versionCode: 1000706`） |
+| **当前版本** | `v1.5.7`（`versionCode: 1000707`） |
 | **应用包名** | `com.mrsong.onionnote`（`vendor: mrsong`） |
 | **入口与扩展能力** | `DefaultAbility`、桌面服务卡片（`FormExtensionAbility`）、系统 `.md` / 纯文本分享接收（`ShareExtensionAbility`）、系统文件「打开方式」（`file` scheme `viewData` / `editData`）、应用数据备份恢复（`DefaultBackupAbility`）与桌面长按快捷方式 |
 | **适配设备形态** | 手机（Phone）、折叠屏 / 阔直屏（Foldable）、平板（Tablet）与 PC / 2in1 键盘操作 |
@@ -197,13 +197,13 @@ products/default (UI · ViewModel · 能力扩展)
 <summary><b>展开查看完整工程目录结构</b></summary>
 
 ```text
-AppScope/                         应用级配置与版本信息（v1.5.6, versionCode: 1000706）
+AppScope/                         应用级配置与版本信息（v1.5.7, versionCode: 1000707）
 common/                           HAR：通用 UI、响应式工具、统一动效与硬件加密存储
   constants/                      CommonConstants
   ui/                             EmptyState、FileTreeView、FileTreeDataSource、MoreDotsIcon
   utils/                          BreakpointSystem、DesignMotion、Logger、SecretStore
 features/
-  domain/                         HAR：领域模型与服务接口（MdModel、VaultModel、SyncModel、SyncFileFilter）
+  domain/                         HAR：领域模型与服务接口（MdModel、VaultModel、BookmarkModel、SyncModel、SyncFileFilter）
   markdown/                       HAR：自研原生 Markdown 引擎与双向编解码
     editor/                       WysiwygModel / WysiwygCodec / WysiwygTableCodec / WysiwygTriggers
     parser/                       BlockParser / InlineParser / FrontmatterParser / FrontmatterSerializer /
@@ -214,7 +214,7 @@ features/
   vault/                          HAR：本地知识库存储、历史快照与 RDB v7 / FTS5 索引
     db/                           DbHelper (Schema v7) / VaultDao / NoteDao / BlockDao / LinkDao /
                                   TagDao / PropDao / SearchDao (FTS5) / SyncStateDao
-    manager/                      VaultManager / VaultPath / TemplateEngine / LinkRewriter /
+    manager/                      VaultManager / VaultPath / BookmarkStorage / TemplateEngine / LinkRewriter /
                                   AttachmentResolver / NoteResolver / FileHistory / FuzzyMatcher /
                                   ZipTransfer / DemoVaultContent
     indexer/                      IndexPipeline / Tokenizer
@@ -272,7 +272,7 @@ hdc install -r products/default/build/default/outputs/default/default-default-si
 hdc shell aa start -a DefaultAbility -b com.mrsong.onionnote
 ```
 
-> 上架合规与安全说明：GitHub Release 仅发布未签名包 `onionnote-1.5.6-unsigned.hap`，不包含开发者签名证书与任何敏感凭据；终端用户请优先通过 [**华为应用市场邀请测试**](https://appgallery.huawei.com/link/invite-test-wap?taskId=e117f6f4969a53f6ff215aacf00a5e60) 获取官方签名体验包。
+> 上架合规与安全说明：GitHub Release 仅发布未签名包 `onionnote-1.5.7-unsigned.hap`，不包含开发者签名证书与任何敏感凭据；终端用户请优先通过 [**华为应用市场邀请测试**](https://appgallery.huawei.com/link/invite-test-wap?taskId=a555057e3e43a1a3a23c07163954d950&invitationCode=6FXXXyK3tnD) 获取官方签名体验包。
 
 ---
 
@@ -280,6 +280,7 @@ hdc shell aa start -a DefaultAbility -b com.mrsong.onionnote
 
 | 版本 | 核心里程碑 |
 |---|---|
+| **`v1.5.7`** | **收藏随仓库持久化 + WebDAV CRDT 同步与迁移后搜索刷新**：收藏数据以 LWW-Element-Set CRDT 格式存放在仓库内 `.onionnote/bookmarks.json`（[`BookmarkModel`](features/domain/src/main/ets/model/BookmarkModel.ets) / [`BookmarkStorage`](features/vault/src/main/ets/manager/BookmarkStorage.ets)），支持 ZIP 导出导入、本地快照备份恢复、WebDAV 双向无冲突同步、旧版偏好设置自动迁移与 Obsidian `.obsidian/bookmarks.json` 只读导入；修复仓库迁移/同步/恢复后搜索与标签广场未刷新问题，索引器统一支持 `.md` / `.markdown` 并隔离单文件异常。 |
 | **`v1.5.6`** | **AGC 检测 UX/兼容性全面修复、品牌更名与隐私托管上线**：品牌正式定名「洋葱笔记（OnionNote）」（`com.mrsong.onionnote`，`vendor: mrsong`）并保留 `.mysidian` 远端兼容；新增 [`DesignMotion`](common/src/main/ets/utils/DesignMotion.ets) 按屏幕物理尺寸与逻辑分辨率分级调度 `280/320/360ms` 弹簧转场与 `WysiwygEditor.detach()` 退场守卫；新增 [`MoreDotsIcon`](common/src/main/ets/ui/MoreDotsIcon.ets) 与全仓图标显式 ≥14–18vp 尺寸；`WysiwygTableRenderer` / `MarginCache` 升级 `LengthMetricsUnit.PX` HiDPI 渲染、图片改 `ImageFit.Contain` 等比落排、标签广场改纵向滚动换行及首页排序栏防溢出；删除 `datashare` 非扩展声明并切换应用市场托管标准隐私弹窗；发布应用市场邀请测试版本。 |
 | **`v1.5.5`** | **Dataview 勾选冻结行修复与编辑态点标题改名**：`MdBlockView` 跨笔记 `TASK` 列表行改用修订号复合键 `dv_${rev}_${path}_${行号}_${checked}` 修复乐观移除后行闭包复用错误；放开编辑模式标题点击重命名限制并恢复编辑会话。 |
 | **`v1.5.4`** | **inline 转义往返重建、`.tmp` 孤儿清理与分享扩展 E2E**：`WysiwygCodec` 新增 `escapePlainRun` 对偶转义协议并与 `InlineParser.isCharEscaped` 对齐；删除/移动清理残余 `.tmp`；`.md`/`.txt` 系统分享全链路验证通过。 |
