@@ -46,6 +46,12 @@ export interface SyncProvider {
   /** 增量更新远端清单中的单个条目（用于冲突手动确认覆盖远端后同步清单）。 */
   patchManifestEntry(entry: RemoteEntry): Promise<void>;
 
+  /** 读取 `.onionnote/` 下的远端应用元数据文本（404 返回 null，用于收藏等同步）。 */
+  readRemoteMetadata(relativePath: string): Promise<string | null>;
+
+  /** 写入 `.onionnote/` 下的远端应用元数据文本（自动建目录并原子覆写）。 */
+  writeRemoteMetadata(relativePath: string, content: string): Promise<void>;
+
   /** 断开连接并释放资源 */
   disconnect(): Promise<void>;
 }

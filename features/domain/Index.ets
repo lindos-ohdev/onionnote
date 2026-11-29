@@ -13,3 +13,5 @@ export { SyncConfig, RemoteEntry, SyncStatus, SyncPlanSummary, SyncConflict } fr
 
 export { SyncProvider } from './src/main/ets/service/SyncProvider';
 export { SyncFileFilter, SyncPathGuard } from './src/main/ets/service/SyncFileFilter';
+export { BookmarkRecord, BookmarkDocument, BookmarkMergeResult, BookmarkCodec }
+  from './src/main/ets/model/BookmarkModel';

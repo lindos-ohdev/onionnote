@@ -341,9 +341,15 @@ struct DesignIndex {
       this.restartAutoSyncTimer();
       this.maybeTriggerLaunchSync();
     });
-    // 同步拉取了新文件后做增量索引刷新（只重建变化笔记），并刷新树/最近/图谱。
+    // 收藏变更后若开启自动同步，自动调度推送 `.onionnote/bookmarks.json`。
+    this.vm.onBookmarksChanged = (): void => {
+      this.syncNowIfAuto();
+    };
+    // 同步拉取了新文件或收藏元数据后做增量索引与收藏刷新，并联动刷新搜索/标签/图谱。
     this.syncVm.onSyncComplete = (): void => {
-      this.vm.refreshAfterSyncChanges().catch((error: BusinessError): void => {
+      this.vm.refreshAfterSyncChanges().then((): void => {
+        this.refreshDerivedViews();
+      }).catch((error: BusinessError): void => {
         LOG.error(`refresh after sync failed: ${error.message}`);
       });
     };
@@ -447,6 +453,10 @@ struct DesignIndex {
       // 打开新仓库里不存在的路径，编辑保存后会在新仓库凭空创建该文件。
       this.searchKeyword = '';
       this.searchRows = [];
+      this.searchVm.keyword = '';
+      this.searchVm.activeTag = '';
+      this.searchVm.hits = [];
+      this.searchVm.tagChips = [];
       this.searchSeq++;
       if (this.searchDebounceId >= 0) {
         clearTimeout(this.searchDebounceId);
@@ -454,6 +464,20 @@ struct DesignIndex {
       }
     }
     this.lastObservedVaultId = nextId;
+  }
+
+  /** 仓库索引完成或变更后（切库/导入/恢复备份/WebDAV 同步）自动刷新标签、搜索与图谱。 */
+  @Monitor('vm.indexRevision')
+  onIndexRevisionChanged(): void {
+    if (this.vm.currentVault.id <= 0) {
+      this.searchVm.hits = [];
+      this.searchVm.tagChips = [];
+      this.searchVm.activeTag = '';
+      this.searchRows = [];
+      this.rebuildGraphLayout();
+      return;
+    }
+    this.refreshDerivedViews();
   }
 
   /** 系统返回键：工作台 → 信号下发工作台返回链；首页 → 依次关闭浮层/抽屉 → 清目录筛选 → 默认退出。 */
@@ -3400,6 +3424,10 @@ struct DesignIndex {
     // 同步初始索引，保证返回首页重挂载后页面与滑块高亮一致，
     // 否则点击高亮页签会因索引相等直接 return，用户被卡在错误页面。
     this.homeInitialTabIndex = clamped;
+    if (clamped === 1 && this.vm.currentVault.id > 0 &&
+      this.searchVm.searchMode === 1 && this.searchVm.tagChips.length === 0) {
+      this.runSearch();
+    }
   }
 
   /** 打开页内工作台子视图：处理携带参数后切换 viewMode（无 router 跳转）。 */

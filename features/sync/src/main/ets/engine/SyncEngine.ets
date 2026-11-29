@@ -1,10 +1,11 @@
 import { fileIo, hash } from '@kit.CoreFileKit';
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { RemoteEntry, RemoteTrashStatus, SyncConfig, SyncConflict, SyncFileFilter, SyncPathGuard,
-  SyncPlanSummary, SyncProvider, SyncSafetyReason, SyncState, SyncStatus, VaultInfo } from '@ohos/domain';
+import { BookmarkCodec, BookmarkDocument, BookmarkMergeResult, RemoteEntry, RemoteTrashStatus, SyncConfig,
+  SyncConflict, SyncFileFilter, SyncPathGuard, SyncPlanSummary, SyncProvider, SyncSafetyReason, SyncState,
+  SyncStatus, VaultInfo } from '@ohos/domain';
 import { Logger } from '@ohos/common';
-import { FileHistory, SyncBaseline, SyncBaselineRow, SyncStateDao, VaultManager } from '@ohos/vault';
+import { BookmarkStorage, FileHistory, SyncBaseline, SyncBaselineRow, SyncStateDao, VaultManager } from '@ohos/vault';
 import { ConflictResolver } from './ConflictResolver';
 import { WebDavProvider } from '../provider/WebDavProvider';
 import { MAX_SYNC_FILE_BYTES, SyncOversizedError } from '../SyncLimits';
@@ -185,6 +186,9 @@ export class SyncEngine {
       if (progress.fatalError.length === 0) {
         await this.executePulls(provider, vault, plan.pulls, context, progress);
       }
+      if (progress.fatalError.length === 0) {
+        await this.syncBookmarks(provider, vault);
+      }
 
       if (!progress.hasErrors()) {
         await this.persistSyncState(provider, vault, context, plan, progress);
@@ -230,6 +234,45 @@ export class SyncEngine {
       this.preloadedTempPaths = [];
     }
     return this.status;
+  }
+
+  /**
+   * 双向同步仓库收藏元数据（`.onionnote/bookmarks.json`，LWW-Element-Set 无冲突合并）。
+   * 仅在安全闸门通过且无致命传输错误时执行；失败只记 warn 不阻断笔记同步。
+   */
+  private async syncBookmarks(provider: SyncProvider, vault: VaultInfo): Promise<void> {
+    if (vault.rootPath.length === 0) {
+      return;
+    }
+    try {
+      const localStored: BookmarkDocument | null = BookmarkStorage.read(vault.rootPath);
+      const localDoc: BookmarkDocument = localStored !== null ? localStored : new BookmarkDocument();
+      const remoteRaw: string | null = await provider.readRemoteMetadata(BookmarkCodec.RELATIVE_PATH);
+      const remoteDoc: BookmarkDocument = remoteRaw !== null
+        ? BookmarkCodec.parse(remoteRaw) : new BookmarkDocument();
+      if (localDoc.items.length === 0 && remoteDoc.items.length === 0) {
+        return;
+      }
+      const mergeResult: BookmarkMergeResult = BookmarkCodec.merge(localDoc, remoteDoc);
+      const shouldWriteLocal: boolean = mergeResult.localChanged ||
+        (localStored === null && mergeResult.merged.items.length > 0);
+      const shouldWriteRemote: boolean = mergeResult.remoteChanged ||
+        (remoteRaw === null && mergeResult.merged.items.length > 0);
+      if (shouldWriteLocal) {
+        if (BookmarkStorage.write(vault.rootPath, mergeResult.merged)) {
+          this.status.bookmarksUpdated = true;
+          LOG.info(`sync bookmarks updated locally (${BookmarkCodec.activePaths(mergeResult.merged).length} active)`);
+        }
+      }
+      if (shouldWriteRemote) {
+        await provider.writeRemoteMetadata(BookmarkCodec.RELATIVE_PATH,
+          BookmarkCodec.serialize(mergeResult.merged));
+        LOG.info(`sync bookmarks pushed to remote (${BookmarkCodec.activePaths(mergeResult.merged).length} active)`);
+      }
+    } catch (error) {
+      const msg: string = SyncEngine.errorMessageOf(error);
+      LOG.warn(`sync bookmarks skipped: ${msg}`);
+    }
   }
 
   /**

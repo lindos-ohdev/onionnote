@@ -318,7 +318,8 @@ export class SyncViewModel {
           `${Math.round(SyncViewModel.AUTH_FAIL_COOLDOWN_MS / 1000)}s`);
       }
       if (this.onSyncComplete !== null && (this.status.pendingDownloads > 0 ||
-        this.status.pendingTrashed > 0 || this.conflicts.length > 0)) {
+        this.status.pendingTrashed > 0 || this.conflicts.length > 0 ||
+        this.status.bookmarksUpdated)) {
         this.onSyncComplete();
       }
       if (!userInitiated && this.status.state === SyncState.FAILED &&

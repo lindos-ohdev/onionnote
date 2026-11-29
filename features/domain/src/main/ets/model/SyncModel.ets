@@ -70,6 +70,8 @@ export class SyncStatus {
   skippedRemoteDeletes: number = 0;
   /** 触发安全暂停（PAUSED）的原因 */
   safetyReason: string = SyncSafetyReason.NONE;
+  /** 本轮同步是否更新了本地收藏元数据（即使无笔记变更也需刷新收藏列表） */
+  bookmarksUpdated: boolean = false;
 }
 
 /** 同步计划预览：执行远端写入/移动前的干跑统计。 */

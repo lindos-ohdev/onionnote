@@ -1,4 +1,5 @@
 import { describe, it, expect } from '@ohos/hypium';
+import { BookmarkCodec, BookmarkDocument, BookmarkMergeResult } from '@ohos/domain';
 import { FuzzyMatcher } from '../main/ets/manager/FuzzyMatcher';
 import { Tokenizer } from '../main/ets/indexer/Tokenizer';
 import { LinkRewriter } from '../main/ets/manager/LinkRewriter';
@@ -143,6 +144,109 @@ export default function vaultUtilTest() {
         .assertEqual('/data/storage/el2/vault/日记/2026-11');
       expect(VaultPath.dirname('日记/2026-11/2026-11-15.md')).assertEqual('日记/2026-11');
       expect(VaultPath.dirname('top.md')).assertEqual('');
+    });
+
+    it('normalizesAndValidatesBookmarkPaths', 0, () => {
+      expect(BookmarkCodec.normalizePath('./日记\\2026.md')).assertEqual('日记/2026.md');
+      expect(BookmarkCodec.normalizePath('/a/b.md/')).assertEqual('a/b.md');
+      expect(BookmarkCodec.normalizePath('../secret.md')).assertEqual('');
+      expect(BookmarkCodec.normalizePath('a/../b.md')).assertEqual('');
+      expect(BookmarkCodec.normalizePath('   ')).assertEqual('');
+    });
+
+    it('parsesAndSerializesBookmarkDocumentRoundTrip', 0, () => {
+      const legacy: BookmarkDocument = BookmarkCodec.parse('["a.md", "sub/b.md", "a.md"]');
+      const legacyPaths: string[] = BookmarkCodec.activePaths(legacy);
+      expect(legacyPaths.length).assertEqual(2);
+      expect(legacyPaths[0]).assertEqual('a.md');
+      expect(legacyPaths[1]).assertEqual('sub/b.md');
+
+      const serialized: string = BookmarkCodec.serialize(legacy);
+      const reparsed: BookmarkDocument = BookmarkCodec.parse(serialized);
+      expect(BookmarkCodec.activePaths(reparsed).length).assertEqual(2);
+      expect(BookmarkCodec.activePaths(reparsed)[0]).assertEqual('a.md');
+      expect(BookmarkCodec.parse('not-json').items.length).assertEqual(0);
+    });
+
+    it('parsesObsidianBookmarksRecursively', 0, () => {
+      const raw: string = '{"items":[' +
+        '{"type":"file","path":"欢迎.md"},' +
+        '{"type":"search","query":"tag:#work"},' +
+        '{"type":"group","items":[' +
+        '{"type":"file","path":"项目/计划.md"},' +
+        '{"type":"folder","path":"项目"}' +
+        ']}]}';
+      const doc: BookmarkDocument = BookmarkCodec.parseObsidian(raw);
+      const paths: string[] = BookmarkCodec.activePaths(doc);
+      expect(paths.length).assertEqual(2);
+      expect(paths[0]).assertEqual('欢迎.md');
+      expect(paths[1]).assertEqual('项目/计划.md');
+    });
+
+    it('togglesRenamesAndDeletesBookmarksWithMonotonicTimestamps', 0, () => {
+      const doc: BookmarkDocument = new BookmarkDocument();
+      expect(BookmarkCodec.applyToggle(doc, 'a.md', 1000)).assertTrue();
+      expect(BookmarkCodec.applyToggle(doc, 'a.md', 1000)).assertFalse();
+      expect(doc.items[0].updatedAt).assertEqual(1001);
+      expect(BookmarkCodec.applyToggle(doc, 'a.md', 1000)).assertTrue();
+      expect(doc.items[0].updatedAt).assertEqual(1002);
+
+      expect(BookmarkCodec.applyRename(doc, 'a.md', 'dir/a2.md', 2000)).assertTrue();
+      const afterRename: string[] = BookmarkCodec.activePaths(doc);
+      expect(afterRename.length).assertEqual(1);
+      expect(afterRename[0]).assertEqual('dir/a2.md');
+
+      expect(BookmarkCodec.applyDelete(doc, (p: string): boolean => p.startsWith('dir/'), 3000)).assertTrue();
+      expect(BookmarkCodec.activePaths(doc).length).assertEqual(0);
+    });
+
+    it('mergesBookmarksAcrossDevicesWithoutLossOrResurrection', 0, () => {
+      const devA: BookmarkDocument = new BookmarkDocument();
+      BookmarkCodec.applyToggle(devA, 'shared.md', 1000);
+      BookmarkCodec.applyToggle(devA, 'only-a.md', 1500);
+
+      const devB: BookmarkDocument = BookmarkCodec.clone(devA);
+      // 设备 B 取消收藏 shared.md，同时新收藏 only-b.md
+      BookmarkCodec.applyToggle(devB, 'shared.md', 2000);
+      BookmarkCodec.applyToggle(devB, 'only-b.md', 2100);
+      // 设备 A 离线新收藏 another-a.md
+      BookmarkCodec.applyToggle(devA, 'another-a.md', 2200);
+
+      const merged: BookmarkMergeResult = BookmarkCodec.merge(devA, devB, 2500);
+      expect(merged.localChanged).assertTrue();
+      expect(merged.remoteChanged).assertTrue();
+      const active: string[] = BookmarkCodec.activePaths(merged.merged);
+      expect(active.length).assertEqual(3);
+      expect(active.includes('only-a.md')).assertTrue();
+      expect(active.includes('only-b.md')).assertTrue();
+      expect(active.includes('another-a.md')).assertTrue();
+      // shared.md 墓碑时间戳更高，不得复活
+      expect(active.includes('shared.md')).assertFalse();
+
+      // 幂等合并：两端一致后不再触发写盘或推送
+      const second: BookmarkMergeResult = BookmarkCodec.merge(merged.merged, merged.merged, 2600);
+      expect(second.localChanged).assertFalse();
+      expect(second.remoteChanged).assertFalse();
+    });
+
+    it('prefersBookmarkedOnSameMillisecondTie', 0, () => {
+      const starred: BookmarkDocument = new BookmarkDocument();
+      BookmarkCodec.applyToggle(starred, 'tie.md', 5000);
+
+      const unstarred: BookmarkDocument = new BookmarkDocument();
+      BookmarkCodec.applyToggle(unstarred, 'tie.md', 4999);
+      BookmarkCodec.applyToggle(unstarred, 'tie.md', 5000);
+
+      const res1: BookmarkMergeResult = BookmarkCodec.merge(starred, unstarred, 6000);
+      const res2: BookmarkMergeResult = BookmarkCodec.merge(unstarred, starred, 6000);
+      expect(BookmarkCodec.activePaths(res1.merged).includes('tie.md')).assertTrue();
+      expect(BookmarkCodec.activePaths(res2.merged).includes('tie.md')).assertTrue();
+    });
+
+    it('recognizesBothMdAndMarkdownExtensions', 0, () => {
+      expect(VaultPath.isMarkdown('note.md')).assertTrue();
+      expect(VaultPath.isMarkdown('NOTE.MARKDOWN')).assertTrue();
+      expect(VaultPath.isMarkdown('image.png')).assertFalse();
     });
   });
 }

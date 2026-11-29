@@ -474,6 +474,56 @@ export class WebDavProvider implements SyncProvider {
     await this.putManifest(updated);
   }
 
+  /** 读取 `.onionnote/` 下的应用元数据文件（如收藏列表），404 返回 null。 */
+  public async readRemoteMetadata(relativePath: string): Promise<string | null> {
+    WebDavProvider.assertAllowedMetadataPath(relativePath);
+    const url: string = `${this.baseUrl}/${WebDavProvider.encodePath(relativePath)}`;
+    const response: http.HttpResponse = await this.request(url, http.RequestMethod.GET,
+      http.HttpDataType.STRING);
+    if (response.responseCode === 404) {
+      return null;
+    }
+    if (response.responseCode !== 200) {
+      throw new Error(WebDavProvider.describeCode(response.responseCode, 'webdav metadata read'));
+    }
+    return WebDavProvider.extractTextPayload(
+      response.result, 'webdav metadata response is not text');
+  }
+
+  /** 写入 `.onionnote/` 下的应用元数据文件（自动创建 `.onionnote/` 目录）。 */
+  public async writeRemoteMetadata(relativePath: string, content: string): Promise<void> {
+    WebDavProvider.assertAllowedMetadataPath(relativePath);
+    const url: string = `${this.baseUrl}/${WebDavProvider.encodePath(relativePath)}`;
+    const response: http.HttpResponse = await this.request(url, http.RequestMethod.PUT,
+      http.HttpDataType.STRING, content);
+    if (response.responseCode === 403 || response.responseCode === 404 ||
+      response.responseCode === 409) {
+      await this.mkdirRemote(WebDavProvider.MANIFEST_DIR);
+      const retry: http.HttpResponse = await this.request(url, http.RequestMethod.PUT,
+        http.HttpDataType.STRING, content);
+      if (retry.responseCode >= 200 && retry.responseCode < 300) {
+        return;
+      }
+      throw new Error(WebDavProvider.describeCode(retry.responseCode, 'webdav metadata write'));
+    }
+    if (response.responseCode < 200 || response.responseCode >= 300) {
+      throw new Error(WebDavProvider.describeCode(response.responseCode, 'webdav metadata write'));
+    }
+  }
+
+  /** 严格白名单校验：仅允许读写 `.onionnote/<name>.json`，严禁触碰 `.obsidian/`、`.trash/` 或越界路径。 */
+  private static assertAllowedMetadataPath(relativePath: string): void {
+    const prefix: string = `${WebDavProvider.MANIFEST_DIR}/`;
+    if (!relativePath.startsWith(prefix) || !relativePath.endsWith('.json') ||
+      relativePath.includes('\\') || relativePath.includes('..')) {
+      throw new Error(`unsafe metadata path: ${relativePath}`);
+    }
+    const name: string = relativePath.substring(prefix.length);
+    if (name.length === 0 || name.includes('/') || name.startsWith('.')) {
+      throw new Error(`unsafe metadata filename: ${relativePath}`);
+    }
+  }
+
   /**
    * 读取远端清单条目；优先 `.onionnote/manifest.json`，不存在时依次只读回退
    * 旧版 `.mysidian/manifest.json`（改名前应用写入）与更早的根目录

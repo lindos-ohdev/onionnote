@@ -3,15 +3,16 @@ import { UIContext } from '@kit.ArkUI';
 import { preferences } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { fileUri } from '@kit.CoreFileKit';
-import { BacklinkItem, CalendarDay, DataViewEntry, DataViewResult, DataViewTask, FileNode,
-  FlatFileNode, GraphData, GraphEdge, GraphNode, LinkRef, MdBlock, MdBlockType, MdDocument,
-  MdFrontmatter, MdListItem, MdPropType, MdProperty, NoteRow, OutlineEntry, SyncFileFilter,
+import { BacklinkItem, BookmarkCodec, BookmarkDocument, CalendarDay, DataViewEntry, DataViewResult,
+  DataViewTask, FileNode, FlatFileNode, GraphData, GraphEdge, GraphNode, LinkRef, MdBlock, MdBlockType,
+  MdDocument, MdFrontmatter, MdListItem, MdPropType, MdProperty, NoteRow, OutlineEntry, SyncFileFilter,
   TagRef, UnlinkedMention, VaultInfo } from '@ohos/domain';
 import { DesignMotion, Logger } from '@ohos/common';
 import { DataViewQuery, FrontmatterSerializer, MarkdownParser, TaskMetadata } from '@ohos/markdown';
-import { AttachmentResolver, BlockDao, DbHelper, DiffLine, FileHistory, FileStatInfo, HistorySnapshot,
-  IndexPipeline, LinkDao, LinkRewriter, NoteDao, NoteResolver, PropDao, TagDao, TemplateEngine,
-  TemplateRenderResult, TrashFolderResult, VaultBackupInfo, VaultManager, VaultPath } from '@ohos/vault';
+import { AttachmentResolver, BlockDao, BookmarkStorage, DbHelper, DiffLine, FileHistory, FileStatInfo,
+  HistorySnapshot, IndexPipeline, LinkDao, LinkRewriter, NoteDao, NoteResolver, PropDao, TagDao,
+  TemplateEngine, TemplateRenderResult, TrashFolderResult, VaultBackupInfo, VaultManager, VaultPath }
+  from '@ohos/vault';
 import { AbilityContextHolder } from '../defaultability/AbilityContextHolder';
 
 const LOG: Logger = new Logger('OnionNoteVM');
@@ -96,8 +97,15 @@ export class VaultViewModel {
   @Trace recentNotes: RecentNoteItem[] = [];
   /** 当前仓库的书签置顶笔记相对路径列表。 */
   @Trace bookmarks: string[] = [];
+  /** 索引/仓库内容修订号（切换仓库、增量索引、重扫、恢复备份或同步完成后递增，驱动搜索与图谱自动刷新）。 */
+  @Trace indexRevision: number = 0;
   /** 当前仓库的本地 zip 备份快照列表。 */
   @Trace backups: VaultBackupInfo[] = [];
+
+  /** 收藏变更回调（供外层触发自动 WebDAV 同步推送 `.onionnote/bookmarks.json`）。 */
+  public onBookmarksChanged: (() => void) | null = null;
+  /** 当前仓库完整收藏 CRDT 文档（含墓碑与尚未拉取的远端路径，防部分同步误删收藏）。 */
+  private bookmarkDoc: BookmarkDocument = new BookmarkDocument();
 
   /** 编辑态。 */
   @Trace editMode: boolean = false;
@@ -344,13 +352,18 @@ export class VaultViewModel {
     this.clearNavigationState();
     this.writePref('lastVaultId', vault.id);
     await this.refreshTree();
-    await this.ensureIndexed(vault);
+    try {
+      await this.ensureIndexed(vault);
+    } catch (error) {
+      LOG.error('ensureIndexed failed during selectVault');
+    }
     await this.loadRecentNotes();
     await this.loadBookmarks();
     this.refreshBackups();
     await this.autoBackupIfNeeded();
     // 整库图谱随仓库切换刷新（首页图谱页数据源）。
     await this.loadVaultGraph();
+    this.indexRevision++;
   }
 
   /** 为尚未建立索引的笔记补建索引。 */
@@ -397,7 +410,7 @@ export class VaultViewModel {
     const blockCounts: Map<number, number> = await BlockDao.countsForVault(context, vault.id);
     let changed: number = 0;
     for (const path of files) {
-      if (!path.toLowerCase().endsWith('.md')) {
+      if (!VaultPath.isMarkdown(path)) {
         continue;
       }
       // 根级 conflicts/ 是同步冲突副本专用目录：不进入笔记索引（与
@@ -407,8 +420,12 @@ export class VaultViewModel {
       }
       const row: NoteRow | undefined = known[path];
       if (row === undefined) {
-        await this.indexNoteByPath(vault, path, resolver);
-        changed++;
+        try {
+          await this.indexNoteByPath(vault, path, resolver);
+          changed++;
+        } catch (error) {
+          LOG.warn(`syncIndex skip note: ${path}`);
+        }
         continue;
       }
       const stat: FileStatInfo | null = manager.statFile(vault, path);
@@ -418,8 +435,12 @@ export class VaultViewModel {
       const blockCount: number = blockCounts.get(row.id) ?? 0;
       if (blockCount === 0 || stat.mtime !== row.mtime || stat.size !== row.size ||
         (ftsReady && !ftsIds.has(row.id))) {
-        await this.indexNoteByPath(vault, path, resolver);
-        changed++;
+        try {
+          await this.indexNoteByPath(vault, path, resolver);
+          changed++;
+        } catch (error) {
+          LOG.warn(`syncIndex rebuild failed: ${path}`);
+        }
       }
     }
     // 清理幽灵行：文件已不存在（外部删除 / 同步删除）但索引仍残留的笔记；
@@ -434,6 +455,7 @@ export class VaultViewModel {
     if (changed > 0) {
       LOG.info(`sync index rebuilt ${changed} note(s)`);
       this.dataViewCache.clear();
+      this.indexRevision++;
     }
   }
 
@@ -923,11 +945,8 @@ export class VaultViewModel {
       await this.writePref(RECENT_LOG_KEY, JSON.stringify(entries));
       await this.loadRecentNotes();
     }
-    const bmIndex: number = this.bookmarks.indexOf(oldPath);
-    if (bmIndex >= 0) {
-      const nextBookmarks: string[] = this.bookmarks.slice();
-      nextBookmarks[bmIndex] = newPath;
-      await this.saveBookmarks(nextBookmarks);
+    if (BookmarkCodec.applyRename(this.bookmarkDoc, oldPath, newPath, Date.now())) {
+      await this.persistBookmarks(true);
     }
   }
 
@@ -941,9 +960,8 @@ export class VaultViewModel {
       this.noteHistory = nextHistory;
       this.canGoBack = nextHistory.length > 0;
     }
-    const nextBookmarks: string[] = this.bookmarks.filter((item: string): boolean => !matches(item));
-    if (nextBookmarks.length !== this.bookmarks.length) {
-      await this.saveBookmarks(nextBookmarks);
+    if (BookmarkCodec.applyDelete(this.bookmarkDoc, matches, Date.now())) {
+      await this.persistBookmarks(true);
     }
     if (this.context === null) {
       return;
@@ -969,57 +987,125 @@ export class VaultViewModel {
     return path.length > 0 && this.bookmarks.includes(path);
   }
 
-  /** 切换指定笔记的书签状态（返回切换后是否已加书签）。 */
+  /** 切换指定笔记的书签状态（返回切换后是否已加书签），同步落盘 `.onionnote/bookmarks.json`。 */
   public async toggleBookmark(path: string): Promise<boolean> {
     if (path.length === 0) {
       return false;
     }
-    const next: string[] = [];
-    let removed: boolean = false;
-    for (const item of this.bookmarks) {
-      if (item === path) {
-        removed = true;
-      } else {
-        next.push(item);
+    // 切换前与磁盘最新收藏合并一次，避免后台刚同步完 .onionnote/bookmarks.json 时内存态覆盖新数据。
+    if (this.currentVault.rootPath.length > 0) {
+      const diskDoc: BookmarkDocument | null = BookmarkStorage.read(this.currentVault.rootPath);
+      if (diskDoc !== null) {
+        this.bookmarkDoc = BookmarkCodec.merge(this.bookmarkDoc, diskDoc).merged;
       }
     }
-    if (!removed) {
-      next.unshift(path);
-    }
-    await this.saveBookmarks(next);
-    return !removed;
+    const added: boolean = BookmarkCodec.applyToggle(this.bookmarkDoc, path, Date.now());
+    await this.persistBookmarks(true);
+    return added;
   }
 
+  /**
+   * 载入当前仓库收藏：
+   * 1. 优先读取仓库目录内 `<vaultRoot>/.onionnote/bookmarks.json`（随导出/备份/WebDAV 同步持久保留）；
+   * 2. 文件尚不存在时自动从旧版 `preferences`（`bookmarks_<vaultId>`）无损迁移并落盘；
+   * 3. 仍为空时只读兼容导入 Obsidian 仓库的 `.obsidian/bookmarks.json`；
+   * 4. 仅在 UI 展示列表按当前可见文件过滤，绝不反向删除文档中的未拉取路径或墓碑记录。
+   */
   private async loadBookmarks(): Promise<void> {
     const context: common.Context | null = this.context;
-    if (context === null || this.currentVault.id < 0) {
+    if (context === null || this.currentVault.id < 0 || this.currentVault.rootPath.length === 0) {
+      this.bookmarkDoc = new BookmarkDocument();
       this.bookmarks = [];
       return;
     }
-    const raw: string = await this.readStringPref(
-      context, `bookmarks_${this.currentVault.id}`, '[]');
-    const loaded: string[] = [];
-    // Set 查找 O(1)，替代对全库文件列表逐项 includes 的 O(B×F) 扫描。
-    const fileSet: Set<string> = new Set<string>(this.vaultFiles);
+    let doc: BookmarkDocument | null = BookmarkStorage.read(this.currentVault.rootPath);
+    if (doc === null) {
+      const legacyPaths: string[] = await this.readLegacyBookmarkPref(context, this.currentVault.id);
+      if (legacyPaths.length > 0) {
+        doc = BookmarkCodec.fromPathList(legacyPaths, Date.now());
+        BookmarkStorage.write(this.currentVault.rootPath, doc);
+        LOG.info(`migrated ${legacyPaths.length} legacy bookmark(s) to .onionnote/bookmarks.json`);
+      } else {
+        const obsidianDoc: BookmarkDocument | null =
+          BookmarkStorage.readObsidianFallback(this.currentVault.rootPath);
+        if (obsidianDoc !== null && obsidianDoc.items.length > 0) {
+          doc = obsidianDoc;
+          BookmarkStorage.write(this.currentVault.rootPath, doc);
+          LOG.info(`imported ${obsidianDoc.items.length} bookmark(s) from .obsidian/bookmarks.json`);
+        } else {
+          doc = new BookmarkDocument();
+        }
+      }
+    }
+    this.bookmarkDoc = doc;
+    this.bookmarks = this.filterActiveBookmarks(doc);
+    await this.writePref(`bookmarks_${this.currentVault.id}`, JSON.stringify(this.bookmarks));
+  }
+
+  /** 导出或备份指定仓库前，确保历史偏好中的收藏已物化到 `.onionnote/bookmarks.json`。 */
+  private async ensureBookmarksMaterialized(vault: VaultInfo): Promise<void> {
+    const context: common.Context | null = this.context;
+    if (context === null || vault.id < 0 || vault.rootPath.length === 0) {
+      return;
+    }
+    if (BookmarkStorage.read(vault.rootPath) !== null) {
+      return;
+    }
+    const legacyPaths: string[] = await this.readLegacyBookmarkPref(context, vault.id);
+    if (legacyPaths.length > 0) {
+      const doc: BookmarkDocument = BookmarkCodec.fromPathList(legacyPaths, Date.now());
+      BookmarkStorage.write(vault.rootPath, doc);
+      return;
+    }
+    const obsidianDoc: BookmarkDocument | null = BookmarkStorage.readObsidianFallback(vault.rootPath);
+    if (obsidianDoc !== null && obsidianDoc.items.length > 0) {
+      BookmarkStorage.write(vault.rootPath, obsidianDoc);
+    }
+  }
+
+  private async readLegacyBookmarkPref(context: common.Context, vaultId: number): Promise<string[]> {
+    const raw: string = await this.readStringPref(context, `bookmarks_${vaultId}`, '[]');
+    const paths: string[] = [];
     try {
       const arr: string[] = JSON.parse(raw) as string[];
       if (Array.isArray(arr)) {
         for (const el of arr) {
-          if (el.length > 0 && fileSet.has(el) && !loaded.includes(el)) {
-            loaded.push(el);
+          if (typeof el === 'string' && el.trim().length > 0) {
+            const norm: string = BookmarkCodec.normalizePath(el);
+            if (norm.length > 0 && !paths.includes(norm)) {
+              paths.push(norm);
+            }
           }
         }
       }
-    } catch (error) {
-      LOG.warn('parse bookmarks failed');
+    } catch (_error) {
+      LOG.warn('parse legacy bookmarks pref failed');
     }
-    this.bookmarks = loaded;
+    return paths;
   }
 
-  private async saveBookmarks(list: string[]): Promise<void> {
-    this.bookmarks = list.slice();
+  private filterActiveBookmarks(doc: BookmarkDocument): string[] {
+    const fileSet: Set<string> = new Set<string>(this.vaultFiles);
+    const active: string[] = BookmarkCodec.activePaths(doc);
+    const visible: string[] = [];
+    for (const item of active) {
+      if (fileSet.has(item)) {
+        visible.push(item);
+      }
+    }
+    return visible;
+  }
+
+  private async persistBookmarks(notifySync: boolean): Promise<void> {
+    if (this.currentVault.rootPath.length > 0) {
+      BookmarkStorage.write(this.currentVault.rootPath, this.bookmarkDoc);
+    }
+    this.bookmarks = this.filterActiveBookmarks(this.bookmarkDoc);
     if (this.currentVault.id >= 0) {
       await this.writePref(`bookmarks_${this.currentVault.id}`, JSON.stringify(this.bookmarks));
+    }
+    if (notifySync && this.onBookmarksChanged !== null) {
+      this.onBookmarksChanged();
     }
   }
 
@@ -1040,6 +1126,7 @@ export class VaultViewModel {
       return '';
     }
     try {
+      await this.ensureBookmarksMaterialized(this.currentVault);
       const name: string = await manager.createBackup(this.currentVault, 5);
       this.refreshBackups();
       return name;
@@ -1059,7 +1146,10 @@ export class VaultViewModel {
     if (ok) {
       this.closeNote();
       await this.rescanVault();
+      await this.loadRecentNotes();
+      await this.loadBookmarks();
       this.refreshBackups();
+      this.indexRevision++;
     }
     return ok;
   }
@@ -2814,7 +2904,7 @@ export class VaultViewModel {
     }
   }
 
-  /** 导出指定仓库为 zip。 */
+  /** 导出指定仓库为 zip（导出前确保收藏已写入 `.onionnote/bookmarks.json`）。 */
   public async exportVault(vault: VaultInfo, uri: string): Promise<void> {
     const manager: VaultManager | null = this.manager;
     if (manager === null) {
@@ -2822,6 +2912,7 @@ export class VaultViewModel {
     }
     this.busy = true;
     try {
+      await this.ensureBookmarksMaterialized(vault);
       await manager.exportVault(vault, uri);
     } finally {
       this.busy = false;
@@ -2854,11 +2945,13 @@ export class VaultViewModel {
           this.folderCounts = null;
           this.rootFolders = [];
           this.recentNotes = [];
+          this.bookmarkDoc = new BookmarkDocument();
           this.bookmarks = [];
           this.backups = [];
           this.allTagNames = [];
           this.dataViewCache.clear();
           await this.loadVaultGraph();
+          this.indexRevision++;
         }
       }
     } finally {
@@ -2897,6 +2990,7 @@ export class VaultViewModel {
     await this.refreshNoteInfo();
     // 索引重建后链接关系可能变化，同步刷新整库图谱。
     await this.loadVaultGraph();
+    this.indexRevision++;
   }
 
   /** 重新加载当前打开笔记的磁盘内容（仅在查看态且文件仍存在时静默替换）。 */
@@ -2921,15 +3015,17 @@ export class VaultViewModel {
 
   /**
    * 同步落盘后的轻量刷新：不再全量重建索引（rescanVault 十几秒），
-   * 只按 mtime+size 增量补建/重建变化笔记，再刷新树、最近、图谱与打开中的笔记。
+   * 只按 mtime+size 增量补建/重建变化笔记，再刷新树、收藏、最近、图谱与打开中的笔记。
    */
   public async refreshAfterSyncChanges(): Promise<void> {
     await this.refreshTree();
     await this.syncIndex(this.currentVault);
+    await this.loadBookmarks();
     await this.refreshOpenNoteFromDisk();
     await this.refreshNoteInfo();
     await this.loadRecentNotes();
     await this.loadVaultGraph();
+    this.indexRevision++;
   }
 
   private async refreshNoteMeta(): Promise<void> {

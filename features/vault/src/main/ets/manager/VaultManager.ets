@@ -799,13 +799,22 @@ export class VaultManager {
     }
   }
 
-  /** 解压后若根目录下只有一个子目录，则以该子目录作为仓库根。 */
+  /** 解压后若根目录下只有一个非隐藏子目录（忽略 __MACOSX），则以该子目录作为仓库根。 */
   private resolveImportRoot(root: string): string {
     const names: string[] = fileIo.listFileSync(root);
-    if (names.length !== 1) {
+    const realEntries: string[] = [];
+    for (const name of names) {
+      if (name !== '__MACOSX') {
+        realEntries.push(name);
+      }
+    }
+    if (realEntries.length !== 1) {
       return root;
     }
-    const only: string = names[0];
+    const only: string = realEntries[0];
+    if (only.startsWith('.')) {
+      return root;
+    }
     const full: string = `${root}/${only}`;
     if (fileIo.accessSync(full) && fileIo.statSync(full).isDirectory()) {
       return full;
