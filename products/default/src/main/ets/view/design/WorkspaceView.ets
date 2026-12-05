@@ -22,7 +22,8 @@ import { TemplateSheet } from './TemplateSheet';
 import { TrashSheet } from './TrashSheet';
 import { ImagePreviewOverlay } from './ImagePreviewOverlay';
 import { TreeItemMenuSheet } from './TreeItemMenuSheet';
-import { confirmTrashFolderAction, confirmTrashNoteAction, ThreeDotsIcon } from './NoteActionHelper';
+import { confirmTrashFolderAction, confirmTrashNoteAction, saveNoteAsAction, shareNoteAction,
+  ThreeDotsIcon } from './NoteActionHelper';
 
 const LOG: Logger = new Logger('WorkspaceView');
 
@@ -403,6 +404,16 @@ export struct WorkspaceView {
           onMoveNote: (path: string): void => {
             this.openMoveDialog(path);
           },
+          onShareNote: (path: string): void => {
+            shareNoteAction(this.vm, path, (msg: ResourceStr): void => {
+              this.toast(msg);
+            });
+          },
+          onSaveNoteAs: (path: string): void => {
+            saveNoteAsAction(this.vm, path, (msg: ResourceStr): void => {
+              this.toast(msg);
+            });
+          },
           onTrashNote: (path: string): void => {
             this.confirmTrashNote(path);
           }
@@ -666,6 +677,16 @@ export struct WorkspaceView {
       },
       onRequestSplit: (): void => {
         this.openSplitPicker();
+      },
+      onRequestShare: (): void => {
+        shareNoteAction(this.vm, this.vm.selectedPath, (msg: ResourceStr): void => {
+          this.toast(msg);
+        });
+      },
+      onRequestSaveAs: (): void => {
+        saveNoteAsAction(this.vm, this.vm.selectedPath, (msg: ResourceStr): void => {
+          this.toast(msg);
+        });
       },
       onDismissOverlays: (): void => {
         this.dismissOverlays();

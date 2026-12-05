@@ -159,6 +159,8 @@ export class MdInlineSegment {
   linkKind: string = '';
   /** 标签名（不含 #） */
   tag: string = '';
+  /** 行内图片目标（![](x.png) / ![[x.png]]）；非空时渲染为 ImageSpan。 */
+  imageTarget: string = '';
 }
 
 /** Dataview 查询结果任务（跨笔记聚合）。 */

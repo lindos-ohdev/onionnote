@@ -25,6 +25,8 @@ import {
   noteTintFg,
   noteTintPill,
   noteTitleFromPath as resolveNoteTitle,
+  saveNoteAsAction,
+  shareNoteAction,
   ThreeDotsIcon
 } from '../view/design/NoteActionHelper';
 import { WorkspaceView, DesignViewMode, WorkspaceBackSignal } from '../view/design/WorkspaceView';
@@ -735,6 +737,16 @@ struct DesignIndex {
           },
           onMoveNote: (path: string): void => {
             this.openHomeDialog(DesignDialogKind.MOVE, path);
+          },
+          onShareNote: (path: string): void => {
+            shareNoteAction(this.vm, path, (msg: ResourceStr): void => {
+              this.toast(msg);
+            });
+          },
+          onSaveNoteAs: (path: string): void => {
+            saveNoteAsAction(this.vm, path, (msg: ResourceStr): void => {
+              this.toast(msg);
+            });
           },
           onTrashNote: (path: string): void => {
             this.confirmTrashHomeNote(path);

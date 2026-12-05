@@ -433,6 +433,22 @@
       "value": "仓库导出失败"
     },
     {
+      "name": "msg_share_note_failed",
+      "value": "分享失败"
+    },
+    {
+      "name": "msg_save_note_as_failed",
+      "value": "另存失败"
+    },
+    {
+      "name": "action_share_note",
+      "value": "分享"
+    },
+    {
+      "name": "action_save_as",
+      "value": "另存为"
+    },
+    {
       "name": "action_new_note",
       "value": "新建笔记"
     },

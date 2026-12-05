@@ -1,8 +1,9 @@
 import { common, ConfigurationConstant, Want, wantConstant } from '@kit.AbilityKit';
 import { UIContext } from '@kit.ArkUI';
 import { preferences } from '@kit.ArkData';
+import { systemShare } from '@kit.ShareKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { fileUri } from '@kit.CoreFileKit';
+import { fileIo, fileUri, picker } from '@kit.CoreFileKit';
 import { BacklinkItem, BookmarkCodec, BookmarkDocument, CalendarDay, DataViewEntry, DataViewResult,
   DataViewTask, FileNode, FlatFileNode, GraphData, GraphEdge, GraphNode, LinkRef, MdBlock, MdBlockType,
   MdDocument, MdFrontmatter, MdListItem, MdPropType, MdProperty, NoteRow, OutlineEntry, SyncFileFilter,
@@ -1253,7 +1254,9 @@ export class VaultViewModel {
       return;
     }
     const document: MdDocument = MarkdownParser.parse(content);
-    const title: string = document.title.length > 0 ? document.title : VaultPath.basename(path);
+    // 标题统一取文件名：与列表/树/重命名弹窗保持一致，避免正文第一个
+    // heading 被误当作标题显示（document.title 链为 frontmatter → 首个 heading）。
+    const title: string = VaultPath.basename(path);
     this.applyDocument(path, content, document, title);
     await this.writePref('lastNotePath', path);
     if (token !== this.openToken) {
@@ -2919,6 +2922,72 @@ export class VaultViewModel {
     }
   }
 
+  /**
+   * 通过系统分享面板把笔记作为 Markdown 文件分享出去（微信/华为分享/保存到文件等）。
+   * 分享的是磁盘文件：先把当前脏草稿落盘，避免把旧内容分享出去。
+   */
+  public async shareNote(path: string): Promise<void> {
+    const manager: VaultManager | null = this.manager;
+    const abilityContext: common.UIAbilityContext | undefined = AbilityContextHolder.context;
+    if (manager === null || abilityContext === undefined || this.isExternalMode || path.length === 0) {
+      return;
+    }
+    if (this.editMode && this.selectedPath === path && this.draftBuffer !== this.noteContent) {
+      await this.saveDraft();
+    }
+    const absPath: string = VaultPath.absolute(this.currentVault.rootPath, path);
+    if (absPath.length === 0) {
+      return;
+    }
+    const record: systemShare.SharedRecord = {
+      // 精细化 UTD：与本应用分享接收端（module.json5 skills）声明的类型一致。
+      utd: 'general.markdown',
+      uri: fileUri.getUriFromPath(absPath),
+      title: VaultPath.basename(path)
+    };
+    const data: systemShare.SharedData = new systemShare.SharedData(record);
+    const controller: systemShare.ShareController = new systemShare.ShareController(data);
+    await controller.show(abilityContext, {
+      previewMode: systemShare.SharePreviewMode.DEFAULT,
+      selectionMode: systemShare.SelectionMode.SINGLE
+    });
+  }
+
+  /** 另存笔记：拉起文档保存选择器，把当前笔记内容写为用户选定的 Markdown 文件。 */
+  public async saveNoteAs(path: string): Promise<void> {
+    const manager: VaultManager | null = this.manager;
+    const abilityContext: common.UIAbilityContext | undefined = AbilityContextHolder.context;
+    if (manager === null || abilityContext === undefined || this.isExternalMode || path.length === 0) {
+      return;
+    }
+    const documentPicker = new picker.DocumentViewPicker(abilityContext);
+    const options = new picker.DocumentSaveOptions();
+    options.newFileNames = [VaultPath.basename(path)];
+    const uris: string[] = await documentPicker.save(options);
+    if (uris.length === 0) {
+      return;
+    }
+    await this.exportNoteToUri(path, uris[0]);
+  }
+
+  /** 把笔记内容写入用户经文档保存选择器选定的 uri；写入前先落盘当前脏草稿。 */
+  private async exportNoteToUri(path: string, uri: string): Promise<void> {
+    const manager: VaultManager | null = this.manager;
+    if (manager === null || uri.length === 0) {
+      return;
+    }
+    if (this.editMode && this.selectedPath === path && this.draftBuffer !== this.noteContent) {
+      await this.saveDraft();
+    }
+    const content: string = await manager.readNote(this.currentVault, path);
+    const target: fileIo.File = fileIo.openSync(uri, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC);
+    try {
+      fileIo.writeSync(target.fd, content);
+    } finally {
+      fileIo.closeSync(target);
+    }
+  }
+
   /** 删除仓库（含磁盘目录与索引记录）。 */
   public async deleteVault(vault: VaultInfo): Promise<void> {
     const manager: VaultManager | null = this.manager;
@@ -3006,9 +3075,7 @@ export class VaultViewModel {
       const refreshed: string = await manager.readNote(this.currentVault, this.selectedPath);
       if (refreshed !== this.noteContent) {
         const parsed: MdDocument = MarkdownParser.parse(refreshed);
-        const title: string = parsed.title.length > 0 ?
-          parsed.title : VaultPath.basename(this.selectedPath);
-        this.applyDocument(this.selectedPath, refreshed, parsed, title);
+        this.applyDocument(this.selectedPath, refreshed, parsed, VaultPath.basename(this.selectedPath));
       }
     }
   }

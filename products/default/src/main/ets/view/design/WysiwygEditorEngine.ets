@@ -1,6 +1,7 @@
 import { image } from '@kit.ImageKit';
 import { resourceManager } from '@kit.LocalizationKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { BusinessError, pasteboard } from '@kit.BasicServicesKit';
 import {
   BlockTriggerResult,
   CodeToken,
@@ -543,6 +544,115 @@ export class WysiwygEditorEngine {
   }
 
   /**
+   * 问题6：拦截纯图片选区的复制。
+   * API 20 的默认复制对 ImageSpan 只写 HTML 剪贴板记录（无纯文本），外部无从粘贴；
+   * 这里改写剪贴板为图片原始 Markdown（![[x.png]]），粘贴侧由 handleDidChange 统一转回图片。
+   */
+  public handleOnCopy(event: CopyEvent): void {
+    const payload: string | null = this.pureImageSelectionRawMd();
+    if (payload === null) {
+      return;
+    }
+    this.writeTextToPasteboard(payload);
+    if (event.preventDefault !== undefined) {
+      event.preventDefault();
+    }
+  }
+
+  /**
+   * 问题6：拦截纯图片选区的剪切：剪贴板写图片原始 Markdown，
+   * 再删除图片占位字符（只删占位，不动行结构，行退空后 meta 由后续变更/序列化自愈为 PARAGRAPH）。
+   */
+  public handleOnCut(event: CutEvent): void {
+    const sel: RichEditorSelection = this.richController.getSelection();
+    const payload: string | null = this.pureImageSelectionRawMd();
+    if (payload === null) {
+      return;
+    }
+    const start: number = sel.selection[0];
+    const end: number = sel.selection[1];
+    const curText: string = this.prevPlainText;
+    if (start < 0 || end <= start || end > curText.length) {
+      return;
+    }
+    this.writeTextToPasteboard(payload);
+    if (event.preventDefault !== undefined) {
+      event.preventDefault();
+    }
+    const lineIdx: number = WysiwygTriggers.countNewlines(curText, 0, start);
+    const lineRange: [number, number] = WysiwygTriggers.lineRange(curText, lineIdx);
+    // 图片原子行占位符为行首单字符；只删到占位符为止，选中区吞掉的换行不随剪切除去，
+    // 避免下一行内容并入残留 IMAGE meta。
+    const deleteEnd: number = Math.min(end, lineRange[0] + 1);
+    if (deleteEnd <= start) {
+      return;
+    }
+    this.pushUndoNow();
+    const nextText: string = `${curText.substring(0, start)}${curText.substring(deleteEnd)}`;
+    this.expectedProgrammaticText = nextText;
+    this.richController.deleteSpans({ start: start, end: deleteEnd });
+    this.prevPlainText = nextText;
+    this.richController.setCaretOffset(start);
+    this.scheduleDebouncedSync();
+  }
+
+  /**
+   * 取纯图片选区的图片原始 Markdown。
+   * 判定：选区内恰好一个 ImageSpan 且其余 TextSpan 仅含换行（无实质文本）；
+   * ImageSpan 必须在 imageMap 中有记录（表格位图不在 imageMap，天然被排除）。
+   */
+  private pureImageSelectionRawMd(): string | null {
+    if (!this.ready || this.isLoadingDocument) {
+      return null;
+    }
+    const sel: RichEditorSelection = this.richController.getSelection();
+    const start: number = sel.selection[0];
+    const end: number = sel.selection[1];
+    if (end <= start) {
+      return null;
+    }
+    const spans: Array<RichEditorTextSpanResult | RichEditorImageSpanResult> = sel.spans;
+    if (spans.length === 0) {
+      return null;
+    }
+    let imageSpan: RichEditorImageSpanResult | null = null;
+    for (const span of spans) {
+      if (WysiwygStyleHelper.isImageSpanResult(span)) {
+        if (imageSpan !== null) {
+          return null;
+        }
+        imageSpan = WysiwygStyleHelper.asImageSpan(span);
+        continue;
+      }
+      const txtSpan: RichEditorTextSpanResult = WysiwygStyleHelper.asTextSpan(span);
+      if (txtSpan.value.trim().length > 0) {
+        return null;
+      }
+    }
+    if (imageSpan === null) {
+      return null;
+    }
+    const uri: string = imageSpan.valueResourceStr !== undefined ? String(imageSpan.valueResourceStr) : '';
+    const record: WysiwygImageRecord | undefined = this.imageMap.get(uri);
+    return record !== undefined && record.rawMd.length > 0 ? record.rawMd : null;
+  }
+
+  /** 把文本写入系统剪贴板（纯文本记录）。 */
+  private writeTextToPasteboard(text: string): void {
+    try {
+      const data: pasteboard.PasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);
+      pasteboard.getSystemPasteboard().setData(data).catch((error: BusinessError): void => {
+        hilog.warn(0x0000, 'WysiwygClip', 'write clipboard failed: %{public}d %{public}s',
+          error.code, error.message);
+      });
+    } catch (error) {
+      const err = error as BusinessError;
+      hilog.warn(0x0000, 'WysiwygClip', 'build clipboard failed: %{public}d %{public}s',
+        err.code, err.message);
+    }
+  }
+
+  /**
    * D1：判断删除区间 [delStart, delEnd) 是否会把表格/图片原子行与相邻行内容合并。
    * - 原子行整体被删 → 合法（允许整块删除）；
    * - 部分覆盖原子行内容 → 破坏；
@@ -666,6 +776,22 @@ export class WysiwygEditorEngine {
         return null;
       }
       this.expectedProgrammaticText = null;
+    }
+
+    // 问题6：粘贴出的整行 ![[x.png]] 文本（图片复制/剪切写入剪贴板的载荷）转换为原子图片行，
+    // 其余粘贴内容按普通文本路径处理。
+    if (insertedSlice.length > 0 && insertedSlice.includes('![[') &&
+      this.sliceHasImageEmbedLine(insertedSlice)) {
+      const converted: string | null = this.convertPastedImageEmbeds(newText, raStart, raEnd);
+      if (converted !== null) {
+        this.prevPlainText = converted;
+        this.syncMetaCountToPlainText(converted);
+        this.lastCaretOffset = Math.min(converted.length, this.safeCaret());
+        this.emitActiveKind();
+        this.emitFormatStateAtCaret(this.lastCaretOffset, converted);
+        this.scheduleDebouncedSync();
+        return null;
+      }
     }
 
     const startLine: number = this.lineIndexAt(oldText, rbStart);
@@ -973,6 +1099,79 @@ export class WysiwygEditorEngine {
     }
     this.emitActiveKind();
     this.emitImmediateChange();
+  }
+
+  /** 粘贴切片中是否存在整行图片嵌入（![[x.png]]）。 */
+  private sliceHasImageEmbedLine(slice: string): boolean {
+    const lines: string[] = slice.split('\n');
+    for (const line of lines) {
+      const target: string | null = WysiwygEditorEngine.imageEmbedTarget(line);
+      if (target !== null && WysiwygCodec.isImageTarget(target)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** 整行匹配 ![[target]]（无别名/锚点/管道）时返回 target，否则返回 null。 */
+  private static imageEmbedTarget(line: string): string | null {
+    const match: RegExpExecArray | null = /^!\[\[([^\][|#]+)\]\]$/.exec(line.trim());
+    return match !== null ? match[1].trim() : null;
+  }
+
+  /**
+   * 把粘贴范围内整行匹配 ![[x.png]] 的文本行转换为原子图片行（IMAGE meta + ImageSpan）。
+   * 从最后一行往前转换，保证未处理行偏移稳定；程序化改写期间用 isLoadingDocument 屏蔽
+   * 重入的 onDidChange。返回转换后的全文；无可转换行返回 null。
+   */
+  private convertPastedImageEmbeds(newText: string, raStart: number, raEnd: number): string | null {
+    const candidates: number[][] = [];
+    let lineStart: number = 0;
+    for (let i: number = 0; i <= newText.length; i++) {
+      if (i === newText.length || newText.charAt(i) === '\n') {
+        if (i > lineStart && lineStart < raEnd && i > raStart) {
+          candidates.push([lineStart, i]);
+        }
+        lineStart = i + 1;
+      }
+    }
+    let result: string = newText;
+    let convertedAny: boolean = false;
+    for (let m: number = candidates.length - 1; m >= 0; m--) {
+      const ls: number = candidates[m][0];
+      const le: number = candidates[m][1];
+      const target: string | null = WysiwygEditorEngine.imageEmbedTarget(result.substring(ls, le));
+      if (target === null || !WysiwygCodec.isImageTarget(target)) {
+        continue;
+      }
+      const resolved: string = this.resolveAssetFn(target);
+      if (resolved.length === 0) {
+        continue;
+      }
+      const lineIdx: number = WysiwygTriggers.countNewlines(result, 0, ls);
+      const record: WysiwygImageRecord = new WysiwygImageRecord();
+      record.target = target;
+      record.rawMd = `![[${target}]]`;
+      this.isLoadingDocument = true;
+      try {
+        this.richController.deleteSpans({ start: ls, end: le });
+        this.richController.addImageSpan(resolved, this.resolveImageSpanOptions(resolved, 0, ls));
+        result = `${result.substring(0, ls)} ${result.substring(le)}`;
+        if (lineIdx < this.metas.length) {
+          this.metas[lineIdx].kind = WysiwygBlockKind.IMAGE;
+          this.metas[lineIdx].inlines = [];
+          this.metas[lineIdx].tableRawMd = '';
+          this.metas[lineIdx].blockGroupId = 0;
+        }
+        this.imageMap.set(resolved, record);
+        this.applyParagraphVisualStyle(lineIdx, result);
+        this.richController.setCaretOffset(Math.min(result.length, ls + 1));
+      } finally {
+        this.isLoadingDocument = false;
+      }
+      convertedAny = true;
+    }
+    return convertedAny ? result : null;
   }
 
   /** 在当前光标处插入可点击的 Wiki/附件双链 `[[target]]`。 */

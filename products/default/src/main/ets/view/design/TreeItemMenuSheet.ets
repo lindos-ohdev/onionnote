@@ -5,7 +5,7 @@ import { noteTitleFromPath } from './NoteActionHelper';
  * 文件树条目操作菜单浮层（目录与笔记分流）。
  *
  * 目录：打开文件夹 / 在此新建笔记 / 新建子文件夹 / 删除文件夹；
- * 笔记：打开 / 收藏 / 分屏双开 / 重命名 / 移动到… / 移入回收站。
+ * 笔记：打开 / 收藏 / 分屏双开 / 重命名 / 移动到… / 分享 / 另存为 / 移入回收站。
  */
 @ComponentV2
 export struct TreeItemMenuSheet {
@@ -25,6 +25,8 @@ export struct TreeItemMenuSheet {
   @Event onToggleBookmark: (path: string) => void = (_path: string): void => {};
   @Event onRenameNote: (path: string) => void = (_path: string): void => {};
   @Event onMoveNote: (path: string) => void = (_path: string): void => {};
+  @Event onShareNote: (path: string) => void = (_path: string): void => {};
+  @Event onSaveNoteAs: (path: string) => void = (_path: string): void => {};
   @Event onTrashNote: (path: string) => void = (_path: string): void => {};
 
   private titleText(): string {
@@ -149,6 +151,14 @@ export struct TreeItemMenuSheet {
           this.menuRow($r('sys.symbol.folder'), $r('app.string.action_move'),
             false, (): void => {
               this.onMoveNote(this.targetPath);
+            })
+          this.menuRow($r('sys.symbol.share'), $r('app.string.action_share_note'),
+            false, (): void => {
+              this.onShareNote(this.targetPath);
+            })
+          this.menuRow($r('sys.symbol.square_and_arrow_down'), $r('app.string.action_save_as'),
+            false, (): void => {
+              this.onSaveNoteAs(this.targetPath);
             })
           this.menuRow($r('sys.symbol.trash'), $r('app.string.action_trash'),
             true, (): void => {

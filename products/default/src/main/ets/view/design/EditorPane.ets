@@ -47,6 +47,8 @@ export struct EditorPane {
   @Event onRequestTrash: () => void = (): void => {};
   @Event onRequestHistory: () => void = (): void => {};
   @Event onRequestSplit: () => void = (): void => {};
+  @Event onRequestShare: () => void = (): void => {};
+  @Event onRequestSaveAs: () => void = (): void => {};
   @Event onNoteMutated: () => void = (): void => {};
   @Event onPreviewImage: (uri: string) => void = (_uri: string): void => {};
   /** 外部只读预览时请求导入当前仓库（editAfter 表示导入成功后立即进入编辑态）。 */
@@ -719,7 +721,7 @@ export struct EditorPane {
     .padding({ left: 16, right: 16, bottom: 6 })
   }
 
-  /** 当前打开笔记的右上角操作菜单（重命名 / 移动 / 历史 / 分屏 / 移入回收站）。 */
+  /** 当前打开笔记的右上角操作菜单（重命名 / 移动 / 分享 / 另存为 / 历史 / 分屏 / 移入回收站）。 */
   @Builder
   noteActionsMenuBuilder() {
     Menu() {
@@ -736,6 +738,20 @@ export struct EditorPane {
       })
         .onClick(() => {
           this.onRequestMove();
+        })
+      MenuItem({
+        symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.share')),
+        content: $r('app.string.action_share_note')
+      })
+        .onClick(() => {
+          this.onRequestShare();
+        })
+      MenuItem({
+        symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.square_and_arrow_down')),
+        content: $r('app.string.action_save_as')
+      })
+        .onClick(() => {
+          this.onRequestSaveAs();
         })
       MenuItem({
         symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.clock')),

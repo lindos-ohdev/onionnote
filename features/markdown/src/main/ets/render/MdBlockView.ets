@@ -173,6 +173,12 @@ export struct MdBlockView {
           },
           onSelectionChange: (active: boolean): void => {
             this.onSelectionChange(active);
+          },
+          onResolveAsset: (target: string, onResult: (uri: string) => void): void => {
+            this.onResolveAsset(target, onResult);
+          },
+          onPreviewImage: (uri: string): void => {
+            this.onPreviewImage(uri);
           }
         })
       } else if (this.block.type === MdBlockType.LIST) {
@@ -237,6 +243,12 @@ export struct MdBlockView {
         },
         onSelectionChange: (active: boolean): void => {
           this.onSelectionChange(active);
+        },
+        onResolveAsset: (target: string, onResult: (uri: string) => void): void => {
+          this.onResolveAsset(target, onResult);
+        },
+        onPreviewImage: (uri: string): void => {
+          this.onPreviewImage(uri);
         }
       })
     }
@@ -288,6 +300,12 @@ export struct MdBlockView {
             },
             onSelectionChange: (active: boolean): void => {
               this.onSelectionChange(active);
+            },
+            onResolveAsset: (target: string, onResult: (uri: string) => void): void => {
+              this.onResolveAsset(target, onResult);
+            },
+            onPreviewImage: (uri: string): void => {
+              this.onPreviewImage(uri);
             }
           })
           if (item.isTask && this.taskHasMeta(item)) {
@@ -527,6 +545,12 @@ export struct MdBlockView {
               },
               onSelectionChange: (active: boolean): void => {
                 this.onSelectionChange(active);
+              },
+              onResolveAsset: (target: string, onResult: (uri: string) => void): void => {
+                this.onResolveAsset(target, onResult);
+              },
+              onPreviewImage: (uri: string): void => {
+                this.onPreviewImage(uri);
               }
             })
             if (this.taskHasMeta(task.item)) {
@@ -580,6 +604,12 @@ export struct MdBlockView {
               },
               onSelectionChange: (active: boolean): void => {
                 this.onSelectionChange(active);
+              },
+              onResolveAsset: (target: string, onResult: (uri: string) => void): void => {
+                this.onResolveAsset(target, onResult);
+              },
+              onPreviewImage: (uri: string): void => {
+                this.onPreviewImage(uri);
               }
             })
               .layoutWeight(1)
@@ -605,6 +635,12 @@ export struct MdBlockView {
               },
               onSelectionChange: (active: boolean): void => {
                 this.onSelectionChange(active);
+              },
+              onResolveAsset: (target: string, onResult: (uri: string) => void): void => {
+                this.onResolveAsset(target, onResult);
+              },
+              onPreviewImage: (uri: string): void => {
+                this.onPreviewImage(uri);
               }
             })
               .layoutWeight(1)
@@ -643,6 +679,12 @@ export struct MdBlockView {
           },
           onSelectionChange: (active: boolean): void => {
             this.onSelectionChange(active);
+          },
+          onResolveAsset: (target: string, onResult: (uri: string) => void): void => {
+            this.onResolveAsset(target, onResult);
+          },
+          onPreviewImage: (uri: string): void => {
+            this.onPreviewImage(uri);
           }
         })
         if (index < this.dataViewListItems.length - 1) {
@@ -703,6 +745,12 @@ export struct MdBlockView {
           },
           onSelectionChange: (active: boolean): void => {
             this.onSelectionChange(active);
+          },
+          onResolveAsset: (target: string, onResult: (uri: string) => void): void => {
+            this.onResolveAsset(target, onResult);
+          },
+          onPreviewImage: (uri: string): void => {
+            this.onPreviewImage(uri);
           }
         })
       }
@@ -756,6 +804,12 @@ export struct MdBlockView {
           },
           onSelectionChange: (active: boolean): void => {
             this.onSelectionChange(active);
+          },
+          onResolveAsset: (target: string, onResult: (uri: string) => void): void => {
+            this.onResolveAsset(target, onResult);
+          },
+          onPreviewImage: (uri: string): void => {
+            this.onPreviewImage(uri);
           }
         })
         .width('100%')
@@ -827,6 +881,12 @@ export struct MdBlockView {
               },
               onSelectionChange: (active: boolean): void => {
                 this.onSelectionChange(active);
+              },
+              onResolveAsset: (target: string, onResult: (uri: string) => void): void => {
+                this.onResolveAsset(target, onResult);
+              },
+              onPreviewImage: (uri: string): void => {
+                this.onPreviewImage(uri);
               }
             })
               .layoutWeight(1)
@@ -852,6 +912,12 @@ export struct MdBlockView {
                 },
                 onSelectionChange: (active: boolean): void => {
                   this.onSelectionChange(active);
+                },
+                onResolveAsset: (target: string, onResult: (uri: string) => void): void => {
+                  this.onResolveAsset(target, onResult);
+                },
+                onPreviewImage: (uri: string): void => {
+                  this.onPreviewImage(uri);
                 }
               })
                 .layoutWeight(1)

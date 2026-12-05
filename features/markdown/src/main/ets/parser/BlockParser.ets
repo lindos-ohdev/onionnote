@@ -443,8 +443,8 @@ export class BlockParser {
     return block;
   }
 
-  /** 目标是否为图片（按扩展名判定）。 */
-  private static isImageTarget(target: string): boolean {
+  /** 目标是否为图片（按扩展名判定）。行内图片渲染（flattener）复用。 */
+  public static isImageTarget(target: string): boolean {
     const lower: string = target.toLowerCase();
     const index: number = lower.lastIndexOf('.');
     if (index < 0) {

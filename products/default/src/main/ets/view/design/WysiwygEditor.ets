@@ -267,6 +267,12 @@ export struct WysiwygEditor {
           .aboutToDelete((value: RichEditorDeleteValue): boolean => {
             return this.engine.handleAboutToDelete(value);
           })
+          .onCopy((event: CopyEvent): void => {
+            this.engine.handleOnCopy(event);
+          })
+          .onCut((event: CutEvent): void => {
+            this.engine.handleOnCut(event);
+          })
           .onDidChange((rangeBefore: TextRange, rangeAfter: TextRange): void => {
             const q: WysiwygCompletionQuery | null = this.engine.handleDidChange(rangeBefore, rangeAfter);
             this.dispatchCompletion(q);

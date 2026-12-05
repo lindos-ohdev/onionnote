@@ -1,6 +1,9 @@
 import { UIContext } from '@kit.ArkUI';
-import { MoreDotsIcon } from '@ohos/common';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { Logger, MoreDotsIcon } from '@ohos/common';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
+
+const LOG: Logger = new Logger('OnionNoteAction');
 
 /** 长按手势修饰器：为首页笔记/文件夹条目统一绑定长按弹出操作菜单，避免卡片重复代码；支持动态路径解析以适配虚拟滚动复用。 */
 export class ItemLongPressModifier implements GestureModifier {
@@ -57,6 +60,30 @@ export function noteTitleFromPath(path: string): string {
   const slash: number = path.lastIndexOf('/');
   const base: string = slash >= 0 ? path.substring(slash + 1) : path;
   return base.toLowerCase().endsWith('.md') ? base.substring(0, base.length - 3) : base;
+}
+
+/** 通过系统分享面板把笔记分享为 Markdown 文件（微信/华为分享等）；失败轻提示（首页与工作台共用）。 */
+export function shareNoteAction(vm: VaultViewModel, path: string,
+  onError: (msg: ResourceStr) => void): void {
+  if (path.length === 0) {
+    return;
+  }
+  vm.shareNote(path).catch((error: BusinessError): void => {
+    LOG.error(`share note failed, code=${error.code}, message=${error.message}`);
+    onError($r('app.string.msg_share_note_failed'));
+  });
+}
+
+/** 另存笔记到用户选择的位置（文档保存选择器）；失败轻提示（首页与工作台共用）。 */
+export function saveNoteAsAction(vm: VaultViewModel, path: string,
+  onError: (msg: ResourceStr) => void): void {
+  if (path.length === 0) {
+    return;
+  }
+  vm.saveNoteAs(path).catch((error: BusinessError): void => {
+    LOG.error(`save note as failed, code=${error.code}, message=${error.message}`);
+    onError($r('app.string.msg_save_note_as_failed'));
+  });
 }
 
 /** 二次确认后将指定笔记移入回收站（首页与工作台共用）。 */

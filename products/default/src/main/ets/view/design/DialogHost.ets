@@ -291,6 +291,7 @@ export struct DialogHost {
     .align(Alignment.Top)
     .scrollBar(BarState.Off)
     .constraintSize({ maxHeight: 320 })
+    .flexShrink(1)
   }
 
   /** 新建仓库：字段标签。 */
@@ -341,6 +342,7 @@ export struct DialogHost {
     .align(Alignment.Top)
     .scrollBar(BarState.Off)
     .constraintSize({ maxHeight: 280 })
+    .flexShrink(1)
   }
 
   /** 移动场景：目标目录条目。 */
