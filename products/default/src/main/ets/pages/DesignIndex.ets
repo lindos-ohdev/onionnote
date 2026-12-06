@@ -218,8 +218,10 @@ struct DesignIndex {
   @Local indicatorScale: number = 1;       // 滑块指示器缩放（跟手时轻微收缩）
   @Local capsuleWidthVp: number = 0;       // 胶囊实际宽度（滑块定位基准）
   @Local swiperWidthVp: number = 0;        // Swiper 实际宽度（偏移换算基准）
-  @Local topInset: number = 0;             // 状态栏避让高度（vp）
-  @Local bottomInset: number = 0;          // 导航条避让高度（vp）
+  @Local topInset: number = 0;             // 顶部避让高度（状态栏 / 顶挖孔，vp）
+  @Local bottomInset: number = 0;          // 底部避让高度（导航条 / 底挖孔，vp）
+  @Local leftInset: number = 0;            // 左侧避让宽度（横屏摄像头挖孔等，vp）
+  @Local rightInset: number = 0;           // 右侧避让宽度（横屏摄像头挖孔等，vp）
   @Local decorAvoidWidthVp: number = 0;    // PC 三键区避让宽度（vp，0=无装饰窗口无需避让）
   @Local filesGlassOn: boolean = false;    // 笔记页顶栏玻璃浮现（主列表滚离首项后开启）
   @Local moreGlassOn: boolean = false;     // 更多页顶栏玻璃浮现（滚动离开顶部后开启）
@@ -314,6 +316,17 @@ struct DesignIndex {
     (rect: window.TitleButtonRect): void => {
       this.updateDecorAvoid(rect);
     };
+  /** 系统避让区变化回调（横竖屏旋转、折叠展开、分屏/悬浮窗/挖孔变化时实时刷新四向避让）。 */
+  private avoidAreaCallback: (data: window.AvoidAreaOptions) => void =
+    (data: window.AvoidAreaOptions): void => {
+      if (data.type === window.AvoidAreaType.TYPE_SYSTEM ||
+        data.type === window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR ||
+        data.type === window.AvoidAreaType.TYPE_CUTOUT) {
+        if (this.mainWindow !== undefined) {
+          this.refreshWindowAvoidAreas(this.mainWindow);
+        }
+      }
+    };
   /** 自动同步周期定时器句柄。 */
   private autoSyncTimer: number = -1;
   /** 工作台返回键信号（NavDestination onBackPressed → WorkspaceView 返回链）。 */
@@ -345,6 +358,30 @@ struct DesignIndex {
   @Computed
   get listBottomInsetVp(): number {
     return this.isWide ? this.bottomInset + 24 : CAPSULE_HEIGHT_VP + BAR_BOTTOM_VP + this.bottomInset + 24;
+  }
+
+  /** 笔记页内容区动态顶距：随顶栏实测高度（含系统字号放大/多窗标题区）自适应避让。 */
+  @Computed
+  get filesContentTopPadVp(): number {
+    if (this.filesTopBarHeightVp > 0) {
+      return this.filesTopBarHeightVp + 2;
+    }
+    return this.topInset + (this.vm.vaults.length > 0 ? 114 : 62);
+  }
+
+  /** 搜索页内容区动态顶距：随搜索顶栏实测高度自适应避让，无仓库时回落安全顶距。 */
+  @Computed
+  get searchContentTopPadVp(): number {
+    if (this.vm.vaults.length === 0) {
+      return this.topInset + 24;
+    }
+    return this.searchTopBarHeightVp > 0 ? this.searchTopBarHeightVp + 2 : this.topInset + 112;
+  }
+
+  /** 更多页内容区动态顶距：随顶栏实测高度自适应避让。 */
+  @Computed
+  get moreContentTopPadVp(): number {
+    return this.moreTopBarHeightVp > 0 ? this.moreTopBarHeightVp + 2 : this.topInset + 64;
   }
 
   /** 书架宫格响应式列数模板（鸿蒙重复布局规范：随容器宽度动态切换 2/3/4 列）。 */
@@ -387,6 +424,7 @@ struct DesignIndex {
     }
     this.loadWindowInsets();
     this.vm.attachUi(this.getUIContext());
+    AppStorage.setOrCreate('currentBreakpoint', this.widthBp);
     // 隐私同意由应用市场协议中心托管的系统标准弹窗负责；应用内自建首启同意弹窗会与系统弹窗
     // 叠加成双弹窗（官方 FAQ：审核将被驳回），故此处直接进入启动链。
     this.startAppInit(context);
@@ -449,9 +487,22 @@ struct DesignIndex {
         this.syncVm.requestPassiveSync(this.vm.currentVault);
       }
     };
-    // 深浅色切换：Canvas 色值需按新模式重绘
+    AbilityContextHolder.onBackground = (): void => {
+      if (!this.initReady) {
+        return;
+      }
+      this.vm.flushDirtyDraftSilent().then((saved: boolean): void => {
+        if (saved) {
+          this.syncNowIfAuto();
+        }
+      }).catch((error: BusinessError): void => {
+        LOG.error(`background draft flush failed: ${error.message}`);
+      });
+    };
+    // 深浅色切换：同步状态栏/导航栏前景色与 Canvas 色值
     this.darkModeListener = this.getUIContext().getMediaQuery().matchMediaSync('(dark-mode: true)');
     this.darkModeListener.on('change', (result: mediaquery.MediaQueryResult) => {
+      this.syncSystemBarColors(result.matches);
       this.rebuildGraphLayout();
     });
   }
@@ -468,6 +519,7 @@ struct DesignIndex {
     AbilityContextHolder.onShortcutAction = null;
     AbilityContextHolder.onOpenUri = null;
     AbilityContextHolder.onForeground = null;
+    AbilityContextHolder.onBackground = null;
     this.stopAutoSyncTimer();
     this.syncVm.disposeTimers();
     if (this.itemLongPressTimer >= 0) {
@@ -485,6 +537,10 @@ struct DesignIndex {
     if (this.mainWindow !== undefined) {
       this.mainWindow.off('keyboardHeightChange', this.keyboardCallback);
       this.mainWindow.off('windowTitleButtonRectChange', this.titleButtonRectCallback);
+      try {
+        this.mainWindow.off('avoidAreaChange', this.avoidAreaCallback);
+      } catch (_error) {
+      }
       this.mainWindow = undefined;
     }
     if (this.darkModeListener !== null) {
@@ -628,6 +684,7 @@ struct DesignIndex {
       .navBarWidth(this.splitNavBarWidthVp())
       .navBarWidthRange([280, 640])
       .minContentWidth(360)
+      .padding({ left: this.leftInset, right: this.rightInset })
       .backgroundColor($r('app.color.design_bg'))
       .navDestination(this.workspaceDestination)
       // 模式切换完成后补推 Split 占位（折叠展开瞬间在 onAreaChange 里 push 会被转场吞掉）；
@@ -843,6 +900,7 @@ struct DesignIndex {
       return;
     }
     this.widthBp = bp;
+    AppStorage.setOrCreate('currentBreakpoint', bp);
     this.applyKeyboardAvoidMode();
   }
 
@@ -1606,7 +1664,7 @@ struct DesignIndex {
           .padding({
             left: BAR_SIDE_VP,
             right: BAR_SIDE_VP,
-            top: this.topInset + 62,
+            top: this.filesContentTopPadVp,
             bottom: this.listBottomInsetVp
           })
         }
@@ -1724,6 +1782,10 @@ struct DesignIndex {
       .backgroundColor(this.filesGlassOn ?
         $r('app.color.design_glass_bg') : Color.Transparent)
       .backgroundBlurStyle(BlurStyle.Thin)
+      .border({
+        width: { bottom: 0.5 },
+        color: this.filesGlassOn ? $r('app.color.design_glass_stroke') : Color.Transparent
+      })
       .onAreaChange((_oldArea: Area, newArea: Area) => {
         this.filesTopBarHeightVp = Number(newArea.height);
       })
@@ -1893,6 +1955,7 @@ struct DesignIndex {
       this.filesSubSwiperController.changeIndex(clamped, true);
     }
     this.springSubSegmentTo(clamped);
+    this.updateFilesGlass(false);
     if (clamped === 0) {
       this.filesScroller.scrollEdge(Edge.Top);
     } else {
@@ -1997,7 +2060,7 @@ struct DesignIndex {
     .padding({
       left: BAR_SIDE_VP,
       right: BAR_SIDE_VP,
-      top: this.topInset + 114,
+      top: this.filesContentTopPadVp,
       bottom: 8
     })
   }
@@ -2024,7 +2087,7 @@ struct DesignIndex {
           .padding({
             left: BAR_SIDE_VP,
             right: BAR_SIDE_VP,
-            top: this.currentFolderPath.length > 0 ? 0 : this.topInset + 114,
+            top: this.currentFolderPath.length > 0 ? 0 : this.filesContentTopPadVp,
             bottom: this.listBottomInsetVp
           })
         }
@@ -2148,7 +2211,7 @@ struct DesignIndex {
     .padding({
       left: BAR_SIDE_VP,
       right: BAR_SIDE_VP,
-      top: this.topInset + 114,
+      top: this.filesContentTopPadVp,
       bottom: 10
     })
   }
@@ -2171,7 +2234,7 @@ struct DesignIndex {
           .padding({
             left: BAR_SIDE_VP,
             right: BAR_SIDE_VP,
-            top: this.topInset + 114,
+            top: this.filesContentTopPadVp,
             bottom: this.listBottomInsetVp
           })
         }
@@ -2229,6 +2292,9 @@ struct DesignIndex {
         .edgeEffect(EdgeEffect.Spring)
         .contentEndOffset(this.listBottomInsetVp)
         .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP })
+        .onScrollIndex((first: number) => {
+          this.updateFilesGlass(first > 0);
+        })
       }
     }
     .width('100%')
@@ -2293,6 +2359,9 @@ struct DesignIndex {
     .edgeEffect(EdgeEffect.Spring)
     .contentEndOffset(this.listBottomInsetVp)
     .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP })
+    .onScrollIndex((first: number) => {
+      this.updateFilesGlass(first > 0);
+    })
   }
 
   /** 汇总展示笔记列表（供「更多 → 最近笔记」卡片使用）。 */
@@ -2548,6 +2617,7 @@ struct DesignIndex {
   /** 循环切换视图样式：素雅列表 → 时间线流 → 书架宫格。 */
   private cycleFilesViewMode(): void {
     const next: number = (this.filesViewMode + 1) % 3;
+    this.updateFilesGlass(false);
     DesignMotion.animatePage(this.getUIContext(), () => {
       this.filesViewMode = next;
     });
@@ -2976,7 +3046,7 @@ struct DesignIndex {
         .padding({
           left: BAR_SIDE_VP,
           right: BAR_SIDE_VP,
-          top: this.topInset + (this.vm.vaults.length > 0 ? 112 : 24),
+          top: this.searchContentTopPadVp,
           bottom: this.listBottomInsetVp
         })
       }
@@ -3068,6 +3138,10 @@ struct DesignIndex {
         .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP + this.navBarDecorAvoidVp, top: this.topInset + 10, bottom: 10 })
         .backgroundColor($r('app.color.design_glass_bg'))
         .backgroundBlurStyle(BlurStyle.Thin)
+        .border({
+          width: { bottom: 0.5 },
+          color: $r('app.color.design_glass_stroke')
+        })
         .onAreaChange((_oldArea: Area, newArea: Area) => {
           this.searchTopBarHeightVp = Number(newArea.height);
         })
@@ -3382,7 +3456,7 @@ struct DesignIndex {
         .padding({
           left: BAR_SIDE_VP,
           right: BAR_SIDE_VP,
-          top: this.topInset + 64,
+          top: this.moreContentTopPadVp,
           bottom: this.listBottomInsetVp
         })
       }
@@ -3414,6 +3488,10 @@ struct DesignIndex {
       .backgroundColor(this.moreGlassOn ?
         $r('app.color.design_glass_bg') : Color.Transparent)
       .backgroundBlurStyle(BlurStyle.Thin)
+      .border({
+        width: { bottom: 0.5 },
+        color: this.moreGlassOn ? $r('app.color.design_glass_stroke') : Color.Transparent
+      })
       .onAreaChange((_oldArea: Area, newArea: Area) => {
         this.moreTopBarHeightVp = Number(newArea.height);
       })
@@ -3674,7 +3752,7 @@ struct DesignIndex {
     return $r('app.string.design_search_no_result');
   }
 
-  /** 读取系统避让区：状态栏与底部导航条高度（窗口为全屏布局，需手动避让）。 */
+  /** 读取系统避让区：状态栏、导航条与挖孔区四向避让，并订阅实时变化。 */
   private loadWindowInsets(): void {
     const context = this.getUIContext().getHostContext();
     if (context === undefined) {
@@ -3685,12 +3763,16 @@ struct DesignIndex {
         // aboutToDisappear 已解绑键盘回调，此处置订阅会泄漏到下次进入页面。
         return;
       }
-      const system = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
-      const nav = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
-      this.topInset = this.getUIContext().px2vp(system.topRect.height);
-      this.bottomInset = this.getUIContext().px2vp(nav.bottomRect.height);
-      // 订阅键盘高度变化：键盘弹出时按高度抬升编辑区，使编辑工具栏紧贴键盘上沿。
       this.mainWindow = win;
+      this.refreshWindowAvoidAreas(win);
+      this.syncSystemBarColors(this.darkModeListener !== null ? this.darkModeListener.matches : false);
+      try {
+        win.on('avoidAreaChange', this.avoidAreaCallback);
+      } catch (error) {
+        const err = error as BusinessError;
+        LOG.error(`subscribe avoidAreaChange failed, code=${err.code}, message=${err.message}`);
+      }
+      // 订阅键盘高度变化：键盘弹出时按高度抬升编辑区，使编辑工具栏紧贴键盘上沿。
       win.on('keyboardHeightChange', this.keyboardCallback);
       // PC 沉浸态三键区：读取当前三键矩形并订阅变化（隐藏标题栏后三键下沉页面区右上角）。
       try {
@@ -3709,6 +3791,55 @@ struct DesignIndex {
     }).catch((error: BusinessError) => {
       LOG.error(`load window insets failed, code=${error.code}, message=${error.message}`);
     });
+  }
+
+  /** 按系统栏、手势导航条与摄像头挖孔计算四向安全避让（vp）。 */
+  private refreshWindowAvoidAreas(win: window.Window): void {
+    try {
+      const ui: UIContext = this.getUIContext();
+      const system = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
+      const nav = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
+      const cutout = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_CUTOUT);
+      const topVp: number = ui.px2vp(Math.max(system.topRect.height, cutout.topRect.height));
+      const bottomVp: number = ui.px2vp(Math.max(system.bottomRect.height, nav.bottomRect.height,
+        cutout.bottomRect.height));
+      const leftVp: number = ui.px2vp(Math.max(system.leftRect.width, cutout.leftRect.width));
+      const rightVp: number = ui.px2vp(Math.max(system.rightRect.width, cutout.rightRect.width));
+      if (topVp !== this.topInset) {
+        this.topInset = topVp;
+      }
+      if (bottomVp !== this.bottomInset) {
+        this.bottomInset = bottomVp;
+      }
+      if (leftVp !== this.leftInset) {
+        this.leftInset = leftVp;
+      }
+      if (rightVp !== this.rightInset) {
+        this.rightInset = rightVp;
+      }
+    } catch (error) {
+      const err = error as BusinessError;
+      LOG.error(`refresh avoid area failed, code=${err.code}, message=${err.message}`);
+    }
+  }
+
+  /** 沉浸全屏模式下同步系统状态栏与导航条前景色，确保深浅主题下图标文字清晰对比。 */
+  private syncSystemBarColors(isDark: boolean): void {
+    if (this.mainWindow === undefined) {
+      return;
+    }
+    const contentColor: string = isDark ? '#F5EFEA' : '#1D1B18';
+    try {
+      this.mainWindow.setWindowSystemBarProperties({
+        statusBarContentColor: contentColor,
+        navigationBarContentColor: contentColor
+      }).catch((error: BusinessError): void => {
+        LOG.debug(`setWindowSystemBarProperties ignored, code=${error.code}, message=${error.message}`);
+      });
+    } catch (error) {
+      const err = error as BusinessError;
+      LOG.debug(`setWindowSystemBarProperties unsupported, code=${err.code}`);
+    }
   }
 
   /**

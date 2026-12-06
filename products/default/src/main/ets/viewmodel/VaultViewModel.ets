@@ -161,6 +161,10 @@ export class VaultViewModel {
   /** 在光标处插入文本回调：由编辑器注入（手写图片插入用；atEnd 表示追加到文末）。 */
   public onInsertTextAtCaret: (text: string, atEnd: boolean) => void =
     (text: string, atEnd: boolean): void => {};
+  /** 从当前编辑器同步拉取最新草稿回调：由编辑器注入（退后台自动保存/切笔记前兜底）。 */
+  public onSyncEditorDraft: (() => void) | null = null;
+  /** 静默落盘防重入锁：避免后台频繁切换并发写入同一路径。 */
+  private flushingDraft: boolean = false;
 
   /** 绑定 UI 上下文，用于驱动界面过渡动画。 */
   public attachUi(ui: UIContext): void {
@@ -1235,7 +1239,10 @@ export class VaultViewModel {
     // 打开令牌：快速连续切换笔记时，旧请求在任意 await 后发现令牌已更新即放弃，
     // 防止慢的旧读取覆盖新笔记内容。
     const token: number = ++this.openToken;
-    // 切换笔记前先落盘当前草稿，避免未保存内容被静默丢弃（同系统返回键处理）。
+    // 切换笔记前先拉取 WYSIWYG 实时内容并落盘当前草稿，避免未保存内容被静默丢弃。
+    if (this.editMode && this.onSyncEditorDraft !== null) {
+      this.onSyncEditorDraft();
+    }
     if (this.editMode && this.draftBuffer !== this.noteContent) {
       await this.saveDraft();
     }
@@ -2446,6 +2453,51 @@ export class VaultViewModel {
     await this.refreshNoteMeta();
     await this.reindexCurrentNote();
     await this.refreshNoteInfo();
+  }
+
+  /**
+   * 静默自动保存当前脏草稿（不退出编辑态、不清空草稿缓冲、不触发页面切换动画）。
+   * 供应用退入后台时调用，防止系统回收后台或切换多任务时丢失未点击保存的编辑内容。
+   */
+  public async flushDirtyDraftSilent(): Promise<boolean> {
+    if (this.flushingDraft) {
+      return false;
+    }
+    if (!this.editMode || this.selectedPath.length === 0 || this.isExternalMode) {
+      return false;
+    }
+    if (this.onSyncEditorDraft !== null) {
+      this.onSyncEditorDraft();
+    }
+    if (this.draftBuffer === this.noteContent) {
+      return false;
+    }
+    const manager: VaultManager | null = this.manager;
+    const context: common.Context | null = this.context;
+    if (manager === null || context === null) {
+      return false;
+    }
+    this.flushingDraft = true;
+    try {
+      const draft: string = this.draftBuffer;
+      const targetPath: string = this.selectedPath;
+      await manager.writeNote(this.currentVault, targetPath, draft);
+      if (this.selectedPath === targetPath) {
+        this.noteContent = draft;
+        this.document = MarkdownParser.parse(draft);
+      }
+      this.dataViewCache.clear();
+      await this.refreshNoteMeta();
+      await this.reindexCurrentNote();
+      await this.refreshNoteInfo();
+      return true;
+    } catch (error) {
+      const err: BusinessError = error as BusinessError;
+      LOG.error(`flush dirty draft failed: ${err.message}`);
+      return false;
+    } finally {
+      this.flushingDraft = false;
+    }
   }
 
   /** 切换信息面板页签。 */

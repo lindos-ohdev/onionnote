@@ -163,6 +163,11 @@ export struct EditorPane {
       }
       this.insertFormat(text);
     };
+    this.vm.onSyncEditorDraft = (): void => {
+      if (!this.disposed && this.vm.editMode && !this.sourceMode) {
+        this.vm.updateDraft(this.wysiwygBridge.exportMarkdown());
+      }
+    };
   }
 
   aboutToDisappear(): void {
@@ -177,6 +182,7 @@ export struct EditorPane {
       this.pendingCaretTimerId = -1;
     }
     this.vm.onInsertTextAtCaret = (text: string, atEnd: boolean): void => {};
+    this.vm.onSyncEditorDraft = null;
   }
 
   /** 切换笔记 / 外部文档 / 进出编辑时清空与旧会话绑定的撤销栈与补全浮层。 */
@@ -738,6 +744,7 @@ export struct EditorPane {
     .height(48)
     .padding({ left: this.isWide ? 20 : 16, right: 8 + this.headerDecorAvoidVp })
     .alignItems(VerticalAlign.Center)
+    .border({ width: { bottom: 0.5 }, color: $r('app.color.design_divider') })
   }
 
   /** 外部 Markdown 只读预览提示条：明确提示未写入同步仓库，支持一键导入或关闭。 */

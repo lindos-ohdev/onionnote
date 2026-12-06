@@ -88,6 +88,7 @@ struct ToolbarChip {
       .focusable(false)
       .enabled(this.tapEnabled)
       .opacity(this.tapEnabled ? 1 : 0.4)
+      .hoverEffect(HoverEffect.Highlight)
       .accessibilityText(this.a11yText)
       .onClick(() => {
         this.onTap();
@@ -287,6 +288,7 @@ export struct EditorToolbar {
       .borderRadius(10)
       .border({ width: 1, color: $r('app.color.design_stroke') })
       .focusable(false)
+      .hoverEffect(HoverEffect.Highlight)
       .accessibilityText(this.resolveA11yText($r('app.string.toolbar_a11y_keyboard')))
       .margin({ left: 6, right: 8 })
       .onClick((): void => {

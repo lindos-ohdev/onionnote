@@ -116,5 +116,8 @@ export default class DefaultAbility extends UIAbility {
   onBackground(): void {
     // Ability has back to background
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onBackground');
+    if (AbilityContextHolder.onBackground !== null) {
+      AbilityContextHolder.onBackground();
+    }
   }
 }

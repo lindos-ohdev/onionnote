@@ -18,4 +18,6 @@ export class AbilityContextHolder {
   public static onOpenUri: (() => void) | null = null;
   /** 应用回到前台回调（由 DesignIndex 注册，用于触发无感静默同步）。 */
   public static onForeground: (() => void) | null = null;
+  /** 应用退入后台回调（由 DesignIndex 注册，用于静默落盘未保存的编辑草稿）。 */
+  public static onBackground: (() => void) | null = null;
 }

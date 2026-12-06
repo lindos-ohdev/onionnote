@@ -67,13 +67,15 @@ export struct SettingsSheet {
               .width(18)
               .height(18)
           }
-          .width(36)
-          .height(36)
-          .borderRadius(18)
+          .width(40)
+          .height(40)
+          .borderRadius(20)
           .backgroundColor($r('app.color.design_glass_bg'))
           .backgroundBlurStyle(BlurStyle.Thin)
           .border({ width: 1, color: $r('app.color.design_glass_stroke') })
           .justifyContent(FlexAlign.Center)
+          .hoverEffect(HoverEffect.Highlight)
+          .accessibilityText($r('app.string.action_cancel'))
           .onClick(() => {
             this.onClose();
           })
@@ -114,6 +116,22 @@ export struct SettingsSheet {
                   .onChange((value: number) => {
                     this.vm.setFontSize(Math.round(value));
                   })
+
+                Column({ space: 4 }) {
+                  Text($r('app.string.settings_font_preview_label'))
+                    .fontSize(11)
+                    .fontColor($r('app.color.design_text_secondary'))
+                  Text($r('app.string.settings_font_preview_sample'))
+                    .fontSize(this.vm.fontSize)
+                    .lineHeight(Math.round(this.vm.fontSize * 1.6))
+                    .fontColor($r('app.color.design_text_primary'))
+                }
+                .width('100%')
+                .alignItems(HorizontalAlign.Start)
+                .padding({ left: 12, right: 12, top: 10, bottom: 10 })
+                .margin({ top: 10 })
+                .borderRadius(14)
+                .backgroundColor($r('app.color.design_elevated'))
 
                 Divider()
                   .color($r('app.color.design_divider'))
@@ -304,6 +322,7 @@ export struct SettingsSheet {
       .borderRadius(14)
       .backgroundColor(this.vm.themeMode === mode ? $r('app.color.design_text_primary') :
         $r('app.color.design_elevated'))
+      .hoverEffect(HoverEffect.Highlight)
       .onClick(() => {
         this.vm.setThemeMode(mode);
       })
@@ -361,6 +380,7 @@ export struct SettingsSheet {
     .width('100%')
     .height(52)
     .padding({ left: 16, right: 16 })
+    .hoverEffect(HoverEffect.Highlight)
     .onClick(() => {
       action();
     })
@@ -394,6 +414,7 @@ export struct SettingsSheet {
         .padding({ left: 12, right: 12, top: 6, bottom: 6 })
         .borderRadius(14)
         .backgroundColor($r('app.color.design_accent_weak'))
+        .hoverEffect(HoverEffect.Highlight)
         .onClick(() => {
           this.vm.restoreBackup(item.name).then((ok: boolean): void => {
             if (ok) {

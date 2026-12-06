@@ -1539,6 +1539,14 @@
     {
       "name": "editor_table_template",
       "value": "| 列1 | 列2 |\n| --- | --- |\n|  |  |\n"
+    },
+    {
+      "name": "settings_font_preview_label",
+      "value": "阅读字号预览"
+    },
+    {
+      "name": "settings_font_preview_sample",
+      "value": "洋葱笔记让每一次记录都清晰、安静而专注。"
     }
   ]
 }
