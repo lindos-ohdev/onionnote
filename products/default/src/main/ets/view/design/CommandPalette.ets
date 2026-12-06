@@ -104,7 +104,9 @@ export struct CommandPalette {
         .padding(6)
       }
       .width('86%')
+      .constraintSize({ maxWidth: 520 })
       .height('52%')
+      .margin({ top: '10%' })
       .borderRadius(24)
       .backgroundColor($r('app.color.design_surface_solid'))
       .border({ width: 1, color: $r('app.color.design_stroke') })
@@ -115,7 +117,6 @@ export struct CommandPalette {
     .width('100%')
     .height('100%')
     .alignContent(Alignment.Top)
-    .padding({ top: '10%' })
   }
 
   /** 按关键词过滤命令。 */

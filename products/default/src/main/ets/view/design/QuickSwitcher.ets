@@ -100,7 +100,9 @@ export struct QuickSwitcher {
         .padding(6)
       }
       .width('90%')
+      .constraintSize({ maxWidth: 520 })
       .height('58%')
+      .margin({ top: '10%' })
       .borderRadius(24)
       .backgroundColor($r('app.color.design_surface_solid'))
       .border({ width: 1, color: $r('app.color.design_stroke') })
@@ -111,6 +113,5 @@ export struct QuickSwitcher {
     .width('100%')
     .height('100%')
     .alignContent(Alignment.Top)
-    .padding({ top: '10%' })
   }
 }

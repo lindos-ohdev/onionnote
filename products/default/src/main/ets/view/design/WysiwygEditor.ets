@@ -333,7 +333,7 @@ export struct WysiwygEditor {
     .width('100%')
     .layoutWeight(1)
     .alignItems(HorizontalAlign.Center)
-    .backgroundColor($r('app.color.design_bg'))
+    .backgroundColor(Color.Transparent)
   }
 
   @Builder

@@ -29,9 +29,10 @@ struct CardMoreDotsButton {
         iconOpacity: 0.78
       })
     }
-    .width(this.compact ? 26 : 34)
-    .height(this.compact ? 24 : 34)
-    .borderRadius(this.compact ? 8 : 10)
+    .width(this.compact ? 30 : 36)
+    .height(this.compact ? 28 : 36)
+    .borderRadius(this.compact ? 10 : 12)
+    .hoverEffect(HoverEffect.Highlight)
     .accessibilityText($r('app.string.note_more_actions'))
     .onClick(() => {
       this.onTap();
@@ -96,6 +97,7 @@ function createNoteLongPressModifier(
 export struct HomeRecentNoteCard {
   @Param item: RecentNoteItem = new RecentNoteItem();
   @Param bookmarked: boolean = false;
+  @Param selected: boolean = false;
   @Event onOpen: (path: string) => void = (_path: string): void => {};
   @Event onMore: (path: string) => void = (_path: string): void => {};
   @Event onLongPress: (path: string, isDir: boolean) => void = (_p: string, _d: boolean): void => {};
@@ -179,7 +181,11 @@ export struct HomeRecentNoteCard {
     .padding({ left: 12, right: 10, top: 12, bottom: 12 })
     .borderRadius(16)
     .backgroundColor(noteTintBg(this.item.path))
-    .border({ width: 0.8, color: noteTintPill(this.item.path) })
+    .border({
+      width: this.selected ? 1.5 : 0.8,
+      color: this.selected ? $r('app.color.design_accent') : noteTintPill(this.item.path)
+    })
+    .hoverEffect(HoverEffect.Highlight)
     .gestureModifier(this.longPressMod)
     .onClick(() => {
       this.onOpen(this.item.path);
@@ -191,6 +197,7 @@ export struct HomeRecentNoteCard {
 @ComponentV2
 export struct HomeBookmarkNoteCard {
   @Param item: RecentNoteItem = new RecentNoteItem();
+  @Param selected: boolean = false;
   @Event onOpen: (path: string) => void = (_path: string): void => {};
   @Event onToggleBookmark: (path: string) => void = (_path: string): void => {};
   @Event onMore: (path: string) => void = (_path: string): void => {};
@@ -261,7 +268,11 @@ export struct HomeBookmarkNoteCard {
     .padding({ left: 12, right: 10, top: 12, bottom: 12 })
     .borderRadius(16)
     .backgroundColor(noteTintBg(this.item.path))
-    .border({ width: 0.8, color: noteTintPill(this.item.path) })
+    .border({
+      width: this.selected ? 1.5 : 0.8,
+      color: this.selected ? $r('app.color.design_accent') : noteTintPill(this.item.path)
+    })
+    .hoverEffect(HoverEffect.Highlight)
     .gestureModifier(this.longPressMod)
     .onClick(() => {
       this.onOpen(this.item.path);
@@ -275,6 +286,7 @@ export struct HomeTimelineNoteRow {
   @Param item: RecentNoteItem = new RecentNoteItem();
   @Param index: number = 0;
   @Param bookmarked: boolean = false;
+  @Param selected: boolean = false;
   @Event onOpen: (path: string) => void = (_path: string): void => {};
   @Event onToggleBookmark: (path: string) => void = (_path: string): void => {};
   @Event onMore: (path: string) => void = (_path: string): void => {};
@@ -389,7 +401,11 @@ export struct HomeTimelineNoteRow {
       .padding(14)
       .borderRadius(18)
       .backgroundColor(noteTintBg(this.item.path))
-      .border({ width: 0.8, color: noteTintPill(this.item.path) })
+      .border({
+        width: this.selected ? 1.5 : 0.8,
+        color: this.selected ? $r('app.color.design_accent') : noteTintPill(this.item.path)
+      })
+      .hoverEffect(HoverEffect.Highlight)
       .gestureModifier(this.longPressMod)
       .onClick(() => {
         this.onOpen(this.item.path);
@@ -406,6 +422,7 @@ export struct HomeBookCoverCard {
   @Param item: RecentNoteItem = new RecentNoteItem();
   @Param coverHeight: number = 130;
   @Param bookmarked: boolean = false;
+  @Param selected: boolean = false;
   @Event onOpen: (path: string) => void = (_path: string): void => {};
   @Event onToggleBookmark: (path: string) => void = (_path: string): void => {};
   @Event onMore: (path: string) => void = (_path: string): void => {};
@@ -479,8 +496,12 @@ export struct HomeBookCoverCard {
       .padding(6)
       .borderRadius(10)
       .backgroundColor(noteCoverColor(this.item.path))
-      .border({ width: 1, color: $r('app.color.design_stroke') })
+      .border({
+        width: this.selected ? 2 : 1,
+        color: this.selected ? $r('app.color.design_accent') : $r('app.color.design_stroke')
+      })
       .shadow({ radius: 10, color: $r('app.color.design_shadow'), offsetY: 3 })
+      .hoverEffect(HoverEffect.Highlight)
 
       Text(this.item.title)
         .fontSize(13)
@@ -523,6 +544,7 @@ export struct HomeBookCoverCard {
 export struct HomeFeaturedSpreadCard {
   @Param item: RecentNoteItem = new RecentNoteItem();
   @Param bookmarked: boolean = false;
+  @Param selected: boolean = false;
   @Event onOpen: (path: string) => void = (_path: string): void => {};
   @Event onToggleBookmark: (path: string) => void = (_path: string): void => {};
   @Event onMore: (path: string) => void = (_path: string): void => {};
@@ -609,8 +631,12 @@ export struct HomeFeaturedSpreadCard {
       .height(124)
       .borderRadius(12)
       .backgroundColor($r('app.color.design_cover_ink'))
-      .border({ width: 1, color: $r('app.color.design_stroke') })
+      .border({
+        width: this.selected ? 2 : 1,
+        color: this.selected ? $r('app.color.design_accent') : $r('app.color.design_stroke')
+      })
       .shadow({ radius: 12, color: $r('app.color.design_shadow'), offsetY: 4 })
+      .hoverEffect(HoverEffect.Highlight)
 
       Text(this.item.title)
         .fontSize(13)

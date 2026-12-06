@@ -91,6 +91,8 @@ export struct WorkspaceView {
   @Event onRequestImportExternal: (editAfter: boolean) => void = (_editAfter: boolean): void => {};
   /** 外部 Markdown 只读预览：关闭预览并恢复会话。 */
   @Event onRequestCloseExternal: () => void = (): void => {};
+  /** 2in1 沉浸态：顶栏空白处拖动自由窗口（上抛 @Entry 调用 mainWindow.startMoving）。 */
+  @Event onStartWindowMove: () => void = (): void => {};
 
   /** 窄屏文件侧栏（抽屉）。 */
   @Local showSideBar: boolean = false;
@@ -181,6 +183,39 @@ export struct WorkspaceView {
 
   build() {
     Stack() {
+      // 全局键鼠快捷键（宽屏 Split 与窄屏均挂载，避免 Split 隐去 notesHeader 后 Ctrl+N/O/P 失效）
+      Row() {
+        Blank().width(0).height(0)
+          .keyboardShortcut('p', [ModifierKey.CTRL])
+          .onClick(() => {
+            if (this.vm.vaults.length > 0) {
+              this.animAssign((): void => {
+                this.showCommandPalette = true;
+              });
+            }
+          })
+        Blank().width(0).height(0)
+          .keyboardShortcut('o', [ModifierKey.CTRL])
+          .onClick(() => {
+            if (this.vm.vaults.length > 0) {
+              this.openQuickSwitcher();
+            }
+          })
+        Blank().width(0).height(0)
+          .keyboardShortcut('n', [ModifierKey.CTRL])
+          .onClick(() => {
+            if (this.vm.vaults.length > 0) {
+              this.vm.createNote().then((): void => {
+                this.onNoteMutated();
+              }).catch((error: BusinessError): void => {
+                LOG.error(`create note failed, code=${error.code}, message=${error.message}`);
+              });
+            }
+          })
+      }
+      .width(0)
+      .height(0)
+
       Column() {
         if (this.vm.vaults.length === 0 && !this.vm.isExternalMode) {
           this.emptyVaultView()
@@ -453,20 +488,32 @@ export struct WorkspaceView {
 
   // ==================== 宽屏分栏布局（Navigation Split 右栏目的地） ====================
 
-  /** 宽屏 Split 布局：编辑器卡片为主（可选分屏副栏），浮动信息面板与 FAB 按需叠加。 */
+  /** 宽屏 Split 布局：编辑器卡片为主（可选分屏副栏），浮动信息面板与 FAB 按需叠加。
+   *  2in1 沉浸态（decorAvoidWidthVp > 0）：编辑画布通栏铺满右侧分栏，仅最右栏顶栏水平避让三键，
+   *  消除整条右侧空白带，FAB 真正悬浮于正文右下角之上（符合鸿蒙多设备与自由窗口设计规范）。 */
   @Builder
   splitWorkspaceLayout() {
     Stack({ alignContent: Alignment.BottomEnd }) {
       Row() {
         Column() {
-          this.workspaceEditorPane(true)
+          this.workspaceEditorPane(true, this.vm.secondaryPath.length > 0 ? 0 : this.decorAvoidWidthVp)
         }
         .layoutWeight(1)
         .height('100%')
         .backgroundColor($r('app.color.design_surface_solid'))
-        .borderRadius(18)
-        .border({ width: 1, color: $r('app.color.design_stroke') })
-        .margin({ top: 12, bottom: 12, right: this.vm.secondaryPath.length > 0 ? 0 : 12 })
+        .borderRadius(this.decorAvoidWidthVp > 0 ? 0 : 18)
+        .border(this.decorAvoidWidthVp > 0 ? {
+          width: { left: 1 },
+          color: $r('app.color.design_divider')
+        } : {
+          width: 1,
+          color: $r('app.color.design_stroke')
+        })
+        .margin(this.decorAvoidWidthVp > 0 ? { top: 0, bottom: 0, right: 0 } : {
+          top: 12,
+          bottom: 12,
+          right: this.vm.secondaryPath.length > 0 ? 0 : 12
+        })
         .clip(true)
 
         if (this.vm.secondaryPath.length > 0) {
@@ -476,31 +523,32 @@ export struct WorkspaceView {
           .layoutWeight(1)
           .height('100%')
           .backgroundColor($r('app.color.design_surface_solid'))
-          .borderRadius(18)
-          .border({ width: 1, color: $r('app.color.design_stroke') })
-          .margin({ top: 12, bottom: 12, right: 12 })
+          .borderRadius(this.decorAvoidWidthVp > 0 ? 0 : 18)
+          .border(this.decorAvoidWidthVp > 0 ? {
+            width: { left: 1 },
+            color: $r('app.color.design_divider')
+          } : {
+            width: 1,
+            color: $r('app.color.design_stroke')
+          })
+          .margin(this.decorAvoidWidthVp > 0 ? { top: 0, bottom: 0, right: 0 } : {
+            top: 12,
+            bottom: 12,
+            right: 12
+          })
           .clip(true)
         }
       }
       .width('100%')
       .height('100%')
-      // PC 沉浸态：整体左移避让窗口右上角三键区（无装饰窗口时为 0 不生效）
-      .padding({ right: this.decorAvoidWidthVp })
 
       if (!this.vm.editMode && this.vm.selectedPath.length > 0 && !this.vm.isExternalMode) {
-        this.editFab(20)
+        this.editFab(24)
       }
 
-      // 浮动信息面板（宽屏唯一信息面板形态）
+      // 浮动信息面板（宽屏唯一信息面板形态；2in1 沉浸态遮罩全宽覆盖，仅面板头部避让顶栏三键）
       if (this.showInfo) {
-        Column() {
-          this.floatingInfoOverlay()
-        }
-        .width('100%')
-        .height('100%')
-        // PC 沉浸态：面板与遮罩整体左移避让窗口右上角三键区
-        .padding({ right: this.decorAvoidWidthVp })
-        .hitTestBehavior(HitTestMode.Transparent)
+        this.floatingInfoOverlay()
       }
     }
     .width('100%')
@@ -548,7 +596,7 @@ export struct WorkspaceView {
         .backgroundColor($r('app.color.design_bg'))
 
         Column() {
-          this.workspaceEditorPane(false)
+          this.workspaceEditorPane(false, this.decorAvoidWidthVp)
         }
         .width('100%')
         .height('100%')
@@ -589,7 +637,7 @@ export struct WorkspaceView {
   externalOnlyLayout() {
     Stack({ alignContent: Alignment.BottomEnd }) {
       Column() {
-        this.workspaceEditorPane(false)
+        this.workspaceEditorPane(false, this.decorAvoidWidthVp)
       }
       .width('100%')
       .height('100%')
@@ -604,15 +652,19 @@ export struct WorkspaceView {
     .transition(DesignMotion.contentSlideTransition())
   }
 
-  /** 共享编辑器面板实例（宽屏三栏 / 窄屏抽屉 / 无仓库外部预览统一复用）。 */
+  /** 共享编辑器面板实例（宽屏分栏 / 窄屏抽屉 / 无仓库外部预览统一复用）。 */
   @Builder
-  workspaceEditorPane(wideMode: boolean) {
+  workspaceEditorPane(wideMode: boolean, headerDecorAvoidVp: number = 0) {
     EditorPane({
       vm: this.vm,
       isWide: wideMode,
       keyboardHeight: this.keyboardHeight,
       contentWidth: this.contentWidth,
+      headerDecorAvoidVp: headerDecorAvoidVp,
       docController: this.docController,
+      onStartWindowMove: (): void => {
+        this.onStartWindowMove();
+      },
       onEditorKeyboardMode: (active: boolean): void => {
         this.editorKeyboardMode = active;
         this.onEditorKeyboardMode(active);
@@ -721,11 +773,13 @@ export struct WorkspaceView {
               .width(18)
               .height(18)
           }
-          .width(32)
-          .height(32)
-          .borderRadius(16)
+          .width(36)
+          .height(36)
+          .borderRadius(18)
           .backgroundColor($r('app.color.design_elevated'))
           .alignContent(Alignment.Center)
+          .hoverEffect(HoverEffect.Highlight)
+          .accessibilityText($r('app.string.action_cancel'))
           .onClick(() => {
             this.animAssign((): void => {
               this.showInfo = false;
@@ -745,6 +799,8 @@ export struct WorkspaceView {
       }
       .width(this.isWide ? 360 : '88%')
       .height('100%')
+      // 2in1 沉浸态：抽屉顶缘避开 48vp 窗口三键条带，关闭按钮不与三键冲突且保留全宽头部
+      .padding({ top: this.decorAvoidWidthVp > 0 ? 48 : 0 })
       .backgroundColor($r('app.color.design_surface_solid'))
       .border({ width: { left: 1 }, color: $r('app.color.design_stroke') })
       .shadow({ radius: 20, color: $r('app.color.design_shadow'), offsetX: -4 })
@@ -757,31 +813,10 @@ export struct WorkspaceView {
     .transition(DesignMotion.sheetBackdropTransition())
   }
 
-  /** 文件树头部：返回首页 + 仓库名 + 更多菜单。 */
+  /** 文件树头部：返回首页 + 仓库名 + 更多菜单（仅窄屏侧栏抽屉挂载）。 */
   @Builder
   notesHeader() {
     Row() {
-      Blank().width(0).height(0)
-        .keyboardShortcut('p', [ModifierKey.CTRL])
-        .onClick(() => {
-          this.animAssign((): void => {
-            this.showCommandPalette = true;
-          });
-        })
-      Blank().width(0).height(0)
-        .keyboardShortcut('o', [ModifierKey.CTRL])
-        .onClick(() => {
-          this.openQuickSwitcher();
-        })
-      Blank().width(0).height(0)
-        .keyboardShortcut('n', [ModifierKey.CTRL])
-        .onClick(() => {
-          this.vm.createNote().then((): void => {
-            this.onNoteMutated();
-          }).catch((error: BusinessError): void => {
-            LOG.error(`create note failed, code=${error.code}, message=${error.message}`);
-          });
-        })
       SymbolGlyph($r('sys.symbol.chevron_left'))
         .fontSize(22)
         .fontColor([$r('app.color.design_text_primary')])
@@ -992,7 +1027,7 @@ export struct WorkspaceView {
     })
   }
 
-  /** 分屏第二栏：只读预览参考笔记（平板 / 折叠屏宽态）。 */
+  /** 分屏第二栏：只读预览参考笔记（平板 / 折叠屏 / 2in1 宽态）。 */
   @Builder
   secondaryArea() {
     Column() {
@@ -1003,7 +1038,15 @@ export struct WorkspaceView {
           .fontColor($r('app.color.design_text_primary'))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .flexShrink(1)
+        Blank()
           .layoutWeight(1)
+          .height('100%')
+          .onTouch((event: TouchEvent) => {
+            if (this.decorAvoidWidthVp > 0 && event.type === TouchType.Down) {
+              this.onStartWindowMove();
+            }
+          })
         Stack() {
           SymbolGlyph($r('sys.symbol.xmark'))
             .fontSize(15)
@@ -1011,18 +1054,20 @@ export struct WorkspaceView {
             .width(18)
             .height(18)
         }
-        .width(30)
-        .height(30)
-        .borderRadius(15)
+        .width(36)
+        .height(36)
+        .borderRadius(18)
         .backgroundColor($r('app.color.design_elevated'))
         .alignContent(Alignment.Center)
+        .hoverEffect(HoverEffect.Highlight)
+        .accessibilityText($r('app.string.action_cancel'))
         .onClick(() => {
           this.vm.closeSecondary();
         })
       }
       .width('100%')
-      .height(44)
-      .padding({ left: 14, right: 6 })
+      .height(48)
+      .padding({ left: 16, right: 8 + this.decorAvoidWidthVp })
       .alignItems(VerticalAlign.Center)
 
       MdDocumentView({
@@ -1049,24 +1094,24 @@ export struct WorkspaceView {
     .height('100%')
   }
 
-  /** 编辑当前笔记悬浮按钮（原「新建笔记」FAB 改为进入编辑模式）。 */
+  /** 编辑当前笔记悬浮按钮（遵循鸿蒙 56vp 圆形主操作 FAB 规范：悬浮于正文右下角，强调色高对比 + 悬停缩放）。 */
   @Builder
   editFab(bottomMargin: number) {
     Column() {
       SymbolGlyph($r('sys.symbol.square_and_pencil'))
         .fontSize(24)
-        .fontColor([$r('app.color.design_text_primary')])
+        .fontColor([$r('app.color.design_on_accent')])
         .width(24)
         .height(24)
     }
     .width(56)
     .height(56)
     .borderRadius(28)
-    .backgroundColor($r('app.color.design_elevated'))
-    .border({ width: 1, color: $r('app.color.design_stroke') })
-    .shadow({ radius: 20, color: $r('app.color.design_shadow'), offsetY: 6 })
+    .backgroundColor($r('app.color.design_accent'))
+    .shadow({ radius: 20, color: $r('app.color.design_shadow'), offsetY: 8 })
     .justifyContent(FlexAlign.Center)
-    .margin({ right: 20, bottom: bottomMargin })
+    .margin({ right: 24, bottom: bottomMargin })
+    .hoverEffect(HoverEffect.Scale)
     .accessibilityText($r('app.string.action_edit'))
     .keyboardShortcut('e', [ModifierKey.CTRL])
     .transition(DesignMotion.sheetCardTransition(0.84))

@@ -327,6 +327,34 @@ struct DesignIndex {
     return this.widthBp !== 'sm';
   }
 
+  /**
+   * 首页 navBar 顶栏右侧三键避让宽度（vp）。
+   * 宽屏 Split 模式下 navBar 位于窗口左侧，右上角三键落在右侧工作台分栏，无需避让；
+   * 仅窄屏 Stack 形态（如 2in1 自由窗口拖窄至 <600vp）navBar 通栏时避让。
+   */
+  @Computed
+  get navBarDecorAvoidVp(): number {
+    return this.isWide ? 0 : this.decorAvoidWidthVp;
+  }
+
+  /** 首页列表/滚动区底部留白：窄屏避让悬浮胶囊底栏，宽屏无底栏仅留安全呼吸边距。 */
+  @Computed
+  get listBottomInsetVp(): number {
+    return this.isWide ? this.bottomInset + 24 : CAPSULE_HEIGHT_VP + BAR_BOTTOM_VP + this.bottomInset + 24;
+  }
+
+  /** 书架宫格响应式列数模板（鸿蒙重复布局规范：随容器宽度动态切换 2/3/4 列）。 */
+  @Computed
+  get bookshelfColumnsTemplate(): string {
+    if (this.swiperWidthVp > 0 && this.swiperWidthVp < 320) {
+      return '1fr 1fr';
+    }
+    if (this.swiperWidthVp >= 500) {
+      return '1fr 1fr 1fr 1fr';
+    }
+    return '1fr 1fr 1fr';
+  }
+
   // ===== 静态定义（图谱页签当前隐藏，代码完整保留供后续按需开启） =====
   readonly tabDefs: DesignTabDef[] = [
     new DesignTabDef('t_files', $r('app.string.design_tab_files'), $r('sys.symbol.doc_plaintext')),
@@ -869,6 +897,9 @@ struct DesignIndex {
           },
           onRequestCloseExternal: (): void => {
             this.closeExternalPreview();
+          },
+          onStartWindowMove: (): void => {
+            this.startWindowMoving();
           }
         })
       }
@@ -1395,6 +1426,7 @@ struct DesignIndex {
           color: index === this.currentTabIndex ?
             $r('app.color.design_glass_stroke') : Color.Transparent
         })
+        .hoverEffect(HoverEffect.Highlight)
         .onClick(() => {
           this.changeTab(index);
         })
@@ -1515,6 +1547,8 @@ struct DesignIndex {
     .backgroundBlurStyle(BlurStyle.Thin)
     .border({ width: 1, color: $r('app.color.design_glass_stroke') })
     .shadow({ radius: 28, color: $r('app.color.design_shadow'), offsetY: 10 })
+    .hoverEffect(HoverEffect.Scale)
+    .accessibilityText($r('app.string.action_new_note'))
     .onClick(() => {
       // 长按释放后的 click 由消费标志吞掉
       if (this.fabLongPressConsumed) {
@@ -1569,7 +1603,7 @@ struct DesignIndex {
             left: BAR_SIDE_VP,
             right: BAR_SIDE_VP,
             top: this.topInset + 62,
-            bottom: CAPSULE_HEIGHT_VP + BAR_BOTTOM_VP + this.bottomInset + 24
+            bottom: this.listBottomInsetVp
           })
         }
         .width('100%')
@@ -1617,20 +1651,20 @@ struct DesignIndex {
       this.topBarDragHotzone(this.filesTopBarHeightVp)
 
       Column({ space: 10 }) {
-        Row({ space: 10 }) {
+        Row({ space: this.swiperWidthVp > 0 && this.swiperWidthVp < 320 ? 6 : 10 }) {
           if (this.vm.vaults.length > 0) {
             this.drawerMenuButton()
 
             Column({ space: 1 }) {
-              Row({ space: 5 }) {
+              Row({ space: 4 }) {
                 Text(this.currentFolderPath.length > 0 ?
                   this.folderLeafName(this.currentFolderPath) : this.vm.currentVault.name)
-                  .fontSize(20)
+                  .fontSize(this.swiperWidthVp > 0 && this.swiperWidthVp < 320 ? 17 : 20)
                   .fontWeight(FontWeight.Bold)
                   .fontColor($r('app.color.design_text_primary'))
                   .maxLines(1)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
-                  .constraintSize({ maxWidth: 180 })
+                  .flexShrink(1)
                 if (this.currentFolderPath.length === 0) {
                   SymbolGlyph($r('sys.symbol.chevron_down'))
                     .fontSize(13)
@@ -1639,6 +1673,7 @@ struct DesignIndex {
                     .height(16)
                 }
               }
+              .width('100%')
               .alignItems(VerticalAlign.Center)
 
               Text(this.currentFolderPath.length > 0 ?
@@ -1674,7 +1709,7 @@ struct DesignIndex {
         }
         .width('100%')
         .alignItems(VerticalAlign.Center)
-        .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP + this.decorAvoidWidthVp })
+        .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP + this.navBarDecorAvoidVp })
 
         if (this.vm.vaults.length > 0) {
           this.filesSegmentBar()
@@ -1731,7 +1766,7 @@ struct DesignIndex {
     })
   }
 
-  /** 左上角抽屉开关圆形毛玻璃按钮（单节点 SVG 图标，保证 >= 12vp 且降低节点数）。 */
+  /** 左上角抽屉开关圆形毛玻璃按钮（40vp 鸿蒙标准热区 + 悬停反馈）。 */
   @Builder
   drawerMenuButton() {
     Stack() {
@@ -1741,38 +1776,40 @@ struct DesignIndex {
         .objectFit(ImageFit.Contain)
         .fillColor($r('app.color.design_text_primary'))
     }
-    .width(38)
-    .height(38)
-    .borderRadius(19)
+    .width(40)
+    .height(40)
+    .borderRadius(20)
     .backgroundColor($r('app.color.design_glass_bg'))
     .backgroundBlurStyle(BlurStyle.Thin)
     .border({ width: 1, color: $r('app.color.design_glass_stroke') })
     .shadow({ radius: 10, color: $r('app.color.design_shadow'), offsetY: 3 })
+    .hoverEffect(HoverEffect.Highlight)
     .accessibilityText($r('app.string.drawer_open_a11y'))
     .onClick(() => {
       this.openFolderDrawer();
     })
   }
 
-  /** 顶栏右侧 38vp 透明毛玻璃圆形图标按钮（kind: 0 日记 / 1 视图模式切换，直接读状态确保 V2 响应式刷新）。 */
+  /** 顶栏右侧 40vp 透明毛玻璃圆形图标按钮（kind: 0 日记 / 1 视图模式切换，40vp 标准热区 + 悬停反馈）。 */
   @Builder
   headerIconCircle(kind: number) {
     Stack() {
       SymbolGlyph(kind === 0 ? $r('sys.symbol.calendar') :
         (this.filesViewMode === 1 ? $r('sys.symbol.clock') :
           (this.filesViewMode === 2 ? $r('sys.symbol.square_grid_2x2') : $r('sys.symbol.list_bullet'))))
-        .fontSize(17)
+        .fontSize(18)
         .fontColor([$r('app.color.design_text_primary')])
         .width(20)
         .height(20)
     }
-    .width(38)
-    .height(38)
-    .borderRadius(19)
+    .width(40)
+    .height(40)
+    .borderRadius(20)
     .backgroundColor($r('app.color.design_glass_bg'))
     .backgroundBlurStyle(BlurStyle.Thin)
     .border({ width: 1, color: $r('app.color.design_glass_stroke') })
     .shadow({ radius: 10, color: $r('app.color.design_shadow'), offsetY: 3 })
+    .hoverEffect(HoverEffect.Highlight)
     .accessibilityText(kind === 0 ?
       $r('app.string.design_more_daily') : $r('app.string.files_view_mode_a11y'))
     .onClick(() => {
@@ -1984,7 +2021,7 @@ struct DesignIndex {
             left: BAR_SIDE_VP,
             right: BAR_SIDE_VP,
             top: this.currentFolderPath.length > 0 ? 0 : this.topInset + 114,
-            bottom: CAPSULE_HEIGHT_VP + BAR_BOTTOM_VP + this.bottomInset + 24
+            bottom: this.listBottomInsetVp
           })
         }
         .width('100%')
@@ -2006,7 +2043,7 @@ struct DesignIndex {
         .layoutWeight(1)
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
-        .contentEndOffset(CAPSULE_HEIGHT_VP + BAR_BOTTOM_VP + this.bottomInset + 24)
+        .contentEndOffset(this.listBottomInsetVp)
         .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP })
       } else if (this.filesViewMode === 2) {
         this.filesToolbarRow()
@@ -2031,8 +2068,8 @@ struct DesignIndex {
           Repeat<RecentNoteItem>(this.scopedNotes)
             .virtualScroll({ totalCount: this.scopedNotes.length })
             .key((item: RecentNoteItem, _index: number) => this.filesViewMode === 1 ?
-              `tl_${this.currentFolderPath}_${this.filesSortMode}_${item.path}_${item.openedAt}` :
-              `note_${this.currentFolderPath}_${this.filesSortMode}_${item.path}_${item.openedAt}`)
+              `tl_${this.currentFolderPath}_${this.filesSortMode}_${item.path}_${item.openedAt}_${this.isWide && this.vm.selectedPath === item.path ? 1 : 0}` :
+              `note_${this.currentFolderPath}_${this.filesSortMode}_${item.path}_${item.openedAt}_${this.isWide && this.vm.selectedPath === item.path ? 1 : 0}`)
             .templateId((_item: RecentNoteItem, _index: number): string =>
               this.filesViewMode === 1 ? 'timeline' : 'list')
             .each((ri: RepeatItem<RecentNoteItem>) => {
@@ -2040,6 +2077,7 @@ struct DesignIndex {
                 HomeRecentNoteCard({
                   item: ri.item,
                   bookmarked: this.vm.isBookmarked(ri.item.path),
+                  selected: this.isWide && this.vm.selectedPath === ri.item.path,
                   onOpen: (p: string): void => { this.openHomeNoteCard(p); },
                   onMore: (p: string): void => { this.openHomeNoteMore(p); },
                   onLongPress: (p: string, d: boolean): void => { this.triggerCardLongPress(p, d); },
@@ -2053,6 +2091,7 @@ struct DesignIndex {
                   item: ri.item,
                   index: ri.index,
                   bookmarked: this.vm.isBookmarked(ri.item.path),
+                  selected: this.isWide && this.vm.selectedPath === ri.item.path,
                   onOpen: (p: string): void => { this.openHomeNoteCard(p); },
                   onToggleBookmark: (p: string): void => { this.toggleHomeBookmarkCard(p); },
                   onMore: (p: string): void => { this.openHomeNoteMore(p); },
@@ -2081,7 +2120,7 @@ struct DesignIndex {
         .layoutWeight(1)
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
-        .contentEndOffset(CAPSULE_HEIGHT_VP + BAR_BOTTOM_VP + this.bottomInset + 24)
+        .contentEndOffset(this.listBottomInsetVp)
         .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP })
         .onScrollIndex((first: number) => {
           // 滚动渐变：主列表离顶后顶栏玻璃浮现，回顶渐隐（2in1 桌面观感）
@@ -2129,7 +2168,7 @@ struct DesignIndex {
             left: BAR_SIDE_VP,
             right: BAR_SIDE_VP,
             top: this.topInset + 114,
-            bottom: CAPSULE_HEIGHT_VP + BAR_BOTTOM_VP + this.bottomInset + 24
+            bottom: this.listBottomInsetVp
           })
         }
         .width('100%')
@@ -2146,14 +2185,15 @@ struct DesignIndex {
           Repeat<RecentNoteItem>(this.bookmarkNotes)
             .virtualScroll({ totalCount: this.bookmarkNotes.length })
             .key((item: RecentNoteItem, _index: number) => this.filesViewMode === 1 ?
-              `bmtl_${this.filesSortMode}_${item.path}_${item.openedAt}` :
-              `bm_${this.filesSortMode}_${item.path}_${item.openedAt}`)
+              `bmtl_${this.filesSortMode}_${item.path}_${item.openedAt}_${this.isWide && this.vm.selectedPath === item.path ? 1 : 0}` :
+              `bm_${this.filesSortMode}_${item.path}_${item.openedAt}_${this.isWide && this.vm.selectedPath === item.path ? 1 : 0}`)
             .templateId((_item: RecentNoteItem, _index: number): string =>
               this.filesViewMode === 1 ? 'timeline' : 'bookmark')
             .each((ri: RepeatItem<RecentNoteItem>) => {
               ListItem() {
                 HomeBookmarkNoteCard({
                   item: ri.item,
+                  selected: this.isWide && this.vm.selectedPath === ri.item.path,
                   onOpen: (p: string): void => { this.openHomeNoteCard(p); },
                   onToggleBookmark: (p: string): void => { this.toggleHomeBookmarkCard(p); },
                   onMore: (p: string): void => { this.openHomeNoteMore(p); },
@@ -2168,6 +2208,7 @@ struct DesignIndex {
                   item: ri.item,
                   index: ri.index,
                   bookmarked: this.vm.isBookmarked(ri.item.path),
+                  selected: this.isWide && this.vm.selectedPath === ri.item.path,
                   onOpen: (p: string): void => { this.openHomeNoteCard(p); },
                   onToggleBookmark: (p: string): void => { this.toggleHomeBookmarkCard(p); },
                   onMore: (p: string): void => { this.openHomeNoteMore(p); },
@@ -2182,7 +2223,7 @@ struct DesignIndex {
         .layoutWeight(1)
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
-        .contentEndOffset(CAPSULE_HEIGHT_VP + BAR_BOTTOM_VP + this.bottomInset + 24)
+        .contentEndOffset(this.listBottomInsetVp)
         .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP })
       }
     }
@@ -2205,7 +2246,7 @@ struct DesignIndex {
       Repeat<RecentNoteItem>(this.gridNotesForSource(onlyBookmarks ? 1 : 0))
         .virtualScroll({ totalCount: this.gridNotesForSource(onlyBookmarks ? 1 : 0).length })
         .key((item: RecentNoteItem, index: number) =>
-          `grid_${onlyBookmarks ? 1 : 0}_${this.currentFolderPath}_${this.filesSortMode}_${item.path}_${item.openedAt}`)
+          `grid_${onlyBookmarks ? 1 : 0}_${this.currentFolderPath}_${this.filesSortMode}_${item.path}_${item.openedAt}_${this.isWide && this.vm.selectedPath === item.path ? 1 : 0}`)
         .templateId((item: RecentNoteItem, index: number): string =>
           (showFeatured && index === 0) ? 'featured' : 'cover')
         .each((ri: RepeatItem<RecentNoteItem>) => {
@@ -2214,6 +2255,7 @@ struct DesignIndex {
               item: ri.item,
               coverHeight: 130,
               bookmarked: this.vm.isBookmarked(ri.item.path),
+              selected: this.isWide && this.vm.selectedPath === ri.item.path,
               onOpen: (p: string): void => { this.openHomeNoteCard(p); },
               onToggleBookmark: (p: string): void => { this.toggleHomeBookmarkCard(p); },
               onMore: (p: string): void => { this.openHomeNoteMore(p); },
@@ -2227,6 +2269,7 @@ struct DesignIndex {
             HomeFeaturedSpreadCard({
               item: ri.item,
               bookmarked: this.vm.isBookmarked(ri.item.path),
+              selected: this.isWide && this.vm.selectedPath === ri.item.path,
               onOpen: (p: string): void => { this.openHomeNoteCard(p); },
               onToggleBookmark: (p: string): void => { this.toggleHomeBookmarkCard(p); },
               onMore: (p: string): void => { this.openHomeNoteMore(p); },
@@ -2236,7 +2279,7 @@ struct DesignIndex {
           }
         }, { cachedCount: 1 })
     }
-    .columnsTemplate('1fr 1fr 1fr')
+    .columnsTemplate(this.bookshelfColumnsTemplate)
     .columnsGap(12)
     .rowsGap(16)
     .cachedCount(3)
@@ -2244,7 +2287,7 @@ struct DesignIndex {
     .layoutWeight(1)
     .scrollBar(BarState.Off)
     .edgeEffect(EdgeEffect.Spring)
-    .contentEndOffset(CAPSULE_HEIGHT_VP + BAR_BOTTOM_VP + this.bottomInset + 24)
+    .contentEndOffset(this.listBottomInsetVp)
     .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP })
   }
 
@@ -2356,9 +2399,14 @@ struct DesignIndex {
     return this.vm.listDrawerFolders(this.expandedDrawerDirs);
   }
 
-  /** 左侧抽屉宽度（窄屏占约 78%，折叠屏/平板封顶 304vp）。 */
+  /** 左侧抽屉宽度（窄屏占约 78%，宽屏 Split 按 navBar 实际宽度约束，避免窄分栏下抽屉裁切）。 */
   @Computed
   get drawerWidthVp(): number {
+    if (this.isWide && this.swiperWidthVp > 0) {
+      const navW: number = this.swiperWidthVp + RAIL_WIDTH_VP;
+      const candidate: number = Math.round(navW * 0.82);
+      return Math.min(304, Math.max(220, candidate));
+    }
     const candidate: number = Math.round(this.screenWidthVp * 0.78);
     return Math.min(304, Math.max(240, candidate));
   }
@@ -2925,7 +2973,7 @@ struct DesignIndex {
           left: BAR_SIDE_VP,
           right: BAR_SIDE_VP,
           top: this.topInset + (this.vm.vaults.length > 0 ? 112 : 24),
-          bottom: CAPSULE_HEIGHT_VP + BAR_BOTTOM_VP + this.bottomInset + 24
+          bottom: this.listBottomInsetVp
         })
       }
       .width('100%')
@@ -2960,14 +3008,22 @@ struct DesignIndex {
                 this.onSearchKeywordChange(value);
               })
             if (this.searchKeyword.length > 0) {
-              SymbolGlyph($r('sys.symbol.xmark'))
-                .fontSize(14)
-                .fontColor([$r('app.color.design_text_secondary')])
-                .width(18)
-                .height(18)
-                .onClick(() => {
-                  this.clearSearch();
-                })
+              Stack() {
+                SymbolGlyph($r('sys.symbol.xmark'))
+                  .fontSize(14)
+                  .fontColor([$r('app.color.design_text_secondary')])
+                  .width(18)
+                  .height(18)
+              }
+              .width(36)
+              .height(36)
+              .borderRadius(18)
+              .alignContent(Alignment.Center)
+              .hoverEffect(HoverEffect.Highlight)
+              .accessibilityText($r('app.string.action_cancel'))
+              .onClick(() => {
+                this.clearSearch();
+              })
             }
           }
           .width('100%')
@@ -3005,7 +3061,7 @@ struct DesignIndex {
           .width('100%')
         }
         .width('100%')
-        .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP + this.decorAvoidWidthVp, top: this.topInset + 10, bottom: 10 })
+        .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP + this.navBarDecorAvoidVp, top: this.topInset + 10, bottom: 10 })
         .backgroundColor($r('app.color.design_glass_bg'))
         .backgroundBlurStyle(BlurStyle.Thin)
         .onAreaChange((_oldArea: Area, newArea: Area) => {
@@ -3095,6 +3151,7 @@ struct DesignIndex {
     .borderRadius(18)
     .backgroundColor($r('app.color.design_surface_solid'))
     .border({ width: 1, color: $r('app.color.design_stroke') })
+    .hoverEffect(HoverEffect.Highlight)
     .gestureModifier(this.longPressFor(row.path, false))
     .onClick(() => {
       this.handleCardTap(() => {
@@ -3324,7 +3381,7 @@ struct DesignIndex {
           left: BAR_SIDE_VP,
           right: BAR_SIDE_VP,
           top: this.topInset + 64,
-          bottom: CAPSULE_HEIGHT_VP + BAR_BOTTOM_VP + this.bottomInset + 24
+          bottom: this.listBottomInsetVp
         })
       }
       .width('100%')
@@ -3351,7 +3408,7 @@ struct DesignIndex {
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
-      .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP + this.decorAvoidWidthVp, top: this.topInset + 10, bottom: 12 })
+      .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP + this.navBarDecorAvoidVp, top: this.topInset + 10, bottom: 12 })
       .backgroundColor(this.moreGlassOn ?
         $r('app.color.design_glass_bg') : Color.Transparent)
       .backgroundBlurStyle(BlurStyle.Thin)
@@ -3509,6 +3566,7 @@ struct DesignIndex {
     }
     .width('100%')
     .padding(14)
+    .hoverEffect(HoverEffect.Highlight)
     .onClick(() => {
       this.onMoreEntry(entry.keyId);
     })

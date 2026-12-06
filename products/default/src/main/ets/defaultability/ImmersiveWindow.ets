@@ -19,8 +19,12 @@ const TAG = 'ImmersiveWindow';
 export class ImmersiveWindow {
   /** 沉浸模式总开关：false 时完全回退系统默认标题栏行为。 */
   static readonly ENABLED: boolean = true;
-  /** 沉浸态装饰条带高度（vp）：三键所在条带，供页面顶栏拖拽热区参考。 */
-  static readonly DECOR_HEIGHT_VP: number = 40;
+  /** 沉浸态装饰条带高度（vp）：与工作台顶栏 48vp 等高，三键与顶栏按钮水平齐平。 */
+  static readonly DECOR_HEIGHT_VP: number = 48;
+  /** 自由窗口最小宽度（vp）：允许缩至窄屏 sm 形态，防止过度缩放致布局截断。 */
+  private static readonly MIN_WINDOW_WIDTH_VP: number = 360;
+  /** 自由窗口最小高度（vp）。 */
+  private static readonly MIN_WINDOW_HEIGHT_VP: number = 480;
 
   /** 是否为本次沉浸改造的目标设备形态（仅 2in1 自由窗口）。 */
   static isTargetDevice(): boolean {
@@ -60,6 +64,19 @@ export class ImmersiveWindow {
     } catch (error) {
       const err = error as BusinessError;
       hilog.warn(DOMAIN, TAG, 'setDecorButtonStyle failed, keep default style, code=%{public}d', err.code);
+    }
+    try {
+      const uiContext = mainWindow.getUIContext();
+      const limits: window.WindowLimits = {
+        minWidth: Math.round(uiContext.vp2px(ImmersiveWindow.MIN_WINDOW_WIDTH_VP)),
+        minHeight: Math.round(uiContext.vp2px(ImmersiveWindow.MIN_WINDOW_HEIGHT_VP))
+      };
+      mainWindow.setWindowLimits(limits).catch((error: BusinessError): void => {
+        hilog.debug(DOMAIN, TAG, 'setWindowLimits ignored, code=%{public}d', error.code);
+      });
+    } catch (error) {
+      const err = error as BusinessError;
+      hilog.debug(DOMAIN, TAG, 'setWindowLimits unsupported, code=%{public}d', err.code);
     }
   }
 }

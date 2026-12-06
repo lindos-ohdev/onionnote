@@ -98,6 +98,7 @@ export struct SearchOverlay {
         }
       }
       .width('90%')
+      .constraintSize({ maxWidth: 560 })
       .height('68%')
       .borderRadius(24)
       .backgroundColor($r('app.color.design_surface_solid'))

@@ -7,6 +7,7 @@ import { EmptyState, DesignMotion, Logger } from '@ohos/common';
 import { VaultManager } from '@ohos/vault';
 import { MdDocumentView, MdDocumentViewController, WysiwygCodec } from '@ohos/markdown';
 import { CompletionCandidate, EditorTextUtils, ListContinuation } from '../../viewmodel/EditorTextUtils';
+import { DesignTokens } from '../../viewmodel/DesignTokens';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
 import { CompletionPopup } from './CompletionPopup';
 import { EditorToolbar } from './EditorToolbar';
@@ -34,7 +35,10 @@ export struct EditorPane {
   @Param isWide: boolean = false;
   @Param keyboardHeight: number = 0;
   @Param contentWidth: number = 0;
+  /** 2in1 沉浸态右上角三键水平避让宽度（vp，仅最右编辑器顶栏非 0）。 */
+  @Param headerDecorAvoidVp: number = 0;
   @Param docController: MdDocumentViewController = new MdDocumentViewController();
+  @Event onStartWindowMove: () => void = (): void => {};
   @Event onEditorKeyboardMode: (active: boolean) => void = (_active: boolean): void => {};
   @Event onRequestExit: () => void = (): void => {};
   @Event onToggleSidebar: () => void = (): void => {};
@@ -95,6 +99,18 @@ export struct EditorPane {
   private sourceSelStart: number = 0;
   private sourceSelEnd: number = 0;
   private editorStackHeight: number = 0;
+  /** 编辑器面板自身实际宽度（vp），用于超宽屏缩进居中排版。 */
+  @Local paneWidthVp: number = 0;
+
+  /** 宽屏缩进排版水平内边距：超过 READING_MAX_WIDTH + 40vp 时对称留白保持最佳阅读行宽，窄/默认窗口保持 20vp。 */
+  @Computed
+  get bodyHorizontalPadVp(): number {
+    const threshold: number = DesignTokens.READING_MAX_WIDTH + 40;
+    if (this.paneWidthVp > threshold) {
+      return Math.round((this.paneWidthVp - DesignTokens.READING_MAX_WIDTH) / 2);
+    }
+    return 20;
+  }
 
   /** 所见即所得编辑器桥接控制器。 */
   private wysiwygBridge: WysiwygEditorBridge = new WysiwygEditorBridge();
@@ -190,18 +206,34 @@ export struct EditorPane {
     Stack({ alignContent: Alignment.Center }) {
       Column() {
       if (this.vm.selectedPath.length === 0 && !this.vm.isExternalMode) {
-        EmptyState({
-          title: $r('app.string.note_empty_title'),
-          description: $r('app.string.note_empty_desc'),
-          icon: $r('sys.symbol.doc_plaintext'),
-          iconColor: $r('app.color.design_text_secondary'),
-          titleColor: $r('app.color.design_text_primary'),
-          descColor: $r('app.color.design_text_secondary')
-        })
-        .onTouch((event: TouchEvent) => {
-          this.onContentTouch(event);
-        })
-        .transition(DesignMotion.sheetCardTransition(0.96))
+        Stack({ alignContent: Alignment.Top }) {
+          EmptyState({
+            title: $r('app.string.note_empty_title'),
+            description: $r('app.string.note_empty_desc'),
+            icon: $r('sys.symbol.doc_plaintext'),
+            iconColor: $r('app.color.design_text_secondary'),
+            titleColor: $r('app.color.design_text_primary'),
+            descColor: $r('app.color.design_text_secondary')
+          })
+          .onTouch((event: TouchEvent) => {
+            this.onContentTouch(event);
+          })
+          .transition(DesignMotion.sheetCardTransition(0.96))
+
+          if (this.headerDecorAvoidVp > 0) {
+            Row() {
+            }
+            .width('100%')
+            .height(48)
+            .onTouch((event: TouchEvent) => {
+              if (event.type === TouchType.Down) {
+                this.onStartWindowMove();
+              }
+            })
+          }
+        }
+        .width('100%')
+        .height('100%')
       } else {
         this.editorHeader()
         if (this.vm.isExternalMode) {
@@ -249,7 +281,7 @@ export struct EditorPane {
                 .placeholderColor($r('app.color.design_text_secondary'))
                 .caretColor($r('app.color.design_accent'))
                 .id(EditorPane.EDITOR_ID)
-                .padding({ left: 20, right: 20, top: 8, bottom: 8 })
+                .padding({ left: this.bodyHorizontalPadVp, right: this.bodyHorizontalPadVp, top: 8, bottom: 8 })
                 .gesture(this.contentPanGesture())
                 .onTouch((event: TouchEvent) => {
                   this.onContentTouch(event);
@@ -442,7 +474,7 @@ export struct EditorPane {
             }
           })
           .layoutWeight(1)
-          .padding({ left: 20, right: 20 })
+          .padding({ left: this.bodyHorizontalPadVp, right: this.bodyHorizontalPadVp })
           .gesture(this.contentPanGesture())
           .onGestureJudgeBegin((gestureInfo: GestureInfo, _event: BaseGestureEvent): GestureJudgeResult => {
             if (gestureInfo.tag === 'reading_pan' && this.readingSelecting) {
@@ -459,6 +491,12 @@ export struct EditorPane {
     }
     .width('100%')
     .height('100%')
+    .onAreaChange((_oldArea: Area, newArea: Area): void => {
+      const w: number = Number(newArea.width);
+      if (w > 0) {
+        this.paneWidthVp = w;
+      }
+    })
 
       if (this.showTableSheet && this.vm.editMode && !this.sourceMode) {
         WysiwygTableSheet({
@@ -484,31 +522,45 @@ export struct EditorPane {
 
   // ==================== 标题栏 ====================
 
-  /** 编辑器标题栏：返回 / 笔记标题 + 编辑操作。 */
+  /** 编辑器标题栏：返回 / 笔记标题 + 2in1 空白拖动热区 + 右侧 40vp 触控操作区（水平避让窗口三键）。 */
   @Builder
   editorHeader() {
     Row() {
       if (!this.isWide) {
-        SymbolGlyph($r('sys.symbol.chevron_left'))
-          .fontSize(20)
-          .fontColor([$r('app.color.design_text_primary')])
-          .width(36)
-          .height(36)
-          .margin({ left: -8 })
-          .accessibilityText($r('app.string.action_back'))
-          .onClick(() => {
-            this.onRequestExit();
-          })
-        if (this.vm.vaults.length > 0) {
-          SymbolGlyph($r('sys.symbol.rectangle_lefthalf_inset_filled'))
+        Stack() {
+          SymbolGlyph($r('sys.symbol.chevron_left'))
             .fontSize(20)
-            .fontColor([$r('app.color.design_text_secondary')])
-            .width(36)
-            .height(36)
-            .accessibilityText($r('app.string.design_tab_files'))
-            .onClick(() => {
-              this.onToggleSidebar();
-            })
+            .fontColor([$r('app.color.design_text_primary')])
+            .width(22)
+            .height(22)
+        }
+        .width(40)
+        .height(40)
+        .borderRadius(20)
+        .margin({ left: -8 })
+        .alignContent(Alignment.Center)
+        .hoverEffect(HoverEffect.Highlight)
+        .accessibilityText($r('app.string.action_back'))
+        .onClick(() => {
+          this.onRequestExit();
+        })
+        if (this.vm.vaults.length > 0) {
+          Stack() {
+            SymbolGlyph($r('sys.symbol.rectangle_lefthalf_inset_filled'))
+              .fontSize(20)
+              .fontColor([$r('app.color.design_text_secondary')])
+              .width(22)
+              .height(22)
+          }
+          .width(40)
+          .height(40)
+          .borderRadius(20)
+          .alignContent(Alignment.Center)
+          .hoverEffect(HoverEffect.Highlight)
+          .accessibilityText($r('app.string.design_tab_files'))
+          .onClick(() => {
+            this.onToggleSidebar();
+          })
         }
       }
       Text(this.vm.noteTitle)
@@ -517,11 +569,23 @@ export struct EditorPane {
         .fontColor($r('app.color.design_text_primary'))
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .layoutWeight(1)
+        .flexShrink(1)
+        .padding({ top: 6, bottom: 6, right: 6 })
+        .borderRadius(8)
+        .hoverEffect(HoverEffect.Highlight)
         .onClick(() => {
           // 点击标题即可重命名当前笔记；编辑态同样允许（改名前草稿自动落盘，改名后继续编辑）。
           if (this.vm.selectedPath.length > 0) {
             this.onRequestRename();
+          }
+        })
+      // 中间弹性空白：2in1 沉浸态下兼作自由窗口拖拽热区
+      Blank()
+        .layoutWeight(1)
+        .height('100%')
+        .onTouch((event: TouchEvent) => {
+          if (this.headerDecorAvoidVp > 0 && event.type === TouchType.Down) {
+            this.onStartWindowMove();
           }
         })
       if (this.vm.editMode) {
@@ -529,37 +593,47 @@ export struct EditorPane {
           .fontSize(12)
           .fontWeight(FontWeight.Medium)
           .fontColor(this.sourceMode ? $r('app.color.design_text_primary') : $r('app.color.design_accent'))
-          .height(26)
-          .padding({ left: 8, right: 8 })
-          .borderRadius(13)
+          .height(28)
+          .padding({ left: 10, right: 10 })
+          .borderRadius(14)
           .backgroundColor(this.sourceMode
             ? $r('app.color.design_elevated') : $r('app.color.design_accent_weak'))
           .margin({ right: 4 })
           .focusable(false)
+          .hoverEffect(HoverEffect.Highlight)
           .accessibilityText($r('app.string.editor_mode_toggle_a11y'))
           .onClick(() => {
             this.toggleEditModeStyle();
           })
-        SymbolGlyph($r('sys.symbol.magnifyingglass'))
-          .fontSize(20)
-          .fontColor([$r('app.color.design_text_primary')])
-          .width(36)
-          .height(36)
-          .accessibilityText($r('app.string.find_open'))
-          .keyboardShortcut('f', [ModifierKey.CTRL])
-          .onClick(() => {
-            if (this.showFind) {
-              this.closeFind();
-            } else {
-              this.showFind = true;
-            }
-          })
+        Stack() {
+          SymbolGlyph($r('sys.symbol.magnifyingglass'))
+            .fontSize(20)
+            .fontColor([$r('app.color.design_text_primary')])
+            .width(22)
+            .height(22)
+        }
+        .width(40)
+        .height(40)
+        .borderRadius(20)
+        .alignContent(Alignment.Center)
+        .hoverEffect(HoverEffect.Highlight)
+        .accessibilityText($r('app.string.find_open'))
+        .keyboardShortcut('f', [ModifierKey.CTRL])
+        .onClick(() => {
+          if (this.showFind) {
+            this.closeFind();
+          } else {
+            this.showFind = true;
+          }
+        })
         Text($r('app.string.action_cancel'))
           .fontSize(15)
           .fontColor($r('app.color.design_text_secondary'))
-          .height(36)
-          .padding({ left: 8, right: 8 })
-          .margin({ left: 4 })
+          .height(40)
+          .padding({ left: 10, right: 10 })
+          .borderRadius(20)
+          .margin({ left: 2 })
+          .hoverEffect(HoverEffect.Highlight)
           .onClick(() => {
             if (!this.sourceMode) {
               this.wysiwygBridge.detach();
@@ -578,9 +652,11 @@ export struct EditorPane {
           .fontSize(15)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.design_accent'))
-          .height(36)
-          .padding({ left: 8, right: 8 })
-          .margin({ left: 4 })
+          .height(40)
+          .padding({ left: 10, right: 10 })
+          .borderRadius(20)
+          .margin({ left: 2 })
+          .hoverEffect(HoverEffect.Highlight)
           .keyboardShortcut('s', [ModifierKey.CTRL])
           .onClick(() => {
             if (!this.sourceMode) {
@@ -601,54 +677,58 @@ export struct EditorPane {
           })
       } else {
         if (this.vm.selectedPath.length > 0) {
-          SymbolGlyph(this.vm.isBookmarked(this.vm.selectedPath) ?
-            $r('sys.symbol.star_fill') : $r('sys.symbol.star'))
-            .fontSize(20)
-            .fontColor([this.vm.isBookmarked(this.vm.selectedPath) ?
-              $r('app.color.design_accent') : $r('app.color.design_text_primary')])
-            .width(36)
-            .height(36)
-            .margin({ left: 4 })
-            .accessibilityText(this.vm.isBookmarked(this.vm.selectedPath) ?
-              $r('app.string.bookmark_remove') : $r('app.string.bookmark_add'))
-            .onClick(() => {
-              this.vm.toggleBookmark(this.vm.selectedPath).then((added: boolean): void => {
-                this.getUIContext().getPromptAction().showToast({
-                  message: added ? $r('app.string.msg_bookmark_added') : $r('app.string.msg_bookmark_removed')
-                });
+          Stack() {
+            SymbolGlyph(this.vm.isBookmarked(this.vm.selectedPath) ?
+              $r('sys.symbol.star_fill') : $r('sys.symbol.star'))
+              .fontSize(20)
+              .fontColor([this.vm.isBookmarked(this.vm.selectedPath) ?
+                $r('app.color.design_accent') : $r('app.color.design_text_primary')])
+              .width(22)
+              .height(22)
+          }
+          .width(40)
+          .height(40)
+          .borderRadius(20)
+          .margin({ left: 2 })
+          .alignContent(Alignment.Center)
+          .hoverEffect(HoverEffect.Highlight)
+          .accessibilityText(this.vm.isBookmarked(this.vm.selectedPath) ?
+            $r('app.string.bookmark_remove') : $r('app.string.bookmark_add'))
+          .onClick(() => {
+            this.vm.toggleBookmark(this.vm.selectedPath).then((added: boolean): void => {
+              this.getUIContext().getPromptAction().showToast({
+                message: added ? $r('app.string.msg_bookmark_added') : $r('app.string.msg_bookmark_removed')
               });
-            })
+            });
+          })
         }
-        if (this.isWide) {
-          SymbolGlyph($r('sys.symbol.rectangle_grid_1x2'))
+        Stack() {
+          SymbolGlyph(this.isWide ? $r('sys.symbol.rectangle_grid_1x2') : $r('sys.symbol.info_circle'))
             .fontSize(20)
             .fontColor([$r('app.color.design_text_primary')])
-            .width(36)
-            .height(36)
-            .margin({ left: 4 })
-            .accessibilityText($r('app.string.action_info'))
-            .onClick(() => {
-              this.onToggleInfoPanel();
-            })
-        } else {
-          SymbolGlyph($r('sys.symbol.info_circle'))
-            .fontSize(20)
-            .fontColor([$r('app.color.design_text_primary')])
-            .width(36)
-            .height(36)
-            .margin({ left: 4 })
-            .accessibilityText($r('app.string.action_info'))
-            .onClick(() => {
-              this.onToggleInfoPanel();
-            })
+            .width(22)
+            .height(22)
         }
+        .width(40)
+        .height(40)
+        .borderRadius(20)
+        .margin({ left: 2 })
+        .alignContent(Alignment.Center)
+        .hoverEffect(HoverEffect.Highlight)
+        .accessibilityText($r('app.string.action_info'))
+        .onClick(() => {
+          this.onToggleInfoPanel();
+        })
         if (this.vm.selectedPath.length > 0) {
           Stack() {
             ThreeDotsIcon(3.5, 3, $r('app.color.design_text_primary'), 0.9)
           }
-          .width(36)
-          .height(36)
+          .width(40)
+          .height(40)
+          .borderRadius(20)
           .margin({ left: 2 })
+          .alignContent(Alignment.Center)
+          .hoverEffect(HoverEffect.Highlight)
           .accessibilityText($r('app.string.note_more_actions'))
           .bindMenu(this.noteActionsMenuBuilder)
         }
@@ -656,7 +736,7 @@ export struct EditorPane {
     }
     .width('100%')
     .height(48)
-    .padding({ left: 16, right: 8 })
+    .padding({ left: this.isWide ? 20 : 16, right: 8 + this.headerDecorAvoidVp })
     .alignItems(VerticalAlign.Center)
   }
 
