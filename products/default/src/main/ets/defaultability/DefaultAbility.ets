@@ -2,6 +2,7 @@ import { AbilityConstant, ConfigurationConstant, UIAbility, Want } from '@kit.Ab
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { KeyboardAvoidMode, window } from '@kit.ArkUI';
 import { AbilityContextHolder } from './AbilityContextHolder';
+import { ImmersiveWindow } from './ImmersiveWindow';
 
 const DOMAIN = 0x0000;
 
@@ -80,6 +81,9 @@ export default class DefaultAbility extends UIAbility {
       // 窄屏编辑器进入键盘交互态时，DesignIndex 会临时切换为 NONE 避让，
       // 使底部悬浮导航栏沉到键盘下方、编辑工具栏紧贴键盘上沿。
       windowStage.getMainWindowSync().getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE);
+      // 2in1 沉浸式：隐藏系统标题栏（保留三键下沉页面区），由应用 chrome 接管。
+      // 文档要求 setWindowDecorVisible 在 loadContent 生效后调用，故置于本回调内。
+      ImmersiveWindow.apply(windowStage.getMainWindowSync());
     });
 
     try {

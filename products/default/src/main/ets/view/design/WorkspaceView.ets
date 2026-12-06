@@ -27,15 +27,9 @@ import { confirmTrashFolderAction, confirmTrashNoteAction, saveNoteAsAction, sha
 
 const LOG: Logger = new Logger('WorkspaceView');
 
-/** 页面视图状态机：首页 / 工作台。 */
-export class DesignViewMode {
-  static readonly HOME: number = 0;
-  static readonly WORKSPACE: number = 1;
-}
-
 /**
  * 工作台返回键信号。
- * @Entry 的 onBackPress 无法下探到子组件，通过该 @ObservedV2 信号对象
+ * NavDestination 的 onBackPressed 无法下探到子组件，通过该 @ObservedV2 信号对象
  * 把返回事件传入 WorkspaceView，由其按内部状态链消费。
  */
 @ObservedV2
@@ -48,9 +42,25 @@ export class WorkspaceBackSignal {
 }
 
 /**
- * Material 3 工作台全屏子视图（单页架构，无 router 跳转）。
+ * 工作台启动动作信号（templates 等）。
+ * Split 分栏常驻时同一动作可重复触发，用 seq 递增保证 @Monitor 必fire
+ * （@Param 字符串同值重赋值不会触发 @Monitor）。
+ */
+@ObservedV2
+export class WorkspaceLaunchSignal {
+  @Trace action: string = '';
+  @Trace seq: number = 0;
+
+  request(action: string): void {
+    this.action = action;
+    this.seq = this.seq + 1;
+  }
+}
+
+/**
+ * Material 3 工作台全屏子视图（Navigation NavDestination，无 router 跳转）。
  *
- * 宽屏：Row(文件树 280vp + 编辑器卡片 + 分屏栏 + 固定信息面板 ≥900vp)；
+ * 宽屏（Split 分栏右栏）：编辑器卡片为主（可选分屏副栏）+ 浮动信息面板 + FAB；
  * 窄屏：SideBarContainer 抽屉 + 编辑器 + 右滑信息面板 + 新建 FAB。
  * 常驻全屏容器显式声明 hitTestBehavior（v0.3.0 触摸拦截教训）。
  */
@@ -62,9 +72,10 @@ export struct WorkspaceView {
   @Param isWide: boolean = false;       // 宽屏形态
   @Param topInset: number = 0;          // 状态栏避让高度（vp）
   @Param bottomInset: number = 0;       // 导航条避让高度（vp）
+  @Param decorAvoidWidthVp: number = 0; // PC 三键区避让宽度（vp，0=无装饰窗口）
   @Param backSignal: WorkspaceBackSignal = new WorkspaceBackSignal();
-  /** 启动动作（外部进入时携带，如 templates）。 */
-  @Param launchAction: string = '';
+  /** 启动动作信号（外部进入时携带，如 templates；Split 常驻时经 seq 重触发）。 */
+  @Param launchSignal: WorkspaceLaunchSignal = new WorkspaceLaunchSignal();
   /** 无仓库引导：WebDAV 是否已配置（同步入口描述文案）。 */
   @Param syncConfigured: boolean = false;
   @Event onRequestExit: () => void = (): void => {};
@@ -83,10 +94,8 @@ export struct WorkspaceView {
 
   /** 窄屏文件侧栏（抽屉）。 */
   @Local showSideBar: boolean = false;
-  /** 窄屏与非三栏设备浮动信息面板（默认收起，仅手动开启）。 */
+  /** 浮动信息面板（默认收起，仅手动开启）。 */
   @Local showInfo: boolean = false;
-  /** 宽屏三栏固定信息面板开关（仅平板/桌面 >= 900vp 时生效）。 */
-  @Local showFixedPanel: boolean = true;
   /** 编辑区键盘交互态镜像（EditorPane 上抛）。 */
   @Local editorKeyboardMode: boolean = false;
   /** 内容区实际宽高（边缘手势保留区 / 三栏并排阈值判定）。 */
@@ -143,7 +152,7 @@ export struct WorkspaceView {
     };
     this.commands = this.buildCommands();
     // 外部启动动作：templates → 直接打开模板选择浮层。
-    if (this.launchAction === 'templates') {
+    if (this.launchSignal.action === 'templates') {
       this.showTemplateSheet = true;
     }
   }
@@ -160,6 +169,16 @@ export struct WorkspaceView {
     this.handleBack();
   }
 
+  /** Split 分栏常驻时启动动作重触发（seq 递增）：templates → 重开模板选择浮层。 */
+  @Monitor('launchSignal.seq')
+  onLaunchSignalChanged(): void {
+    if (this.launchSignal.action === 'templates') {
+      this.animAssign((): void => {
+        this.showTemplateSheet = true;
+      });
+    }
+  }
+
   build() {
     Stack() {
       Column() {
@@ -168,7 +187,7 @@ export struct WorkspaceView {
         } else if (this.vm.vaults.length === 0 && this.vm.isExternalMode) {
           this.externalOnlyLayout()
         } else if (this.isWide) {
-          this.wideLayout()
+          this.splitWorkspaceLayout()
         } else {
           this.narrowLayout()
         }
@@ -383,9 +402,6 @@ export struct WorkspaceView {
             this.openNoteFrom(path);
           },
           onSplitOpen: (path: string): void => {
-            if (this.fixedPanelEnabled()) {
-              this.showFixedPanel = false;
-            }
             this.showInfo = false;
             this.vm.openSecondary(path).catch((error: BusinessError): void => {
               LOG.error(`open secondary note failed, code=${error.code}, message=${error.message}`);
@@ -435,46 +451,13 @@ export struct WorkspaceView {
     .height('100%')
   }
 
-  // ==================== 宽屏布局 ====================
+  // ==================== 宽屏分栏布局（Navigation Split 右栏目的地） ====================
 
+  /** 宽屏 Split 布局：编辑器卡片为主（可选分屏副栏），浮动信息面板与 FAB 按需叠加。 */
   @Builder
-  wideLayout() {
+  splitWorkspaceLayout() {
     Stack({ alignContent: Alignment.BottomEnd }) {
       Row() {
-        Column() {
-          this.notesHeader()
-          if (this.vm.bookmarks.length > 0) {
-            this.bookmarkSection()
-          }
-          FileTreeView({
-            items: this.vm.treeItems,
-            selectedPath: this.vm.selectedPath,
-            selectedBgColor: $r('app.color.design_accent_weak'),
-            selectedTextColor: $r('app.color.design_text_primary'),
-            textColor: $r('app.color.design_text_primary'),
-            secondaryTextColor: $r('app.color.design_text_secondary'),
-            onSelect: (path: string, isDir: boolean): void => {
-              this.openNoteFrom(path);
-            },
-            onToggle: (path: string): void => {
-              this.vm.toggleDir(path);
-            },
-            onMoveNote: (path: string, destDir: string): void => {
-              this.moveNoteTo(path, destDir);
-            },
-            onItemAction: (path: string, isDir: boolean): void => {
-              this.animAssign((): void => {
-                this.treeMenuPath = path;
-                this.treeMenuIsDir = isDir;
-              });
-            }
-          })
-        }
-        .width(this.fixedPanelEnabled() ? 280 : (this.contentWidth < 760 ? 220 : 240))
-        .height('100%')
-        .backgroundColor($r('app.color.design_bg'))
-        .border({ width: { right: 1 }, color: $r('app.color.design_divider') })
-
         Column() {
           this.workspaceEditorPane(true)
         }
@@ -483,7 +466,7 @@ export struct WorkspaceView {
         .backgroundColor($r('app.color.design_surface_solid'))
         .borderRadius(18)
         .border({ width: 1, color: $r('app.color.design_stroke') })
-        .margin({ top: 12, bottom: 12, right: this.showFixedInfoPanel() ? 0 : 12 })
+        .margin({ top: 12, bottom: 12, right: this.vm.secondaryPath.length > 0 ? 0 : 12 })
         .clip(true)
 
         if (this.vm.secondaryPath.length > 0) {
@@ -495,33 +478,29 @@ export struct WorkspaceView {
           .backgroundColor($r('app.color.design_surface_solid'))
           .borderRadius(18)
           .border({ width: 1, color: $r('app.color.design_stroke') })
-          .margin({ top: 12, bottom: 12, right: this.showFixedInfoPanel() ? 0 : 12 })
-          .clip(true)
-        }
-
-        if (this.showFixedInfoPanel()) {
-          Column() {
-            this.infoPanelContent()
-          }
-          .width(300)
-          .height('100%')
-          .backgroundColor($r('app.color.design_surface_solid'))
-          .borderRadius(18)
-          .border({ width: 1, color: $r('app.color.design_stroke') })
           .margin({ top: 12, bottom: 12, right: 12 })
           .clip(true)
         }
       }
       .width('100%')
       .height('100%')
+      // PC 沉浸态：整体左移避让窗口右上角三键区（无装饰窗口时为 0 不生效）
+      .padding({ right: this.decorAvoidWidthVp })
 
       if (!this.vm.editMode && this.vm.selectedPath.length > 0 && !this.vm.isExternalMode) {
         this.editFab(20)
       }
 
-      // 非三栏设备浮动信息面板（内容区 < 900vp 或高度不足时右缘滑入覆盖层，默认收起）
-      if (this.showInfo && !this.fixedPanelEnabled()) {
-        this.floatingInfoOverlay()
+      // 浮动信息面板（宽屏唯一信息面板形态）
+      if (this.showInfo) {
+        Column() {
+          this.floatingInfoOverlay()
+        }
+        .width('100%')
+        .height('100%')
+        // PC 沉浸态：面板与遮罩整体左移避让窗口右上角三键区
+        .padding({ right: this.decorAvoidWidthVp })
+        .hitTestBehavior(HitTestMode.Transparent)
       }
     }
     .width('100%')
@@ -654,11 +633,7 @@ export struct WorkspaceView {
       },
       onToggleInfoPanel: (): void => {
         this.animAssign((): void => {
-          if (wideMode && this.fixedPanelEnabled()) {
-            this.showFixedPanel = !this.showFixedPanel;
-          } else {
-            this.showInfo = !this.showInfo;
-          }
+          this.showInfo = !this.showInfo;
         });
       },
       onRequestRename: (): void => {
@@ -1130,16 +1105,6 @@ export struct WorkspaceView {
 
   // ==================== 布局判定与交互 ====================
 
-  /** 宽高是否足以让信息面板与文件树、编辑器三栏并排显示（平板横屏 / 桌面 >= 900x500vp）。 */
-  private fixedPanelEnabled(): boolean {
-    return this.contentWidth >= 900 && this.contentHeight >= 500;
-  }
-
-  /** 是否以固定三栏侧栏形式显示信息面板。 */
-  private showFixedInfoPanel(): boolean {
-    return this.showFixedPanel && this.fixedPanelEnabled();
-  }
-
   /** 在过渡动画中修改状态。 */
   private animAssign(action: () => void): void {
     DesignMotion.animateSheet(this.getUIContext(), action);
@@ -1231,7 +1196,7 @@ export struct WorkspaceView {
       this.exitEditWithSave();
       return;
     }
-    if (!this.fixedPanelEnabled() && this.showInfo) {
+    if (this.showInfo) {
       this.animAssign((): void => {
         this.showInfo = false;
       });
@@ -1284,7 +1249,7 @@ export struct WorkspaceView {
   /** 正文区横向滑动：收起浮层或呼出文件侧栏 / 双链信息。 */
   private handleContentSwipe(offsetX: number): void {
     if (offsetX > 60) {
-      if (!this.fixedPanelEnabled() && this.showInfo) {
+      if (this.showInfo) {
         this.animAssign((): void => {
           this.showInfo = false;
         });
@@ -1307,9 +1272,9 @@ export struct WorkspaceView {
     }
   }
 
-  /** 收起非固定三栏模式下的浮层：信息抽屉与窄屏文件侧栏。 */
+  /** 收起浮层：信息抽屉与窄屏文件侧栏。 */
   private dismissOverlays(): void {
-    if (!this.fixedPanelEnabled() && this.showInfo) {
+    if (this.showInfo) {
       this.animAssign((): void => {
         this.showInfo = false;
       });
@@ -1321,15 +1286,11 @@ export struct WorkspaceView {
     }
   }
 
-  /** 打开双链信息（平板三栏固定面板 / 手机与折叠屏浮动抽屉）。 */
+  /** 打开双链信息（浮动抽屉形态）。 */
   private openBacklinks(): void {
     this.vm.setInfoTab(1);
     this.animAssign((): void => {
-      if (this.fixedPanelEnabled()) {
-        this.showFixedPanel = true;
-      } else {
-        this.showInfo = true;
-      }
+      this.showInfo = true;
     });
   }
 

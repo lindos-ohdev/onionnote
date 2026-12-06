@@ -113,13 +113,6 @@ export class DesignMotion {
     ui.animateTo(DesignMotion.microParam(), action);
   }
 
-  /** 页面推入/弹出转场（右侧水平视差滑入 + 淡入淡出 + 弹簧曲线）。 */
-  public static pagePushTransition(): TransitionEffect {
-    return TransitionEffect.OPACITY
-      .combine(TransitionEffect.translate({ x: '16%' }))
-      .animation(DesignMotion.pageParam());
-  }
-
   /** 底层主页面视差转场（左侧微位移 + 淡入淡出 + 弹簧曲线）。 */
   public static pageUnderTransition(): TransitionEffect {
     return TransitionEffect.OPACITY

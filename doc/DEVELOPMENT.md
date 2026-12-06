@@ -1,6 +1,6 @@
 # 开发状态与设计决策
 
-> 最后更新：2026-11-28。本文档记录各里程碑的功能实现、关键设计决策、验证状态与已知问题，供后续开发（含 AI 协作）快速接续。
+> 最后更新：2026-12-06。本文档记录各里程碑的功能实现、关键设计决策、验证状态与已知问题，供后续开发（含 AI 协作）快速接续。
 
 ## 里程碑历史（git 提交）
 
@@ -17,6 +17,33 @@
 | v0.5.0 | **安全、性能与生产力增强**：Asset Store 密码硬件级加密、DB v4 同步哈希缓存、冲突处理中心、FTS5 自愈 + BM25 排序、未链接提及 RDB 化、页内查找替换、文件树节点操作菜单、图片全屏缩放预览、应用内主题切换 |
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
+
+## 近期变更（2026-12-06，Issue #1 PC 沉浸式适配 M4.5：Navigation Split 化 + 官方断点体系 + 宽分栏内容限宽）
+
+> M4.5 形态定案：lg 断点 Split 分栏（首页=navBar 常驻、工作台=NavDestination 压栈）；宽屏 Split 砍掉工作台文件树栏（首页 navBar 承担浏览，工作台=编辑器+浮动信息面板）；转场全部吃系统（删自制 `DesignMotion.pagePushTransition`）。M4（桌面交互归一）、列表 lanes、graphPage 死代码、HDS token 迁移仍为 non-goal。
+
+- **Navigation Split 化**（`DesignIndex.build`）：`Navigation.mode(isWide ? Split : Stack)`，工作台由全屏子视图改为 `navDestination(this.workspaceDestination)` 压栈；`navBarWidth(splitNavBarWidthVp())`（md 取 1/2、lg 取 2/5 屏宽，夹 [280, 560]vp）+ `navBarWidthRange([280, 640])` 允许用户拖宽 + `minContentWidth(360)`。折叠占位 Bug 修复：`onNavigationModeChange` 补推 `ensureSplitWorkspace()`——折叠展开瞬间在 onAreaChange 里 push 会被转场吞掉（faqs-arkui-409），切回单栏时系统自动弹出无交互占位页无需手动清理。
+- **WorkspaceView Split 布局**（`splitWorkspaceLayout` + `WorkspaceLaunchSignal` seq 递增触发）：宽屏工作台=编辑器+浮动信息面板；`exitWorkspace`/`collapseWorkspaceToHome` 宽窄形态分叉；返回键先关全局浮层再下发工作台返回链。
+- **宽分栏内容限宽居中**（步骤 4）：用户拖宽 navBar 后 search/more 两页内容列 `constraintSize({ maxWidth: WIDE_CONTENT_MAX_VP=420 })` + 现有 `Scroll.align(Alignment.Top)` 水平居中，玻璃顶栏保持通栏；files 列表不限宽作对照组；navBar ≤420vp 时零变化。弃 GridRow 方案：默认 navBar 下 span8 内容比手机还窄；限宽方案窄屏/默认宽度完全 no-op。
+- **验证**（2026-12-06 四模拟器全装当日新包，a11y 几何实测）：5555（2in1，lg Split）navBar 560vp→swiper 480vp 时 search/more 内容精确 **420.0vp 居中**（两侧各 30vp 对称），拖宽 navBar 至 640vp→swiper 560vp 时仍 420.0vp（两侧 70vp）；files 卡片 448.9vp=swiper−2×16 通栏；默认窗口（navBar 445vp、swiper 365vp）内容全宽 no-op。5557 手机（窗口 365.7vp@560dpi）新旧包 a11y 树逐节点一致零回归；5559 Mate X7 展开（swiper 278vp）、5561 MateBook（swiper 360vp）均 no-op 全宽。M4.5 全链路四模拟器回归早前已 PASS（5555 Split 全链路 EmptyState/加载/Back/FAB 短按长按/模板二次触发/长按删除/标签检索、5559 折叠全周期、5561 冷启动恢复、5557）。
+- **重装旧包教训**：5555 曾残留 13:08 旧包（限宽≈380vp 生效但值不符）导致 A/B 误判——验证前必须 `bm dump -n com.mrsong.onionnote` 核对 installTime；本轮四台全部重装当日包（5557 旧包已 6.7 天、5559 7.7 天、5561 2 小时）。**密度勘定**（`%LOCALAPPDATA%\Huawei\Emulator26.0\productConfig.json` + 几何反推）：5555=3296×2472@288dpi（1.8px/vp，展开态即配置态，此前「display 自发变更」系误判）；5557=1280×2832@560dpi（3.5px/vp）；a11y bounds 均为物理 px，vp 换算必须先定密度。PS5.1 `ConvertFrom-Json` 解析大 a11y dump 抛递归异常，改用 Node 解析（`build/scratch/parse-dump.js`、`parse-dump2.js`）。
+
+## 近期变更（2026-12-06，Issue #1 PC 沉浸式适配 M3：玻璃光感顶栏 + 窗口拖拽热区 + 滚动玻璃渐变）
+
+- **结构返工（关键 bug 修复）**：初版「wrapper Stack{玻璃层 height('100%'); 内容}」方案中玻璃层把 wrapper 撑满整页、内容被 Stack 默认居中（MateBook 实测顶栏落在 y879 而非顶部）。返工为最终结构：三页顶栏为页面 Stack 直接子节点，玻璃视觉=顶栏内容自身 `backgroundColor(glassOn ? design_glass_bg : Transparent)` 弹簧动画 + 常驻 `backgroundBlurStyle(BlurStyle.Thin)`；原 `topBarGlassLayer` builder 删除。
+- **窗口拖拽热区**（`topBarDragHotzone` builder）：纯触摸兄弟层垫在顶栏之下、列表之上，高度由各顶栏 `.onAreaChange` 回填（`filesTopBarHeightVp/searchTopBarHeightVp/moreTopBarHeightVp`）；`.hitTestBehavior(isTargetDevice() ? Default : None)`——2in1 消费触摸调 `startWindowMoving()`（`mainWindow.startMoving()`，非自由窗 1300004 静默 catch），手机/折叠 None 穿透零回归。
+- **滚动玻璃渐变**：files 主列表 `.onScrollIndex(first > 0)`、more Scroll `onDidScroll(offset > 4)` 两态切换 `filesGlassOn/moreGlassOn`，值变才 `animateTo + springMotion(0.4,0.9)`；search 常开。沉浸光感 metadata（`ohos.arkui.UIMaterial.state: enable`，module 级）只对弹窗/Navigation/Tabs 生效，自制 chrome 用系统材质原语（design_glass_bg + BlurStyle.Thin）。
+- **验证**（四模拟器实测，2026-12-06）：2in1 Foldable 顶栏空白拖动→窗口精确随动（位移=拖动矢量）；上边缘拖拽=resize；三页顶栏顶置；MateBook 顶栏修复生效（y297 顶置，bug 时 y879 居中）且三页注入正常；Mate 90 Pro 三页顶栏 bounds 与 M2 完全一致零回归；Mate X7 展开 rail 三页 + 折叠手机布局均正常。滚动 tint（#3DFFFFFF 浅色）为设计上弱效果，像素采样 B 通道 +1.8 与理论值吻合。
+- **验证方法论更新**：`uitest dumpLayout` 会包含**隐藏节点**（如关闭态抽屉），a11y 树结构≠视觉渲染，判定布局必须以截图像素采样（System.Drawing）或几何坐标为准；5555 触摸/点击注入实测正常（2026-11-11「注入无响应」结论过时，MateBook 5561 注入亦恢复）；`uinput -T -m x1 y1 x2 y2 ms` 可注入拖拽（窗口拖动/边缘 resize 均验证通过）。
+
+## 近期变更（2026-12-06，Issue #1 PC 沉浸式适配 M2：2in1 窗口沉浸层 + 宽屏 navigation rail）
+
+> 方案 A（M3 外壳进化）定稿：效果层永远用系统材质原语不手写 shader；布局自定义、路由 destination 化；M3 只做布局语言不做像素特效。HDS（方案 B）重评估触发条件（满足任二）：HDS 连续两大版本无破坏性变更 / HDS titleBar 能表达 M3 / 放弃 M3 身份。
+
+- **沉浸窗口层**（新增 `defaultability/ImmersiveWindow.ets`，接入 `DefaultAbility.onWindowStageCreate` loadContent 回调）：仅 `deviceInfo.deviceType === '2in1'` 生效，`setWindowDecorVisible(false)` 隐藏系统标题栏（应用图标/标题/标题条消失，最小化/最大化/关闭三键保留并下沉页面区右上角）+ `setWindowDecorHeight(40)` + `setDecorButtonStyle`（28vp 按钮/12vp 间距）；`ENABLED` 常量 kill-switch 常驻，全链路 try/catch 静默降级（非装饰窗口报 801/1300004 直接回退系统标题栏）。
+- **三键区避让**（`DesignIndex` / `WorkspaceView`）：`@Local decorAvoidWidthVp` 由 `getTitleButtonRect()` 初值 + `on('windowTitleButtonRectChange')` 订阅驱动（实测 right=0、width=131vp，避让 139vp 含 8vp 安全间距），首页 files/search/more 三页顶栏右 padding 与工作台宽屏三栏右缘整体左移避让；`aboutToDisappear` 解绑订阅。
+- **宽屏 navigation rail**（`DesignIndex.homeContent` 重构）：`isWide`（≥600vp onAreaChange 断点）时首页由底部胶囊栏切换为左侧 80vp rail（56vp 页签单元、激活态玻璃胶囊高亮、底部 56vp FAB）；`homeSwiper` 提取为宽窄共用 builder；FAB 逻辑提取为 `fabButton(sizeVp)` 底栏/rail 共用；FAB 气泡菜单锚点按形态切换（宽屏锚 rail 底部左缘）。窄屏（<600vp）底部胶囊栏形态不变。
+- **验证**（四模拟器实测）：MateBook Pro（2in1）标题栏消失、三键下沉 38vp 条带、顶栏玻璃圆钮避让三键区、rail+工作台三栏正常；Huawei_2in1_Foldable 沉浸+rail 生效；Mate 90 Pro 窄屏无回归；Mate X7 展开态正确走 rail（无沉浸，符合 deviceType 门控）。已知待办：隐藏标题栏后窗口拖拽依赖 hover 顶部唤起的系统浮动标题栏（37vp），M3 计划顶栏 `onTouch` → `startMoving()` 应用自有拖拽热区。
 
 ## 近期变更（2026-11-28，AGC 审核 UX/兼容性 4 项修复：图标尺寸、弹簧转场、HiDPI 离屏与响应式布局）
 

@@ -49,17 +49,20 @@ devecocli run --skip-build               # 装机运行（必须先 build 成功
 
 | 设备 | 连接 | 说明 |
 |---|---|---|
-| Mate 90 Pro 手机模拟器 | `127.0.0.1:5555` | 1280x2832，窄屏形态（底部悬浮导航栏 + 键盘避让问题的高发机型） |
-| Mate X7 折叠屏模拟器 | `127.0.0.1:5557` | 展开 2210x2416 ~650vp；折叠态 1080x2444 ~430vp 可复现窄屏布局 |
-| MatePad Pro 13 平板模拟器 | `127.0.0.1:5559` | 2880x1920，宽屏固定面板形态 |
+| Huawei_2in1_Foldable 二合一折叠模拟器 | `127.0.0.1:5555` | 展开 3296x2472 @288dpi（1.8px/vp，~1831vp lg 自由窗口）；折叠/外屏 2472x1648；M4.5 Split 主测机型 |
+| Mate 90 Pro 手机模拟器 | `127.0.0.1:5557` | 1280x2832 @560dpi（3.5px/vp，~366vp sm），窄屏形态（底部悬浮导航栏 + 键盘避让问题的高发机型） |
+| Mate X7 折叠屏模拟器 | `127.0.0.1:5559` | 展开 2210x2416 ~737vp md；折叠态 1080x2444 ~360vp 可复现窄屏布局 |
+| MateBook Pro 2in1 模拟器 | `127.0.0.1:5561` | 自由窗口默认 ~829vp md，宽屏固定面板形态 |
+| MatePad Pro 13 平板模拟器 | （当前未启动） | 2880x1920，宽屏固定面板形态 |
 | 真机（无线调试） | `192.168.3.149:42073` | 端口可能变化；`hdc tconn <ip:port>` 重连（nova 14 Ultra） |
 
 - 启动应用：`hdc -t <dev> shell aa start -a DefaultAbility -b com.mrsong.onionnote`（**没有** EntryAbility，用错报 10104001）。
 - 多设备在线时 devecocli 子命令必须带 `--device`。
 - 用户要求：**UI 功能验证尽量在三台模拟器上都做**。
-- **模拟器端口会变**：`devecocli emulator list` 的 Name↔Serial 映射以实际输出为准（2026-11-11 实测 5555=Mate 90 Pro、5557=Mate X7、5559=MatePad，与本文旧表相反）。
+- **模拟器端口会变**：`devecocli emulator list` 的 Name↔Serial 映射以实际输出为准（2026-12-06 实测 5555=Huawei_2in1_Foldable、5557=Mate 90 Pro、5559=Mate X7、5561=MateBook Pro、MatePad Pro 13 停止，与 2026-11-11 旧记录相反；分辨率/密度权威来源 `%LOCALAPPDATA%\Huawei\Emulator26.0\productConfig.json`）。
 - 折叠屏模拟器可用 `devecocli emulator fold --target <serial> open|close` 切换形态（折叠态即窄屏布局）。
-- **已知环境问题（2026-11-11）**：三台模拟器的 `devecocli ui click` / `uitest uiInput click` / `uinput -T -c` 触摸注入均无响应（命令返回成功但界面无变化，a11y 树还可能与实际渲染不一致）；此时 UI 验证只能靠截图肉眼确认，无法驱动交互，需先重启模拟器再试。
+- **注入状态（2026-12-06 实测）**：四台模拟器 `uitest uiInput click` 均正常；`uinput -T -m x1 y1 x2 y2 ms` 拖拽注入正常（可驱动自由窗口移动/边缘 resize）。2026-11-11「触摸注入均无响应」的结论已过时（当时可能未重启模拟器）。注意 `uitest dumpLayout` 会包含**隐藏节点**（关闭态抽屉等），a11y 树≠视觉渲染，布局判定须以截图像素采样或几何坐标为准。
+- **验证前核对安装时间**：模拟器可能残留旧包（曾致限宽 A/B 误判——设备上是 13:08 旧包而源码已到 18:27）。验证新功能前先 `hdc -t <dev> shell bm dump -n com.mrsong.onionnote` 核对 installTime，必要时 `hdc -t <dev> install -r products\default\build\default\outputs\default\default-default-signed.hap` 重装。
 
 ### UI 自动化要点（devecocli ui）
 

@@ -29,7 +29,7 @@ import {
   shareNoteAction,
   ThreeDotsIcon
 } from '../view/design/NoteActionHelper';
-import { WorkspaceView, DesignViewMode, WorkspaceBackSignal } from '../view/design/WorkspaceView';
+import { WorkspaceView, WorkspaceBackSignal, WorkspaceLaunchSignal } from '../view/design/WorkspaceView';
 import { CreateVaultRequest, DesignDialogKind, DialogHost } from '../view/design/DialogHost';
 import { GraphLayout, GraphLayoutStats } from '../viewmodel/GraphLayout';
 import { DesignPalette } from '../viewmodel/DesignPalette';
@@ -37,6 +37,7 @@ import { SearchViewModel, TagSortMode } from '../viewmodel/SearchViewModel';
 import { SyncViewModel } from '../viewmodel/SyncViewModel';
 import { DrawerFolderItem, RecentNoteItem, VaultAttachmentItem, VaultViewModel } from '../viewmodel/VaultViewModel';
 import { AbilityContextHolder } from '../defaultability/AbilityContextHolder';
+import { ImmersiveWindow } from '../defaultability/ImmersiveWindow';
 
 const LOG: Logger = new Logger('DesignIndex');
 
@@ -49,7 +50,12 @@ const BAR_GAP_VP: number = 12;                // 胶囊与 FAB 间距
 const SLIDER_WIDTH_VP: number = 76;           // 滑块指示器宽度（适配三页签底栏）
 const SLIDER_HEIGHT_VP: number = 54;          // 滑块指示器高度
 const SLIDER_RADIUS_VP: number = 27;          // 滑块指示器圆角
+const RAIL_WIDTH_VP: number = 80;             // 宽屏 navigation rail 宽度
+const RAIL_ITEM_VP: number = 56;              // rail 页签单元边长
+const RAIL_FAB_VP: number = 56;               // rail 底部 FAB 边长
+const DECOR_AVOID_GAP_VP: number = 8;         // PC 三键区避让额外安全间距
 const GRAPH_CANVAS_HEIGHT_VP: number = 340;   // 图谱画布高度
+const WIDE_CONTENT_MAX_VP: number = 420;     // 宽 navBar 下 search/more 内容限宽（超出部分水平居中）
 const GRAPH_MAX_SCALE: number = 16;            // 图谱双指缩放上限倍数（足够把最密的簇完全展开）
 const GRAPH_ZOOM_STEP: number = 1.3;          // 缩放按钮单步倍率
 const GRAPH_PINCH_COOLDOWN_MS: number = 300;  // 捏合结束后抑制误触点击的窗口期
@@ -190,8 +196,8 @@ function splitHighlight(source: string, keyword: string): string[] {
 /**
  * Material 3 设计首页：Espresso 深色主题、悬浮分离式胶囊底部栏。
  *
- * 单页架构：本页为唯一 @Entry，四页签首页（文件/搜索/图谱/更多）与
- * 工作台（WorkspaceView）通过 viewMode 状态机在页内切换，无 router 跳转。
+ * 单页架构：本页为唯一 @Entry，Navigation 宿主承载四页签首页（navBar 常驻），
+ * 工作台以 NavDestination 压栈——窄屏全屏转场、宽屏 Split 右侧分栏，无 router 跳转。
  * 键盘避让、窗口订阅与自动同步定时器等 @Entry 级生命周期统一归本页管理。
  */
 @Entry
@@ -210,6 +216,12 @@ struct DesignIndex {
   @Local swiperWidthVp: number = 0;        // Swiper 实际宽度（偏移换算基准）
   @Local topInset: number = 0;             // 状态栏避让高度（vp）
   @Local bottomInset: number = 0;          // 导航条避让高度（vp）
+  @Local decorAvoidWidthVp: number = 0;    // PC 三键区避让宽度（vp，0=无装饰窗口无需避让）
+  @Local filesGlassOn: boolean = false;    // 笔记页顶栏玻璃浮现（主列表滚离首项后开启）
+  @Local moreGlassOn: boolean = false;     // 更多页顶栏玻璃浮现（滚动离开顶部后开启）
+  @Local filesTopBarHeightVp: number = 0;  // 笔记页顶栏高度（拖拽热区同步，onAreaChange 回填）
+  @Local searchTopBarHeightVp: number = 0; // 搜索页顶栏高度（拖拽热区同步）
+  @Local moreTopBarHeightVp: number = 0;   // 更多页顶栏高度（拖拽热区同步）
   @Local filesCollapsed: boolean = false;  // 文件页：目录区收起
   @Local filesSegment: number = 0;         // 文件页子页签：0 笔记 / 1 收藏
   @Local currentFolderPath: string = '';   // 文件页：当前抽屉选中的文件夹路径（'' 为全部笔记）
@@ -248,13 +260,12 @@ struct DesignIndex {
   @Local homeDialogKind: string = DesignDialogKind.NONE; // 首页重命名/新建子目录/移动对话框
   @Local homeDialogTargetPath: string = ''; // 首页对话框目标笔记路径
   @Local homePreviewImageUri: string = ''; // 首页/抽屉点击图片附件时的全屏预览 URI
-  @Local viewMode: number = DesignViewMode.HOME; // 页面状态机：0 首页 / 1 工作台
+  @Local widthBp: string = 'sm';           // 官方宽度断点三档：sm <600 / md <840 / lg ≥840（vp）
   @Local showCreateVaultDialog: boolean = false; // 新建仓库对话框
   private pendingExternalImport: boolean = false; // 建库完成后自动导入外部预览文件
   private pendingExternalEditAfter: boolean = false; // 导入后是否立即进入编辑态
   @Local keyboardHeight: number = 0;       // 键盘高度（vp，NONE 避让下让位）
   @Local editorKeyboardMode: boolean = false; // 编辑区键盘交互态（切换 NONE 避让）
-  @Local isWide: boolean = false;          // 宽屏形态（键盘避让策略依据）
 
   // ===== 控制器与画布上下文 =====
   private swiperController: SwiperController = new SwiperController();
@@ -264,6 +275,7 @@ struct DesignIndex {
   private homeInitialSubTab: number = 0;
   private filesScroller: Scroller = new Scroller();
   private bookmarksScroller: Scroller = new Scroller();
+  private moreScroller: Scroller = new Scroller(); // 更多页内容滚动（顶栏玻璃渐变判定基准）
   private canvasSettings: RenderingContextSettings = new RenderingContextSettings(true);
   private canvasContext: CanvasRenderingContext2D = new CanvasRenderingContext2D(this.canvasSettings);
   private graphNodeMap: Map<string, DesignGraphNodeVp> = new Map<string, DesignGraphNodeVp>();
@@ -293,14 +305,27 @@ struct DesignIndex {
     // 键盘高度变化后重新评估避让策略（含收起时恢复 RESIZE）。
     this.applyKeyboardAvoidMode();
   };
+  /** PC 三键区矩形变化回调：沉浸态下三键下沉页面区，顶栏需按宽度避让。 */
+  private titleButtonRectCallback: (rect: window.TitleButtonRect) => void =
+    (rect: window.TitleButtonRect): void => {
+      this.updateDecorAvoid(rect);
+    };
   /** 自动同步周期定时器句柄。 */
   private autoSyncTimer: number = -1;
-  /** 工作台返回键信号（onBackPress → WorkspaceView 返回链）。 */
+  /** 工作台返回键信号（NavDestination onBackPressed → WorkspaceView 返回链）。 */
   private workspaceBackSignal: WorkspaceBackSignal = new WorkspaceBackSignal();
-  /** 本次进入工作台携带的启动动作（如 templates，退出时复位）。 */
-  private workspaceLaunchAction: string = '';
+  /** 本次进入工作台携带的启动动作信号（如 templates，退出时复位）。 */
+  private workspaceLaunchSignal: WorkspaceLaunchSignal = new WorkspaceLaunchSignal();
+  /** Navigation 路由栈：工作台以 NavDestination 压栈（窄屏全屏转场 / 宽屏 Split 右侧分栏）。 */
+  private navPathStack: NavPathStack = new NavPathStack();
   /** 自动同步后台巡检周期（10 分钟）。 */
   private static readonly AUTO_SYNC_INTERVAL_MS: number = 10 * 60 * 1000;
+
+  /** 宽屏形态（md/lg 断点）：键盘避让策略与 Navigation Split 分栏判定依据。 */
+  @Computed
+  get isWide(): boolean {
+    return this.widthBp !== 'sm';
+  }
 
   // ===== 静态定义（图谱页签当前隐藏，代码完整保留供后续按需开启） =====
   readonly tabDefs: DesignTabDef[] = [
@@ -369,6 +394,7 @@ struct DesignIndex {
       this.handleLaunchParams();
       this.consumeShortcutAction();
       this.consumePendingOpenUri();
+      this.ensureSplitWorkspace();
       this.maybeTriggerLaunchSync();
       this.vm.loadVaultGraph().then((): void => {
         this.rebuildGraphLayout();
@@ -426,6 +452,7 @@ struct DesignIndex {
     }
     if (this.mainWindow !== undefined) {
       this.mainWindow.off('keyboardHeightChange', this.keyboardCallback);
+      this.mainWindow.off('windowTitleButtonRectChange', this.titleButtonRectCallback);
       this.mainWindow = undefined;
     }
     if (this.darkModeListener !== null) {
@@ -482,8 +509,8 @@ struct DesignIndex {
     this.refreshDerivedViews();
   }
 
-  /** 系统返回键：工作台 → 信号下发工作台返回链；首页 → 依次关闭浮层/抽屉 → 清目录筛选 → 默认退出。 */
-  onBackPress(): boolean {
+  /** 关闭最上层全局浮层（首页 / 工作台两模式共用）；返回 true 表示本次返回键已消费。 */
+  private dismissTopGlobalOverlay(): boolean {
     if (this.homePreviewImageUri.length > 0) {
       DesignMotion.animateSheet(this.getUIContext(), () => {
         this.homePreviewImageUri = '';
@@ -510,7 +537,6 @@ struct DesignIndex {
       });
       return true;
     }
-    // 全局浮层优先（首页 / 工作台两模式均可出现）。
     if (this.showCreateVaultDialog) {
       DesignMotion.animateSheet(this.getUIContext(), () => {
         this.showCreateVaultDialog = false;
@@ -535,8 +561,12 @@ struct DesignIndex {
       });
       return true;
     }
-    if (this.viewMode === DesignViewMode.WORKSPACE) {
-      this.workspaceBackSignal.request();
+    return false;
+  }
+
+  /** 系统返回键（工作台目的地未消费时兜底：首页浮层 → 抽屉 → FAB 菜单 → 目录筛选 → 默认退出）。 */
+  onBackPress(): boolean {
+    if (this.dismissTopGlobalOverlay()) {
       return true;
     }
     if (this.showFolderDrawer) {
@@ -556,49 +586,25 @@ struct DesignIndex {
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      if (this.viewMode === DesignViewMode.HOME) {
+      // 导航宿主：navBar 常驻首页（窄屏胶囊栏 / 宽屏 rail + 页面区），
+      // 工作台以 NavDestination 压栈——窄屏全屏转场、宽屏 Split 右侧分栏（系统转场）。
+      Navigation(this.navPathStack) {
         this.homeDrawerShell()
-      } else {
-        WorkspaceView({
-          vm: this.vm,
-          searchVm: this.searchVm,
-          keyboardHeight: this.keyboardHeight,
-          isWide: this.isWide,
-          topInset: this.topInset,
-          bottomInset: this.bottomInset,
-          backSignal: this.workspaceBackSignal,
-          launchAction: this.workspaceLaunchAction,
-          syncConfigured: this.syncVm.configured,
-          onRequestExit: (): void => {
-            this.exitWorkspace();
-          },
-          onEditorKeyboardMode: (active: boolean): void => {
-            this.setEditorKeyboardMode(active);
-          },
-          onOpenTag: (tag: string): void => {
-            this.exitWorkspace();
-            this.openWorkspaceTagSearch(tag);
-          },
-          onNoteMutated: (): void => {
-            this.syncNowIfAuto();
-          },
-          onRequestCreateVault: (request: CreateVaultRequest): void => {
-            this.createVaultFromDialog(request);
-          },
-          onRequestSync: (): void => {
-            DesignMotion.animateSheet(this.getUIContext(), () => {
-              this.showSyncPanel = true;
-            });
-          },
-          onRequestImportExternal: (editAfter: boolean): void => {
-            this.handleImportExternalRequest(editAfter);
-          },
-          onRequestCloseExternal: (): void => {
-            this.closeExternalPreview();
-          }
-        })
-        .transition(DesignMotion.pagePushTransition())
       }
+      .mode(this.isWide ? NavigationMode.Split : NavigationMode.Stack)
+      .hideTitleBar(true)
+      .navBarWidth(this.splitNavBarWidthVp())
+      .navBarWidthRange([280, 640])
+      .minContentWidth(360)
+      .backgroundColor($r('app.color.design_bg'))
+      .navDestination(this.workspaceDestination)
+      // 模式切换完成后补推 Split 占位（折叠展开瞬间在 onAreaChange 里 push 会被转场吞掉）；
+      // 切回单栏时系统自动弹出无交互的占位页（faqs-arkui-409），无需手动清理。
+      .onNavigationModeChange((mode: NavigationMode) => {
+        if (mode === NavigationMode.Split) {
+          this.ensureSplitWorkspace();
+        }
+      })
 
       // ===== 全局浮层（首页 / 工作台两模式共用）=====
 
@@ -790,14 +796,92 @@ struct DesignIndex {
       const w: number = Number(newArea.width);
       if (w > 0) {
         this.screenWidthVp = w;
-      }
-      // 布局形态变化后重新评估键盘避让策略（宽屏无底部悬浮导航栏）。
-      const wide: boolean = w >= 600;
-      if (wide !== this.isWide) {
-        this.isWide = wide;
-        this.applyKeyboardAvoidMode();
+        this.updateWidthBreakpoint(w);
       }
     })
+  }
+
+  /**
+   * 应用官方宽度断点三档（sm <600 / md <840 / lg ≥840 vp）。
+   * 跨档时重新评估键盘避让策略（宽屏无底部悬浮导航栏）。
+   */
+  private updateWidthBreakpoint(w: number): void {
+    const bp: string = w >= 840 ? 'lg' : (w >= 600 ? 'md' : 'sm');
+    if (bp === this.widthBp) {
+      return;
+    }
+    this.widthBp = bp;
+    this.applyKeyboardAvoidMode();
+  }
+
+  /** Split 分栏 navBar 宽度：md 取 1/2 屏宽、lg 取 2/5 屏宽，均夹在 [280, 560] vp。 */
+  private splitNavBarWidthVp(): number {
+    const ratio: number = this.widthBp === 'lg' ? 0.4 : 0.5;
+    return Math.min(560, Math.max(280, this.screenWidthVp * ratio));
+  }
+
+  /** 宽屏 Split 分栏空栈时自动压入工作台占位（EditorPane 空态），无动画。 */
+  private ensureSplitWorkspace(): void {
+    if (this.isWide && this.navPathStack.size() === 0 && this.vm.vaults.length > 0) {
+      this.navPathStack.pushPathByName('workspace', undefined, false);
+    }
+  }
+
+  /** 工作台路由目的地：返回键先关全局浮层，再下发工作台返回链（退出由显式 pop 完成）。 */
+  @Builder
+  workspaceDestination(name: string) {
+    if (name === 'workspace') {
+      NavDestination() {
+        WorkspaceView({
+          vm: this.vm,
+          searchVm: this.searchVm,
+          keyboardHeight: this.keyboardHeight,
+          isWide: this.isWide,
+          topInset: this.topInset,
+          bottomInset: this.bottomInset,
+          decorAvoidWidthVp: this.decorAvoidWidthVp,
+          backSignal: this.workspaceBackSignal,
+          launchSignal: this.workspaceLaunchSignal,
+          syncConfigured: this.syncVm.configured,
+          onRequestExit: (): void => {
+            this.exitWorkspace();
+          },
+          onEditorKeyboardMode: (active: boolean): void => {
+            this.setEditorKeyboardMode(active);
+          },
+          onOpenTag: (tag: string): void => {
+            this.collapseWorkspaceToHome();
+            this.openWorkspaceTagSearch(tag);
+          },
+          onNoteMutated: (): void => {
+            this.syncNowIfAuto();
+          },
+          onRequestCreateVault: (request: CreateVaultRequest): void => {
+            this.createVaultFromDialog(request);
+          },
+          onRequestSync: (): void => {
+            DesignMotion.animateSheet(this.getUIContext(), () => {
+              this.showSyncPanel = true;
+            });
+          },
+          onRequestImportExternal: (editAfter: boolean): void => {
+            this.handleImportExternalRequest(editAfter);
+          },
+          onRequestCloseExternal: (): void => {
+            this.closeExternalPreview();
+          }
+        })
+      }
+      .hideTitleBar(true)
+      .backgroundColor($r('app.color.design_bg'))
+      .onBackPressed(() => {
+        if (this.dismissTopGlobalOverlay()) {
+          return true;
+        }
+        this.workspaceBackSignal.request();
+        return true;
+      })
+    }
   }
 
   /**
@@ -1207,42 +1291,33 @@ struct DesignIndex {
     })
   }
 
-  /** 首页内容：三页签横滑（图谱页已隐藏但保留实现） + 悬浮毛玻璃底栏 + 各浮层。 */
+  /**
+   * 首页内容：三页签横滑 + 导航 + FAB 气泡菜单浮层。
+   * 宽屏（≥600vp，PC/平板横屏）：左侧 navigation rail + 右侧页面区；
+   * 窄屏：底部悬浮毛玻璃胶囊栏（原有形态不变）。
+   */
   @Builder
   homeContent() {
     Stack({ alignContent: Alignment.Bottom }) {
-      // 内容区：笔记 / 搜索 / 更多 三个页面横滑
-      Swiper(this.swiperController) {
-        this.filesPage()
-        this.searchPage()
-        this.morePage()
-      }
-      .index(this.homeInitialTabIndex)
-      .width('100%')
-      .height('100%')
-      .indicator(false)
-      .loop(false)
-      .disableSwipe(this.showFolderDrawer || this.drawerDragDeltaVp !== 0)
-      .onGestureSwipe((_index: number, extraInfo: SwiperAnimationEvent) => {
-        // 手势滑动：滑块实时跟手并轻微收缩
-        this.swipeOffsetVp = extraInfo.currentOffset;
-        this.indicatorScale = 0.92;
-      })
-      .onAnimationStart((_index: number, targetIndex: number, _extraInfo: SwiperAnimationEvent) => {
-        // 松手/点击页签：滑块弹性归位
-        this.springIndicatorTo(targetIndex);
-      })
-      .onChange((index: number) => {
-        if (index !== this.currentTabIndex) {
-          this.springIndicatorTo(index);
-        }
-      })
-      .onAreaChange((_oldArea: Area, newArea: Area) => {
-        this.swiperWidthVp = Number(newArea.width);
-      })
+      if (this.isWide) {
+        Row() {
+          this.railBar()
 
-      // 底部悬浮分离式毛玻璃胶囊 + 毛玻璃 FAB
-      this.bottomBar()
+          Column() {
+            this.homeSwiper()
+          }
+          .layoutWeight(1)
+          .height('100%')
+        }
+        .width('100%')
+        .height('100%')
+      } else {
+        // 内容区：笔记 / 搜索 / 更多 三个页面横滑
+        this.homeSwiper()
+
+        // 底部悬浮分离式毛玻璃胶囊 + 毛玻璃 FAB
+        this.bottomBar()
+      }
 
       // FAB 长按气泡菜单（含遮罩）
       if (this.showFabMenu) {
@@ -1254,6 +1329,109 @@ struct DesignIndex {
     }
     .width('100%')
     .height('100%')
+  }
+
+  /** 首页三页签横滑容器（宽窄形态共用）。 */
+  @Builder
+  homeSwiper() {
+    Swiper(this.swiperController) {
+      this.filesPage()
+      this.searchPage()
+      this.morePage()
+    }
+    .index(this.homeInitialTabIndex)
+    .width('100%')
+    .height('100%')
+    .indicator(false)
+    .loop(false)
+    .disableSwipe(this.showFolderDrawer || this.drawerDragDeltaVp !== 0)
+    .onGestureSwipe((_index: number, extraInfo: SwiperAnimationEvent) => {
+      // 手势滑动：滑块实时跟手并轻微收缩
+      this.swipeOffsetVp = extraInfo.currentOffset;
+      this.indicatorScale = 0.92;
+    })
+    .onAnimationStart((_index: number, targetIndex: number, _extraInfo: SwiperAnimationEvent) => {
+      // 松手/点击页签：滑块弹性归位
+      this.springIndicatorTo(targetIndex);
+    })
+    .onChange((index: number) => {
+      if (index !== this.currentTabIndex) {
+        this.springIndicatorTo(index);
+      }
+    })
+    .onAreaChange((_oldArea: Area, newArea: Area) => {
+      this.swiperWidthVp = Number(newArea.width);
+    })
+  }
+
+  // ==================== 宽屏 navigation rail ====================
+
+  /** 宽屏左侧导航栏：页签单元（激活态玻璃胶囊高亮）+ 底部 FAB。 */
+  @Builder
+  railBar() {
+    Column({ space: 6 }) {
+      ForEach(this.tabDefs, (tab: DesignTabDef, index: number) => {
+        Column({ space: 3 }) {
+          SymbolGlyph(tab.symbol)
+            .fontSize(22)
+            .fontColor([index === this.currentTabIndex ?
+              $r('app.color.design_text_primary') : $r('app.color.design_text_secondary')])
+            .width(24)
+            .height(24)
+          Text(tab.label)
+            .fontSize(10)
+            .fontWeight(index === this.currentTabIndex ? FontWeight.Bold : FontWeight.Normal)
+            .fontColor(index === this.currentTabIndex ?
+              $r('app.color.design_text_primary') : $r('app.color.design_text_secondary'))
+        }
+        .justifyContent(FlexAlign.Center)
+        .width(RAIL_ITEM_VP)
+        .height(RAIL_ITEM_VP)
+        .borderRadius(RAIL_ITEM_VP / 2)
+        .backgroundColor(index === this.currentTabIndex ?
+          $r('app.color.design_glass_pill') : Color.Transparent)
+        .border({
+          width: 1,
+          color: index === this.currentTabIndex ?
+            $r('app.color.design_glass_stroke') : Color.Transparent
+        })
+        .onClick(() => {
+          this.changeTab(index);
+        })
+      }, (tab: DesignTabDef) => tab.keyId)
+
+      // 弹性占位：FAB 沉底
+      Blank()
+
+      this.fabButton(RAIL_FAB_VP)
+    }
+    .width(RAIL_WIDTH_VP)
+    .height('100%')
+    .alignItems(HorizontalAlign.Center)
+    .padding({ top: this.topInset + 8, bottom: this.bottomInset + 12, left: 12, right: 12 })
+    .backgroundColor($r('app.color.design_glass_bg'))
+    .border({ width: { right: 1 }, color: $r('app.color.design_divider') })
+  }
+
+  /**
+   * 顶栏拖拽热区（三页共用）：置于顶栏内容层之下、列表之上，仅响应触摸不渲染视觉。
+   * 高度由各页顶栏 onAreaChange 同步；仅 2in1 目标设备参与触摸测试（其余设备 None 穿透，
+   * 保证手机/折叠屏从顶栏空白处滚动列表的行为与既有版本一致）。
+   * 玻璃视觉不在此层——顶栏内容自身以 backgroundColor 动画 + 常驻 BlurStyle 实现渐变，
+   * 避免兄弟层 height('100%') 把 wrapper Stack 撑满整页导致顶栏被居中的布局缺陷。
+   */
+  @Builder
+  topBarDragHotzone(heightVp: number) {
+    Column() {
+    }
+    .width('100%')
+    .height(heightVp)
+    .hitTestBehavior(ImmersiveWindow.isTargetDevice() ? HitTestMode.Default : HitTestMode.None)
+    .onTouch((event: TouchEvent) => {
+      if (event.type === TouchType.Down) {
+        this.startWindowMoving();
+      }
+    })
   }
 
   // ==================== 底部悬浮毛玻璃栏 ====================
@@ -1313,61 +1491,67 @@ struct DesignIndex {
       })
 
       // 右：毛玻璃悬浮 FAB（短按快速闪念笔记 / 长按气泡菜单）
-      Stack() {
-        SymbolGlyph($r('sys.symbol.plus'))
-          .fontSize(26)
-          .fontColor([$r('app.color.design_text_primary')])
-          .width(26)
-          .height(26)
-      }
-      .width(FAB_SIZE_VP)
-      .height(FAB_SIZE_VP)
-      .borderRadius(FAB_SIZE_VP / 2)
-      .backgroundColor($r('app.color.design_glass_bg'))
-      .backgroundBlurStyle(BlurStyle.Thin)
-      .border({ width: 1, color: $r('app.color.design_glass_stroke') })
-      .shadow({ radius: 28, color: $r('app.color.design_shadow'), offsetY: 10 })
-      .onClick(() => {
-        // 长按释放后的 click 由消费标志吞掉
-        if (this.fabLongPressConsumed) {
-          this.fabLongPressConsumed = false;
-          if (this.fabLongPressTimer >= 0) {
-            clearTimeout(this.fabLongPressTimer);
-            this.fabLongPressTimer = -1;
-          }
-          return;
-        }
-        if (this.showFabMenu) {
-          this.toggleFabMenu();
-          return;
-        }
-        if (this.vm.vaults.length === 0) {
-          this.openWorkspace({});
-          return;
-        }
-        this.createNoteAndJump();
-      })
-      .gesture(
-        LongPressGesture({ repeat: false, duration: 320 })
-          .onAction((_event: GestureEvent) => {
-            if (this.showFabMenu) {
-              this.toggleFabMenu();
-            } else {
-              this.fabLongPressConsumed = true;
-              this.toggleFabMenu();
-            }
-          })
-          .onActionEnd((_event: GestureEvent) => {
-            this.scheduleClearFabLongPressConsumed();
-          })
-          .onActionCancel(() => {
-            this.scheduleClearFabLongPressConsumed();
-          })
-      )
+      this.fabButton(FAB_SIZE_VP)
     }
     .width('100%')
     .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP })
     .margin({ bottom: BAR_BOTTOM_VP + this.bottomInset })
+  }
+
+  /** 毛玻璃悬浮 FAB（短按快速闪念笔记 / 长按气泡菜单）：窄屏底栏与宽屏 rail 共用。 */
+  @Builder
+  fabButton(sizeVp: number) {
+    Stack() {
+      SymbolGlyph($r('sys.symbol.plus'))
+        .fontSize(26)
+        .fontColor([$r('app.color.design_text_primary')])
+        .width(26)
+        .height(26)
+    }
+    .width(sizeVp)
+    .height(sizeVp)
+    .borderRadius(sizeVp / 2)
+    .backgroundColor($r('app.color.design_glass_bg'))
+    .backgroundBlurStyle(BlurStyle.Thin)
+    .border({ width: 1, color: $r('app.color.design_glass_stroke') })
+    .shadow({ radius: 28, color: $r('app.color.design_shadow'), offsetY: 10 })
+    .onClick(() => {
+      // 长按释放后的 click 由消费标志吞掉
+      if (this.fabLongPressConsumed) {
+        this.fabLongPressConsumed = false;
+        if (this.fabLongPressTimer >= 0) {
+          clearTimeout(this.fabLongPressTimer);
+          this.fabLongPressTimer = -1;
+        }
+        return;
+      }
+      if (this.showFabMenu) {
+        this.toggleFabMenu();
+        return;
+      }
+      if (this.vm.vaults.length === 0) {
+        this.openWorkspace({});
+        return;
+      }
+      this.createNoteAndJump();
+    })
+    .gesture(
+      LongPressGesture({ repeat: false, duration: 320 })
+        .onAction((_event: GestureEvent) => {
+          if (this.showFabMenu) {
+            this.toggleFabMenu();
+          } else {
+            this.fabLongPressConsumed = true;
+            this.toggleFabMenu();
+          }
+        })
+        .onActionEnd((_event: GestureEvent) => {
+          this.scheduleClearFabLongPressConsumed();
+        })
+        .onActionCancel(() => {
+          this.scheduleClearFabLongPressConsumed();
+        })
+    )
   }
 
   // ==================== 笔记页 ====================
@@ -1427,7 +1611,11 @@ struct DesignIndex {
         })
       }
 
-      // 悬浮顶栏（抽屉开关 + 作用域标题 + 日历/视图切换）与毛玻璃双子页签胶囊
+      // 悬浮顶栏（抽屉开关 + 作用域标题 + 日历/视图切换）与毛玻璃双子页签胶囊：
+      // 玻璃底色随主列表滚动渐变浮现（blur 常驻、tint 色弹簧动画）；
+      // 热区层垫在顶栏之下，空白处按下可拖动窗口（仅 2in1）
+      this.topBarDragHotzone(this.filesTopBarHeightVp)
+
       Column({ space: 10 }) {
         Row({ space: 10 }) {
           if (this.vm.vaults.length > 0) {
@@ -1486,7 +1674,7 @@ struct DesignIndex {
         }
         .width('100%')
         .alignItems(VerticalAlign.Center)
-        .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP })
+        .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP + this.decorAvoidWidthVp })
 
         if (this.vm.vaults.length > 0) {
           this.filesSegmentBar()
@@ -1494,8 +1682,12 @@ struct DesignIndex {
       }
       .width('100%')
       .padding({ top: this.topInset + 8, bottom: 10 })
-      .backgroundColor($r('app.color.design_glass_bg'))
+      .backgroundColor(this.filesGlassOn ?
+        $r('app.color.design_glass_bg') : Color.Transparent)
       .backgroundBlurStyle(BlurStyle.Thin)
+      .onAreaChange((_oldArea: Area, newArea: Area) => {
+        this.filesTopBarHeightVp = Number(newArea.height);
+      })
       .hitTestBehavior(HitTestMode.Transparent)
     }
     .width('100%')
@@ -1891,6 +2083,10 @@ struct DesignIndex {
         .edgeEffect(EdgeEffect.Spring)
         .contentEndOffset(CAPSULE_HEIGHT_VP + BAR_BOTTOM_VP + this.bottomInset + 24)
         .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP })
+        .onScrollIndex((first: number) => {
+          // 滚动渐变：主列表离顶后顶栏玻璃浮现，回顶渐隐（2in1 桌面观感）
+          this.updateFilesGlass(first > 0);
+        })
       }
     }
     .width('100%')
@@ -2723,6 +2919,8 @@ struct DesignIndex {
           }
         }
         .width('100%')
+        // 宽 navBar（用户拖宽分栏）下内容限宽居中，Scroll.align(Top) 提供水平居中；玻璃顶栏保持通栏
+        .constraintSize({ maxWidth: WIDE_CONTENT_MAX_VP })
         .padding({
           left: BAR_SIDE_VP,
           right: BAR_SIDE_VP,
@@ -2736,7 +2934,10 @@ struct DesignIndex {
       .scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring)
 
-      // 悬浮毛玻璃搜索栏 + 模式胶囊
+      // 悬浮毛玻璃搜索栏 + 模式胶囊：玻璃常开；热区层垫在顶栏之下，
+      // 空白处按下可拖动窗口（仅 2in1）
+      this.topBarDragHotzone(this.searchTopBarHeightVp)
+
       if (this.vm.vaults.length > 0) {
         Column({ space: 10 }) {
           Row({ space: 10 }) {
@@ -2804,9 +3005,12 @@ struct DesignIndex {
           .width('100%')
         }
         .width('100%')
-        .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP, top: this.topInset + 10, bottom: 10 })
+        .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP + this.decorAvoidWidthVp, top: this.topInset + 10, bottom: 10 })
         .backgroundColor($r('app.color.design_glass_bg'))
         .backgroundBlurStyle(BlurStyle.Thin)
+        .onAreaChange((_oldArea: Area, newArea: Area) => {
+          this.searchTopBarHeightVp = Number(newArea.height);
+        })
         .hitTestBehavior(HitTestMode.Transparent)
       }
     }
@@ -3105,7 +3309,7 @@ struct DesignIndex {
   morePage() {
     Stack({ alignContent: Alignment.Top }) {
       // 底层滚动内容区：向上滚动时穿过顶栏毛玻璃按钮下方
-      Scroll() {
+      Scroll(this.moreScroller) {
         Column({ space: 14 }) {
           // 1. 笔记快捷工具分组白卡（今日日记 / 模板库）
           this.moreToolsGroupCard()
@@ -3114,6 +3318,8 @@ struct DesignIndex {
           this.moreSettingsGroupCard()
         }
         .width('100%')
+        // 宽 navBar 下内容限宽居中（与 searchPage 一致），玻璃顶栏保持通栏
+        .constraintSize({ maxWidth: WIDE_CONTENT_MAX_VP })
         .padding({
           left: BAR_SIDE_VP,
           right: BAR_SIDE_VP,
@@ -3126,8 +3332,16 @@ struct DesignIndex {
       .align(Alignment.Top)
       .scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring)
+      .onDidScroll((_xOffset: number, _yOffset: number) => {
+        // 滚动渐变：离开顶部后玻璃顶栏浮现，回到顶部渐隐
+        this.updateMoreGlass(this.moreScroller.currentOffset().yOffset > 4);
+      })
 
       // 悬浮毛玻璃顶栏：保持简洁标题，不与下方设置卡片重复放置同步 / 设置按钮
+      // 玻璃底色随滚动渐变浮现（blur 常驻、tint 色弹簧动画）；
+      // 热区层垫在顶栏之下，空白处按下可拖动窗口（仅 2in1）
+      this.topBarDragHotzone(this.moreTopBarHeightVp)
+
       Row() {
         Text($r('app.string.design_tab_more'))
           .fontSize(24)
@@ -3137,9 +3351,13 @@ struct DesignIndex {
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
-      .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP, top: this.topInset + 10, bottom: 12 })
-      .backgroundColor($r('app.color.design_glass_bg'))
+      .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP + this.decorAvoidWidthVp, top: this.topInset + 10, bottom: 12 })
+      .backgroundColor(this.moreGlassOn ?
+        $r('app.color.design_glass_bg') : Color.Transparent)
       .backgroundBlurStyle(BlurStyle.Thin)
+      .onAreaChange((_oldArea: Area, newArea: Area) => {
+        this.moreTopBarHeightVp = Number(newArea.height);
+      })
       .hitTestBehavior(HitTestMode.Transparent)
     }
     .width('100%')
@@ -3333,10 +3551,14 @@ struct DesignIndex {
     .width('100%')
     .height('100%')
     .justifyContent(FlexAlign.End)
-    .alignItems(HorizontalAlign.End)
+    // 宽屏 FAB 位于左侧 rail 底部（菜单从 rail 左缘向上展开）；窄屏 FAB 位于右下角
+    .alignItems(this.isWide ? HorizontalAlign.Start : HorizontalAlign.End)
     .padding({
-      right: BAR_SIDE_VP,
-      bottom: BAR_BOTTOM_VP + this.bottomInset + FAB_SIZE_VP + BAR_GAP_VP + 8
+      left: this.isWide ? 12 : 0,
+      right: this.isWide ? 0 : BAR_SIDE_VP,
+      bottom: this.isWide
+        ? this.bottomInset + 12 + RAIL_FAB_VP + 8
+        : BAR_BOTTOM_VP + this.bottomInset + FAB_SIZE_VP + BAR_GAP_VP + 8
     })
     .hitTestBehavior(HitTestMode.Transparent)
   }
@@ -3410,9 +3632,76 @@ struct DesignIndex {
       // 订阅键盘高度变化：键盘弹出时按高度抬升编辑区，使编辑工具栏紧贴键盘上沿。
       this.mainWindow = win;
       win.on('keyboardHeightChange', this.keyboardCallback);
+      // PC 沉浸态三键区：读取当前三键矩形并订阅变化（隐藏标题栏后三键下沉页面区右上角）。
+      try {
+        this.updateDecorAvoid(win.getTitleButtonRect());
+      } catch (error) {
+        // 非装饰窗口（手机/折叠屏/平板）：无三键区，保持 0 无需避让。
+        const err = error as BusinessError;
+        LOG.debug(`getTitleButtonRect unsupported, code=${err.code}`);
+      }
+      try {
+        win.on('windowTitleButtonRectChange', this.titleButtonRectCallback);
+      } catch (error) {
+        const err = error as BusinessError;
+        LOG.error(`subscribe windowTitleButtonRectChange failed, code=${err.code}, message=${err.message}`);
+      }
     }).catch((error: BusinessError) => {
       LOG.error(`load window insets failed, code=${error.code}, message=${error.message}`);
     });
+  }
+
+  /**
+   * 按三键区矩形更新顶栏避让宽度。
+   * rect 位于窗口右上角：right=三键区右边界距窗口右缘的水平距离，width=三键区宽度（均 vp）。
+   * 避让宽度 = right + width + 安全间距；无装饰窗口 rect 全 0，保持 0 不避让。
+   */
+  private updateDecorAvoid(rect: window.TitleButtonRect): void {
+    const rightVp: number = Number(rect.right) || 0;
+    const widthVp: number = Number(rect.width) || 0;
+    const avoidVp: number = rightVp + widthVp > 0 ? rightVp + widthVp + DECOR_AVOID_GAP_VP : 0;
+    if (avoidVp !== this.decorAvoidWidthVp) {
+      LOG.info(`decor avoid width updated: ${avoidVp}vp (right=${rightVp}, width=${widthVp})`);
+      this.decorAvoidWidthVp = avoidVp;
+    }
+  }
+
+  /** 笔记页顶栏玻璃渐变：值变化时弹簧过渡（禁 0ms 硬切）。 */
+  private updateFilesGlass(on: boolean): void {
+    if (on === this.filesGlassOn) {
+      return;
+    }
+    this.getUIContext().animateTo({ curve: curves.springMotion(0.4, 0.9) }, (): void => {
+      this.filesGlassOn = on;
+    });
+  }
+
+  /** 更多页顶栏玻璃渐变：值变化时弹簧过渡（禁 0ms 硬切）。 */
+  private updateMoreGlass(on: boolean): void {
+    if (on === this.moreGlassOn) {
+      return;
+    }
+    this.getUIContext().animateTo({ curve: curves.springMotion(0.4, 0.9) }, (): void => {
+      this.moreGlassOn = on;
+    });
+  }
+
+  /**
+   * 2in1 沉浸态：顶栏空白热区按下拖动自由窗口（startMoving 后系统接管移动）。
+   * 仅 2in1 目标设备调用；非自由窗口形态由 catch 静默降级。
+   */
+  private startWindowMoving(): void {
+    if (!ImmersiveWindow.isTargetDevice() || this.mainWindow === undefined) {
+      return;
+    }
+    try {
+      this.mainWindow.startMoving().catch((error: BusinessError): void => {
+        LOG.debug(`startMoving ignored, code=${error.code}, message=${error.message}`);
+      });
+    } catch (error) {
+      const err = error as BusinessError;
+      LOG.debug(`startMoving failed, code=${err.code}, message=${err.message}`);
+    }
   }
 
   /** 切换页签：驱动 Swiper 并让滑块弹性滑向目标。 */
@@ -3442,7 +3731,7 @@ struct DesignIndex {
     }
   }
 
-  /** 打开页内工作台子视图：处理携带参数后切换 viewMode（无 router 跳转）。 */
+  /** 打开工作台目的地：处理携带参数；空栈压栈（窄屏全屏 / 宽屏占位分栏），已挂载仅更新状态。 */
   private openWorkspace(params: Record<string, Object>): void {
     this.showFolderDrawer = false;
     this.drawerDragDeltaVp = 0;
@@ -3451,24 +3740,39 @@ struct DesignIndex {
     if (openPath.length > 0) {
       this.vm.openNote(openPath);
     }
-    // 启动动作（templates 等）经 launchAction 传入工作台，由其在挂载时消费。
+    // 启动动作（templates 等）经 launchSignal 传入工作台：首次挂载由 aboutToAppear 消费，
+    // Split 分栏常驻时由 WorkspaceView 的 @Monitor('launchSignal.seq') 响应。
     const actionRaw: Object | undefined = params['action'];
-    this.workspaceLaunchAction = typeof actionRaw === 'string' ? actionRaw : '';
-    DesignMotion.animatePage(this.getUIContext(), () => {
-      this.viewMode = DesignViewMode.WORKSPACE;
-    });
+    this.workspaceLaunchSignal.request(typeof actionRaw === 'string' ? actionRaw : '');
+    if (this.navPathStack.size() === 0) {
+      this.navPathStack.pushPathByName('workspace', undefined);
+    }
   }
 
-  /** 退出工作台返回首页：复位键盘态与启动动作并恢复会话（仓库/笔记/图谱/搜索）。 */
+  /** 退出工作台：窄屏弹栈回首页并恢复会话；宽屏 Split 常驻分栏，仅关闭笔记回到空态占位。 */
   private exitWorkspace(): void {
     this.setEditorKeyboardMode(false);
-    this.workspaceLaunchAction = '';
+    this.workspaceLaunchSignal.request('');
+    if (this.isWide) {
+      this.vm.closeNote();
+      this.refreshDerivedViews();
+      return;
+    }
     this.homeInitialTabIndex = this.currentTabIndex;
     this.homeInitialSubTab = this.filesSegment;
-    DesignMotion.animatePage(this.getUIContext(), () => {
-      this.viewMode = DesignViewMode.HOME;
-    });
+    this.navPathStack.pop();
     this.refreshAfterReturn();
+  }
+
+  /** 收起工作台聚焦首页（标签搜索等场景）：窄屏弹栈；宽屏分栏常驻，保留编辑现场仅切页签。 */
+  private collapseWorkspaceToHome(): void {
+    this.setEditorKeyboardMode(false);
+    if (!this.isWide && this.navPathStack.size() > 0) {
+      this.homeInitialTabIndex = this.currentTabIndex;
+      this.homeInitialSubTab = this.filesSegment;
+      this.navPathStack.pop();
+      this.refreshAfterReturn();
+    }
   }
 
   /**
@@ -3485,7 +3789,7 @@ struct DesignIndex {
 
   /** NONE 避让是否生效（页面不被压缩，需手动让出键盘高度）。 */
   private noneAvoidActive(): boolean {
-    return this.editorKeyboardMode && this.viewMode === DesignViewMode.WORKSPACE && !this.isWide;
+    return this.editorKeyboardMode && this.navPathStack.size() > 0 && !this.isWide;
   }
 
   /** 首页路由参数是否已处理（防重入）。 */
@@ -3545,9 +3849,6 @@ struct DesignIndex {
     }
     AbilityContextHolder.pendingShortcutAction = '';
     if (action === 'quick_note') {
-      if (this.viewMode === DesignViewMode.WORKSPACE) {
-        this.exitWorkspace();
-      }
       this.createNoteAndJump();
       return;
     }
@@ -3556,9 +3857,7 @@ struct DesignIndex {
       return;
     }
     if (action === 'search') {
-      if (this.viewMode === DesignViewMode.WORKSPACE) {
-        this.exitWorkspace();
-      }
+      this.collapseWorkspaceToHome();
       this.changeTab(1);
     }
   }
@@ -3579,7 +3878,7 @@ struct DesignIndex {
         this.toast($r('app.string.msg_external_read_failed'));
         return;
       }
-      if (this.viewMode !== DesignViewMode.WORKSPACE) {
+      if (this.navPathStack.size() === 0) {
         this.openWorkspace({});
       }
     };
@@ -4485,6 +4784,7 @@ struct DesignIndex {
     try {
       const hasSync: boolean = request.withSync && request.serverUrl.trim().length > 0;
       await this.vm.createVault(request.name, !hasSync && !shouldImportExternal);
+      this.ensureSplitWorkspace();
       await this.applyCreateSyncConfig(request);
       if (shouldImportExternal && this.vm.isExternalMode) {
         await this.finishImportExternal(editAfterImport);
