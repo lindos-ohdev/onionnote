@@ -2,7 +2,7 @@ import { describe, it, expect } from '@ohos/hypium';
 import { MdBlockType, MdInlineType, MdListItem } from '@ohos/domain';
 import { MarkdownParser } from '../main/ets/parser/MarkdownParser';
 import { DataViewQuery } from '../main/ets/parser/DataViewQuery';
-import { SearchTextParser } from '../main/ets/parser/SearchTextParser';
+import { HighlightSegment, SearchTextParser } from '../main/ets/parser/SearchTextParser';
 import { TaskMetadata } from '../main/ets/parser/TaskMetadata';
 import { MdInlineFlattener } from '../main/ets/render/MdInlineFlattener';
 import { MermaidFlow } from '../main/ets/render/MermaidFlow';
@@ -190,6 +190,62 @@ export default function markdownParserTest() {
       // 嵌套标签可作子句。
       const nested = SearchTextParser.parse('tag:#项目/进行中');
       expect(nested.tagGroups[0][0]).assertEqual('项目/进行中');
+    });
+
+    it('parsesCompoundFullTextQueryAndHighlightSegments', 0, () => {
+      // 默认空格 AND + 显式 AND
+      const spaceAnd = SearchTextParser.parse('欢迎 同步');
+      expect(spaceAnd.termGroups.length).assertEqual(2);
+      expect(spaceAnd.termGroups[0][0].text).assertEqual('欢迎');
+      expect(spaceAnd.termGroups[1][0].text).assertEqual('同步');
+
+      // OR 结合：A B OR C -> A AND (B OR C)
+      const mixedOr = SearchTextParser.parse('欢迎 日记 OR 周报');
+      expect(mixedOr.termGroups.length).assertEqual(2);
+      expect(mixedOr.termGroups[0].length).assertEqual(1);
+      expect(mixedOr.termGroups[0][0].text).assertEqual('欢迎');
+      expect(mixedOr.termGroups[1].length).assertEqual(2);
+      expect(mixedOr.termGroups[1][0].text).assertEqual('日记');
+      expect(mixedOr.termGroups[1][1].text).assertEqual('周报');
+
+      // -tag:#x 与 -词、英文/中文引号短语、path:/-path:、未闭合尾引号与孤立 -/悬空 OR
+      const complex = SearchTextParser.parse('OR 笔记 -"待办 清单" “工作 流” -过期 path:日记/2026 -path:Templates - #工作 "未闭合 短语');
+      expect(complex.termGroups.length).assertEqual(3);
+      expect(complex.termGroups[0][0].text).assertEqual('笔记');
+      expect(complex.termGroups[1][0].text).assertEqual('工作 流');
+      expect(complex.termGroups[1][0].exact).assertTrue();
+      expect(complex.termGroups[2][0].text).assertEqual('未闭合 短语');
+      expect(complex.termGroups[2][0].exact).assertTrue();
+      expect(complex.termExcludes.length).assertEqual(2);
+      expect(complex.termExcludes[0].text).assertEqual('待办 清单');
+      expect(complex.termExcludes[0].exact).assertTrue();
+      expect(complex.termExcludes[1].text).assertEqual('过期');
+      expect(complex.pathFilters.length).assertEqual(1);
+      expect(complex.pathFilters[0]).assertEqual('日记/2026');
+      expect(complex.pathExcludes.length).assertEqual(1);
+      expect(complex.pathExcludes[0]).assertEqual('Templates');
+      expect(complex.tagGroups.length).assertEqual(1);
+      expect(complex.tagGroups[0][0]).assertEqual('工作');
+
+      // highlightTerms 去重 + splitHighlightSegments 多词高亮（大小写不敏感、长词优先、无命中）
+      const hlTerms: string[] = SearchTextParser.parse('欢迎 同步 欢迎').highlightTerms();
+      expect(hlTerms.length).assertEqual(2);
+      const segs: HighlightSegment[] = SearchTextParser.splitHighlightSegments('欢迎使用 WebDAV 同步笔记', ['Web', 'WebDAV', '同步']);
+      expect(segs.length).assertEqual(5);
+      expect(segs[0].text).assertEqual('欢迎使用 ');
+      expect(segs[0].hit).assertFalse();
+      expect(segs[1].text).assertEqual('WebDAV');
+      expect(segs[1].hit).assertTrue();
+      expect(segs[2].text).assertEqual(' ');
+      expect(segs[2].hit).assertFalse();
+      expect(segs[3].text).assertEqual('同步');
+      expect(segs[3].hit).assertTrue();
+      expect(segs[4].text).assertEqual('笔记');
+      expect(segs[4].hit).assertFalse();
+
+      const noHit: HighlightSegment[] = SearchTextParser.splitHighlightSegments('普通文本', ['不存在']);
+      expect(noHit.length).assertEqual(1);
+      expect(noHit[0].hit).assertFalse();
     });
 
     it('parsesListAndTask', 0, () => {

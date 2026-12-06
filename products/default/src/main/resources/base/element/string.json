@@ -854,7 +854,7 @@
     },
     {
       "name": "design_search_hint",
-      "value": "搜索笔记、标签、双链…"
+      "value": "搜索正文（空格组合、OR、-排除、#标签）…"
     },
     {
       "name": "design_graph_hint",
@@ -1274,7 +1274,7 @@
     },
     {
       "name": "design_search_full_hint",
-      "value": "输入关键词检索笔记标题与正文"
+      "value": "支持空格组合（如 词A 词B）、OR、-排除、\"精确短语\" 与 #标签"
     },
     {
       "name": "external_preview_badge",

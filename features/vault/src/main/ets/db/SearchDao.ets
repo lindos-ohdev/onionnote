@@ -1,61 +1,80 @@
 import { relationalStore } from '@kit.ArkData';
 import { common } from '@kit.AbilityKit';
-import { SearchHit, SearchQuery } from '@ohos/domain';
+import { SearchHit, SearchQuery, SearchTerm } from '@ohos/domain';
 import { ParsedSearchText, SearchTextParser } from '@ohos/markdown';
 import { DbHelper } from './DbHelper';
 import { Tokenizer } from '../indexer/Tokenizer';
 
 /**
  * 全文检索。
- * 优先使用 FTS5 虚表（MATCH），平台不支持时退化为 LIKE 扫描。
+ * 优先使用 FTS5 虚表（MATCH）+ 块级精准校验（支持空格组合 AND / OR / -排除 / 引号短语 / path: / #标签），
+ * 平台不支持 FTS5 或 FTS 未覆盖路径字段时退化为块级 LIKE 扫描。
  */
 export class SearchDao {
   /** 片段补齐时按笔记主键分批查询的批大小。 */
   private static readonly SNIPPET_BATCH: number = 200;
+  /** 片段 SQL 检索最多拼接的高亮词数量，防参数过多。 */
+  private static readonly MAX_SNIPPET_TERMS: number = 8;
 
   /** 执行检索。 */
   public static async search(context: common.Context, vaultId: number,
     query: SearchQuery): Promise<SearchHit[]> {
-    // 解析搜索框标签子句（tag:#x / -tag:#y / AND / OR），剩余文本作关键词。
+    // 解析搜索框组合语法（空格 AND / OR / -排除 / 引号短语 / path: / #标签）。
     const parsed: ParsedSearchText = SearchTextParser.parse(query.text);
     query.text = parsed.keyword;
+    query.termGroups = parsed.termGroups;
+    query.termExcludes = parsed.termExcludes;
+    query.pathFilters = parsed.pathFilters;
+    query.pathExcludes = parsed.pathExcludes;
     query.tagGroups = parsed.tagGroups;
     query.tagExcludes = parsed.tagExcludes;
-    const keyword: string = query.text.trim();
-    if (keyword.length === 0 && query.tag.length === 0 &&
-      query.tagGroups.length === 0 && query.tagExcludes.length === 0 &&
-      query.propKey.length === 0 && query.propValue.length === 0) {
+
+    const hasPositiveTerms: boolean = query.termGroups.length > 0;
+    const hasAnyCondition: boolean = hasPositiveTerms ||
+      query.termExcludes.length > 0 ||
+      query.path.length > 0 ||
+      query.pathFilters.length > 0 ||
+      query.pathExcludes.length > 0 ||
+      query.tag.length > 0 ||
+      query.tagGroups.length > 0 ||
+      query.tagExcludes.length > 0 ||
+      query.propKey.length > 0 ||
+      query.propValue.length > 0;
+    if (!hasAnyCondition) {
       return [];
     }
+
+    const highlightTerms: string[] = parsed.highlightTerms();
+    const ftsExpr: string = Tokenizer.buildQueryFtsExpression(query.termGroups);
     let hits: SearchHit[] = [];
-    // 关键词非空但分词后 MATCH 表达式为空（如纯标点）时跳过 FTS，
-    // 否则 searchByFts 会退化为 WHERE 1 = 1，把仓库全部笔记误判为关键词命中。
-    if (DbHelper.isFtsReady() &&
-      (keyword.length === 0 || Tokenizer.buildMatchExpression(keyword).length > 0)) {
+
+    // 平台支持 FTS5 且（无正向词 或 能产出有效 FTS 表达式）时优先走 FTS5 + 块级精准校验；
+    // 若正向词仅命中 path（未写入 note_fts），FTS 返回 0 后由 searchByLike 兜底。
+    if (DbHelper.isFtsReady() && (!hasPositiveTerms || ftsExpr.length > 0)) {
       try {
-        hits = await SearchDao.searchByFts(vaultId, query);
+        hits = await SearchDao.searchByFts(vaultId, query, ftsExpr);
       } catch (error) {
         hits = [];
       }
-      if (hits.length > 0 || keyword.length === 0) {
-        await SearchDao.fillSnippets(vaultId, hits, keyword);
+      if (hits.length > 0 || !hasPositiveTerms) {
+        await SearchDao.fillSnippets(hits, highlightTerms);
         await SearchDao.fillPropSnippets(hits, query);
         return hits;
       }
     }
+
     const fallback: SearchHit[] = await SearchDao.searchByLike(vaultId, query);
-    await SearchDao.fillSnippets(vaultId, fallback, keyword);
+    await SearchDao.fillSnippets(fallback, highlightTerms);
     await SearchDao.fillPropSnippets(fallback, query);
     return fallback;
   }
 
-  private static async searchByFts(vaultId: number, query: SearchQuery): Promise<SearchHit[]> {
+  private static async searchByFts(vaultId: number, query: SearchQuery,
+    expression: string): Promise<SearchHit[]> {
     const store = await DbHelper.getStore();
-    const expression: string = Tokenizer.buildMatchExpression(query.text);
     const args: Array<relationalStore.ValueType> = [];
     let sql: string = 'SELECT n.id, n.path, n.title FROM note_fts f JOIN note n ON n.id = f.rowid ';
     if (expression.length > 0) {
-      // 表级 MATCH 同时覆盖标题与正文两列；FTS5 不允许两列 MATCH 以 OR 连接。
       sql += 'WHERE note_fts MATCH ? ';
       args.push(expression);
     } else {
@@ -63,14 +82,11 @@ export class SearchDao {
     }
     sql += 'AND n.vault_id = ? ';
     args.push(vaultId);
-    if (query.path.length > 0) {
-      sql += 'AND n.path LIKE ? ';
-      args.push(`%${query.path}%`);
-    }
+    sql = SearchDao.appendPathFilters(sql, args, query, 'n.path');
+    sql = SearchDao.appendTermFilters(sql, args, query, 'n.title', 'n.path', 'n.id');
     sql = SearchDao.appendTagFilters(sql, args, query, 'n.id');
     sql = SearchDao.appendPropFilter(sql, args, query, 'n');
-    // 有关键词时按 BM25 相关度排序（标题权重 10 倍于正文词），同分按最近修改；
-    // 无关键词（仅标签/属性过滤）时按最近修改。
+    // 有 FTS 匹配时按 BM25 相关度排序（标题权重 10 倍于正文词），同分按最近修改；否则按最近修改。
     sql += expression.length > 0 ? 'ORDER BY bm25(note_fts, 10.0, 1.0) ASC, n.mtime DESC LIMIT ?' :
       'ORDER BY n.mtime DESC LIMIT ?';
     args.push(query.limit);
@@ -92,18 +108,10 @@ export class SearchDao {
 
   private static async searchByLike(vaultId: number, query: SearchQuery): Promise<SearchHit[]> {
     const store = await DbHelper.getStore();
-    const keyword: string = query.text.trim();
     const args: Array<relationalStore.ValueType> = [vaultId];
     let sql: string = 'SELECT id, path, title FROM note WHERE vault_id = ? ';
-    if (keyword.length > 0) {
-      sql += 'AND (title LIKE ? OR path LIKE ?) ';
-      args.push(`%${keyword}%`);
-      args.push(`%${keyword}%`);
-    }
-    if (query.path.length > 0) {
-      sql += 'AND path LIKE ? ';
-      args.push(`%${query.path}%`);
-    }
+    sql = SearchDao.appendPathFilters(sql, args, query, 'path');
+    sql = SearchDao.appendTermFilters(sql, args, query, 'title', 'path', 'id');
     sql = SearchDao.appendTagFilters(sql, args, query, 'id');
     sql = SearchDao.appendPropFilter(sql, args, query, '');
     sql += 'ORDER BY mtime DESC LIMIT ?';
@@ -122,6 +130,69 @@ export class SearchDao {
     }
     result.close();
     return hits;
+  }
+
+  /** 拼接路径筛选与排除子句（query.path + pathFilters + pathExcludes）。 */
+  private static appendPathFilters(sql: string, args: Array<relationalStore.ValueType>,
+    query: SearchQuery, pathCol: string): string {
+    let result: string = sql;
+    if (query.path.length > 0) {
+      result += `AND ${pathCol} LIKE ? ESCAPE '\\' `;
+      args.push(`%${SearchDao.escapeLike(query.path)}%`);
+    }
+    for (const p of query.pathFilters) {
+      result += `AND ${pathCol} LIKE ? ESCAPE '\\' `;
+      args.push(`%${SearchDao.escapeLike(p)}%`);
+    }
+    for (const ex of query.pathExcludes) {
+      result += `AND ${pathCol} NOT LIKE ? ESCAPE '\\' `;
+      args.push(`%${SearchDao.escapeLike(ex)}%`);
+    }
+    return result;
+  }
+
+  /**
+   * 拼接组合关键词精准校验子句（标题 / 路径 / 块正文任一命中）：
+   * - termGroups：组内 OR、组间 AND；
+   * - termExcludes：任意命中即排除（含标题、路径、所有正文块）。
+   */
+  private static appendTermFilters(sql: string, args: Array<relationalStore.ValueType>,
+    query: SearchQuery, titleCol: string, pathCol: string, idCol: string): string {
+    let result: string = sql;
+    for (const group of query.termGroups) {
+      if (group.length === 0) {
+        continue;
+      }
+      const orSql: string[] = [];
+      for (const term of group) {
+        const cleaned: string = term.text.trim();
+        if (cleaned.length === 0) {
+          continue;
+        }
+        const pattern: string = `%${SearchDao.escapeLike(cleaned)}%`;
+        orSql.push(`(${titleCol} LIKE ? ESCAPE '\\' OR ${pathCol} LIKE ? ESCAPE '\\' ` +
+          `OR EXISTS (SELECT 1 FROM block b WHERE b.note_id = ${idCol} AND b.block_text LIKE ? ESCAPE '\\'))`);
+        args.push(pattern);
+        args.push(pattern);
+        args.push(pattern);
+      }
+      if (orSql.length > 0) {
+        result += `AND (${orSql.join(' OR ')}) `;
+      }
+    }
+    for (const ex of query.termExcludes) {
+      const cleaned: string = ex.text.trim();
+      if (cleaned.length === 0) {
+        continue;
+      }
+      const pattern: string = `%${SearchDao.escapeLike(cleaned)}%`;
+      result += `AND NOT (${titleCol} LIKE ? ESCAPE '\\' OR ${pathCol} LIKE ? ESCAPE '\\' ` +
+        `OR EXISTS (SELECT 1 FROM block b WHERE b.note_id = ${idCol} AND b.block_text LIKE ? ESCAPE '\\')) `;
+      args.push(pattern);
+      args.push(pattern);
+      args.push(pattern);
+    }
+    return result;
   }
 
   /**
@@ -173,17 +244,25 @@ export class SearchDao {
     return result;
   }
 
-  /** 用块索引补齐命中片段（单次批量查询，避免逐条命中各查一次）。 */
-  private static async fillSnippets(vaultId: number, hits: SearchHit[], keyword: string): Promise<void> {
-    if (keyword.length === 0 || hits.length === 0) {
+  /** 用块索引补齐命中片段：同块多词命中优先，分散在不同段落时自动拼接多处上下文。 */
+  private static async fillSnippets(hits: SearchHit[], highlightTerms: string[]): Promise<void> {
+    if (highlightTerms.length === 0 || hits.length === 0) {
       return;
     }
+    const terms: string[] = highlightTerms.slice(0, SearchDao.MAX_SNIPPET_TERMS);
+    const lowerTerms: string[] = terms.map((t: string): string => t.toLowerCase());
     const store = await DbHelper.getStore();
     const byNote: Map<number, SearchHit> = new Map<number, SearchHit>();
+    const blocksByNote: Map<number, string[]> = new Map<number, string[]>();
     for (const hit of hits) {
       byNote.set(hit.noteId, hit);
+      blocksByNote.set(hit.noteId, []);
     }
-    const pattern: string = `%${SearchDao.escapeLike(keyword)}%`;
+    const likeParts: string[] = [];
+    for (let i: number = 0; i < terms.length; i++) {
+      likeParts.push("block_text LIKE ? ESCAPE '\\'");
+    }
+    const orClause: string = likeParts.join(' OR ');
     const ids: number[] = Array.from(byNote.keys());
     for (let start: number = 0; start < ids.length; start += SearchDao.SNIPPET_BATCH) {
       const batch: number[] = ids.slice(start, start + SearchDao.SNIPPET_BATCH);
@@ -192,20 +271,108 @@ export class SearchDao {
       for (const id of batch) {
         args.push(id);
       }
-      args.push(pattern);
+      for (const term of terms) {
+        args.push(`%${SearchDao.escapeLike(term)}%`);
+      }
       const result = await store.querySql(
         `SELECT note_id, block_text FROM block WHERE note_id IN (${marks}) ` +
-        `AND block_text LIKE ? ESCAPE '\\' ORDER BY note_id, ordinal`, args);
+        `AND (${orClause}) ORDER BY note_id, ordinal`, args);
       if (result.goToFirstRow()) {
         do {
-          const hit: SearchHit | undefined = byNote.get(result.getLong(0));
-          if (hit !== undefined && hit.snippet.length === 0) {
-            hit.snippet = result.getString(1);
+          const noteId: number = result.getLong(0);
+          const list: string[] | undefined = blocksByNote.get(noteId);
+          if (list !== undefined && list.length < 30) {
+            list.push(result.getString(1));
           }
         } while (result.goToNextRow());
       }
       result.close();
     }
+
+    for (const hit of hits) {
+      if (hit.snippet.length > 0) {
+        continue;
+      }
+      const blocks: string[] | undefined = blocksByNote.get(hit.noteId);
+      if (blocks === undefined || blocks.length === 0) {
+        continue;
+      }
+      hit.snippet = SearchDao.pickBestSnippet(blocks, lowerTerms);
+    }
+  }
+
+  /**
+   * 为单篇笔记挑选最能体现多词命中的摘要：
+   * 1. 若存在同一块内命中多个词的段落，优先选覆盖词数最多且最早出现的块；
+   * 2. 若命中词分散在不同段落，取前 2 个不同词的最早命中块裁剪窗口并以 ` ··· ` 拼接。
+   */
+  private static pickBestSnippet(blocks: string[], lowerTerms: string[]): string {
+    let bestBlock: string = blocks[0];
+    let bestCover: number = 0;
+    let bestFirstTerm: string = lowerTerms[0];
+    const firstBlockForTerm: Map<string, string> = new Map<string, string>();
+
+    for (const blockText of blocks) {
+      const lowerBlock: string = blockText.toLowerCase();
+      let cover: number = 0;
+      let firstTermInBlock: string = '';
+      for (const term of lowerTerms) {
+        if (lowerBlock.includes(term)) {
+          cover++;
+          if (firstTermInBlock.length === 0) {
+            firstTermInBlock = term;
+          }
+          if (!firstBlockForTerm.has(term)) {
+            firstBlockForTerm.set(term, blockText);
+          }
+        }
+      }
+      if (cover > bestCover) {
+        bestCover = cover;
+        bestBlock = blockText;
+        if (firstTermInBlock.length > 0) {
+          bestFirstTerm = firstTermInBlock;
+        }
+      }
+    }
+
+    if (bestCover >= 2 || firstBlockForTerm.size <= 1) {
+      return SearchDao.extractWindow(bestBlock, bestFirstTerm, 96);
+    }
+
+    const parts: string[] = [];
+    for (const term of lowerTerms) {
+      const blk: string | undefined = firstBlockForTerm.get(term);
+      if (blk === undefined) {
+        continue;
+      }
+      parts.push(SearchDao.extractWindow(blk, term, 48));
+      if (parts.length >= 2) {
+        break;
+      }
+    }
+    return parts.join(' ··· ');
+  }
+
+  /** 围绕首个命中词裁剪上下文窗口，过长文本避免前置省略把命中词裁出 2 行预览之外。 */
+  private static extractWindow(text: string, lowerTerm: string, maxLen: number): string {
+    const clean: string = text.replace(/\s+/g, ' ').trim();
+    if (clean.length <= maxLen) {
+      return clean;
+    }
+    const idx: number = clean.toLowerCase().indexOf(lowerTerm);
+    if (idx < 0) {
+      return `${clean.substring(0, maxLen)}…`;
+    }
+    const half: number = Math.floor((maxLen - lowerTerm.length) / 2);
+    let start: number = Math.max(0, idx - half);
+    let end: number = Math.min(clean.length, start + maxLen);
+    if (end - start < maxLen && start > 0) {
+      start = Math.max(0, end - maxLen);
+    }
+    const prefix: string = start > 0 ? '…' : '';
+    const suffix: string = end < clean.length ? '…' : '';
+    return `${prefix}${clean.substring(start, end)}${suffix}`;
   }
 
   /** 转义 LIKE 通配符，使用户输入的 % _ \ 按字面匹配。 */

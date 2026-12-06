@@ -1,5 +1,6 @@
 import { DesignMotion } from '@ohos/common';
 import { SearchHit, TagRef } from '@ohos/domain';
+import { HighlightSegment, SearchTextParser } from '@ohos/markdown';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
 import { SearchViewModel, TagSortMode } from '../../viewmodel/SearchViewModel';
 
@@ -254,14 +255,29 @@ export struct SearchOverlay {
       ForEach(this.searchVm.hits, (hit: SearchHit) => {
         ListItem() {
           Column() {
-            Text(hit.title)
+            Text() {
+              ForEach(SearchTextParser.splitHighlightSegments(hit.title, this.overlayHighlightTerms()),
+                (seg: HighlightSegment) => {
+                  Span(seg.text)
+                    .fontColor(seg.hit ? $r('app.color.design_accent') : $r('app.color.design_text_primary'))
+                    .fontWeight(seg.hit ? FontWeight.Bold : FontWeight.Medium)
+                }, (seg: HighlightSegment, index: number): string => `ot_${index}_${seg.hit}_${seg.text}`)
+            }
               .fontSize(15)
               .fontWeight(FontWeight.Medium)
-              .fontColor($r('app.color.design_text_primary'))
               .width('100%')
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
-            Text(hit.snippet.length > 0 ? hit.snippet : hit.path)
+            Text() {
+              ForEach(SearchTextParser.splitHighlightSegments(
+                (hit.snippet.length > 0 ? hit.snippet : hit.path).replace(/\n/g, ' '),
+                this.overlayHighlightTerms()),
+                (seg: HighlightSegment) => {
+                  Span(seg.text)
+                    .fontColor(seg.hit ? $r('app.color.design_accent') : $r('app.color.design_text_secondary'))
+                    .fontWeight(seg.hit ? FontWeight.Bold : FontWeight.Normal)
+                }, (seg: HighlightSegment, index: number): string => `ob_${index}_${seg.hit}_${seg.text}`)
+            }
               .fontSize(12)
               .fontColor($r('app.color.design_text_secondary'))
               .width('100%')
@@ -273,15 +289,44 @@ export struct SearchOverlay {
           .alignItems(HorizontalAlign.Start)
           .padding({ left: 14, right: 14, top: 10, bottom: 10 })
           .borderRadius(14)
+          .hoverEffect(HoverEffect.Highlight)
           .onClick(() => {
             this.onOpenNote(hit.path);
           })
         }
-      }, (hit: SearchHit): string => `hit_${hit.path}`)
+      }, (hit: SearchHit): string => `hit_${this.searchVm.keyword}_${hit.path}`)
     }
     .layoutWeight(1)
     .width('100%')
     .padding(6)
+  }
+
+  /** 提取浮层高亮词列表（全文模式走组合语法解析，属性模式取键值）。 */
+  private overlayHighlightTerms(): string[] {
+    const trimmed: string = this.searchVm.keyword.trim();
+    if (trimmed.length === 0) {
+      return [];
+    }
+    if (this.searchVm.searchMode === 2) {
+      const colon: number = trimmed.indexOf(':');
+      if (colon >= 0) {
+        const parts: string[] = [];
+        const k: string = trimmed.substring(0, colon).trim();
+        const v: string = trimmed.substring(colon + 1).trim();
+        if (k.length > 0) {
+          parts.push(k);
+        }
+        if (v.length > 0) {
+          parts.push(v);
+        }
+        return parts;
+      }
+      return [trimmed];
+    }
+    if (this.searchVm.searchMode === 1) {
+      return [];
+    }
+    return SearchTextParser.parse(trimmed).highlightTerms();
   }
 
   /** 搜索框占位文案（按模式）。 */

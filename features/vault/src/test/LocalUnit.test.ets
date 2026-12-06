@@ -1,5 +1,5 @@
 import { describe, it, expect } from '@ohos/hypium';
-import { BookmarkCodec, BookmarkDocument, BookmarkMergeResult } from '@ohos/domain';
+import { BookmarkCodec, BookmarkDocument, BookmarkMergeResult, SearchTerm } from '@ohos/domain';
 import { FuzzyMatcher } from '../main/ets/manager/FuzzyMatcher';
 import { Tokenizer } from '../main/ets/indexer/Tokenizer';
 import { LinkRewriter } from '../main/ets/manager/LinkRewriter';
@@ -25,6 +25,42 @@ export default function vaultUtilTest() {
 
     it('buildsTerms', 0, () => {
       expect(Tokenizer.buildTerms('Hello World')).assertEqual('hello world');
+    });
+
+    it('buildsCompoundQueryFtsExpressionsWithoutIsolatedTrailingCjk', 0, () => {
+      // 中文双字词不产出孤立尾字（防止「欢迎 同步」生成孤立「迎」导致零命中）
+      const tokensA: string[] = Tokenizer.tokenizeQueryTerm('欢迎');
+      expect(tokensA.length).assertEqual(1);
+      expect(tokensA[0]).assertEqual('"欢迎"');
+
+      // 三字中文词产出连续二元组
+      const tokens3: string[] = Tokenizer.tokenizeQueryTerm('笔记本');
+      expect(tokens3.length).assertEqual(2);
+      expect(tokens3[0]).assertEqual('"笔记"');
+      expect(tokens3[1]).assertEqual('"记本"');
+
+      // 单字中文词前缀通配
+      const tokens1: string[] = Tokenizer.tokenizeQueryTerm('书');
+      expect(tokens1.length).assertEqual(1);
+      expect(tokens1[0]).assertEqual('"书"*');
+
+      // FTS5 保留字安全转义
+      const kwTokens: string[] = Tokenizer.tokenizeQueryTerm('NOT');
+      expect(kwTokens[0]).assertEqual('"not"*');
+
+      // 组间 AND + 组内 OR
+      const expr: string = Tokenizer.buildQueryFtsExpression([
+        [new SearchTerm('欢迎')],
+        [new SearchTerm('同步'), new SearchTerm('webdav')]
+      ]);
+      expect(expr).assertEqual('"欢迎" AND ("同步" OR "webdav"*)');
+
+      // 纯标点组跳过 FTS 过滤（交由 SQL 精准校验）
+      const punctExpr: string = Tokenizer.buildQueryFtsExpression([
+        [new SearchTerm('欢迎')],
+        [new SearchTerm('???')]
+      ]);
+      expect(punctExpr).assertEqual('"欢迎"');
     });
 
     it('matchesSubstring', 0, () => {

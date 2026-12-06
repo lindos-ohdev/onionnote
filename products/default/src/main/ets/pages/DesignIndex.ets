@@ -4,6 +4,7 @@ import { picker } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { SyncState, TagRef } from '@ohos/domain';
 import { DesignMotion, Logger, MoreDotsIcon } from '@ohos/common';
+import { HighlightSegment, SearchTextParser } from '@ohos/markdown';
 import { SettingsSheet, SettingsSheetMode } from '../view/design/SettingsSheet';
 import { SyncSettingsSheet } from '../view/design/SyncSettingsSheet';
 import { TrashSheet } from '../view/design/TrashSheet';
@@ -88,27 +89,19 @@ class DesignModeChip {
   }
 }
 
-// ===== 搜索页：命中结果（头/命中/尾 三段高亮拼接） =====
+// ===== 搜索页：命中结果（支持多关键词同时高亮） =====
 class DesignSearchRow {
   keyId: string;
   path: string;
-  titleHead: string;
-  titleHit: string;
-  titleTail: string;
-  bodyHead: string;
-  bodyHit: string;
-  bodyTail: string;
+  titleSegments: HighlightSegment[];
+  bodySegments: HighlightSegment[];
 
-  constructor(keyId: string, path: string, titleHead: string, titleHit: string, titleTail: string,
-    bodyHead: string, bodyHit: string, bodyTail: string) {
+  constructor(keyId: string, path: string, titleSegments: HighlightSegment[],
+    bodySegments: HighlightSegment[]) {
     this.keyId = keyId;
     this.path = path;
-    this.titleHead = titleHead;
-    this.titleHit = titleHit;
-    this.titleTail = titleTail;
-    this.bodyHead = bodyHead;
-    this.bodyHit = bodyHit;
-    this.bodyTail = bodyTail;
+    this.titleSegments = titleSegments;
+    this.bodySegments = bodySegments;
   }
 }
 
@@ -176,21 +169,32 @@ class DesignBubbleAction {
   }
 }
 
-/** 按关键词把文本拆为「头/命中/尾」三段（未命中时命中段为空串）。 */
-function splitHighlight(source: string, keyword: string): string[] {
-  const parts: string[] = [source, '', ''];
-  const kw: string = keyword.trim();
-  if (kw.length === 0 || source.length === 0) {
-    return parts;
+/** 解析当前搜索输入对应的多关键词高亮列表（全文走组合语法提取，属性按键值拆词）。 */
+function extractSearchHighlightTerms(keyword: string, searchMode: number): string[] {
+  const trimmed: string = keyword.trim();
+  if (trimmed.length === 0) {
+    return [];
   }
-  const index: number = source.toLowerCase().indexOf(kw.toLowerCase());
-  if (index < 0) {
-    return parts;
+  if (searchMode === 2) {
+    const colon: number = trimmed.indexOf(':');
+    if (colon >= 0) {
+      const terms: string[] = [];
+      const k: string = trimmed.substring(0, colon).trim();
+      const v: string = trimmed.substring(colon + 1).trim();
+      if (k.length > 0) {
+        terms.push(k);
+      }
+      if (v.length > 0) {
+        terms.push(v);
+      }
+      return terms;
+    }
+    return [trimmed];
   }
-  parts[0] = source.substring(0, index);
-  parts[1] = source.substring(index, index + kw.length);
-  parts[2] = source.substring(index + kw.length);
-  return parts;
+  if (searchMode === 1) {
+    return [];
+  }
+  return SearchTextParser.parse(trimmed).highlightTerms();
 }
 
 /**
@@ -3114,13 +3118,11 @@ struct DesignIndex {
     Column({ space: 6 }) {
       Row({ space: 6 }) {
         Text() {
-          Span(row.titleHead)
-            .fontColor($r('app.color.design_text_primary'))
-          Span(row.titleHit)
-            .fontColor($r('app.color.design_accent'))
-            .fontWeight(FontWeight.Bold)
-          Span(row.titleTail)
-            .fontColor($r('app.color.design_text_primary'))
+          ForEach(row.titleSegments, (seg: HighlightSegment) => {
+            Span(seg.text)
+              .fontColor(seg.hit ? $r('app.color.design_accent') : $r('app.color.design_text_primary'))
+              .fontWeight(seg.hit ? FontWeight.Bold : FontWeight.Medium)
+          }, (seg: HighlightSegment, index: number): string => `t_${index}_${seg.hit}_${seg.text}`)
         }
         .fontSize(15)
         .fontWeight(FontWeight.Medium)
@@ -3134,11 +3136,11 @@ struct DesignIndex {
       .alignItems(VerticalAlign.Center)
 
       Text() {
-        Span(row.bodyHead)
-        Span(row.bodyHit)
-          .fontColor($r('app.color.design_text_primary'))
-          .fontWeight(FontWeight.Medium)
-        Span(row.bodyTail)
+        ForEach(row.bodySegments, (seg: HighlightSegment) => {
+          Span(seg.text)
+            .fontColor(seg.hit ? $r('app.color.design_accent') : $r('app.color.design_text_secondary'))
+            .fontWeight(seg.hit ? FontWeight.Bold : FontWeight.Normal)
+        }, (seg: HighlightSegment, index: number): string => `b_${index}_${seg.hit}_${seg.text}`)
       }
       .fontSize(13)
       .fontColor($r('app.color.design_text_secondary'))
@@ -4246,18 +4248,17 @@ struct DesignIndex {
     });
   }
 
-  /** 把命中结果按关键词拆分为头/命中/尾三段高亮行。 */
+  /** 把命中结果按组合关键词拆分为多段高亮行。 */
   private rebuildSearchRows(): void {
     const rows: DesignSearchRow[] = [];
-    const keyword: string = this.searchVm.keyword.trim();
+    const terms: string[] = extractSearchHighlightTerms(this.searchVm.keyword, this.searchVm.searchMode);
     for (const hit of this.searchVm.hits) {
-      const titleParts: string[] = splitHighlight(hit.title, keyword);
+      const titleSegments: HighlightSegment[] = SearchTextParser.splitHighlightSegments(hit.title, terms);
       const rawBody: string = hit.snippet.trim().length > 0 ? hit.snippet : hit.path;
       const snippet: string = rawBody.replace(/\n/g, ' ');
-      const bodyParts: string[] = splitHighlight(snippet, keyword);
+      const bodySegments: HighlightSegment[] = SearchTextParser.splitHighlightSegments(snippet, terms);
       rows.push(new DesignSearchRow(`${hit.noteId}-${rows.length}`, hit.path,
-        titleParts[0], titleParts[1], titleParts[2],
-        bodyParts[0], bodyParts[1], bodyParts[2]));
+        titleSegments, bodySegments));
     }
     this.searchRows = rows;
   }

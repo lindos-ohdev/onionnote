@@ -4,9 +4,9 @@ export { MdInline, MdListItem, MdBlock, MdProperty, MdFrontmatter, MdDocument, M
   from './src/main/ets/model/MdModel';
 
 export { LinkKind } from './src/main/ets/model/VaultModel';
-export { VaultInfo, NoteRow, FileNode, FlatFileNode, LinkRef, TagRef, SearchHit, SearchQuery,
-  OutlineEntry, BacklinkItem, UnlinkedMention, IndexProgress, CalendarDay, GraphNode, GraphEdge,
-  GraphData } from './src/main/ets/model/VaultModel';
+export { VaultInfo, NoteRow, FileNode, FlatFileNode, LinkRef, TagRef, SearchHit, SearchTerm,
+  SearchQuery, OutlineEntry, BacklinkItem, UnlinkedMention, IndexProgress, CalendarDay, GraphNode,
+  GraphEdge, GraphData } from './src/main/ets/model/VaultModel';
 
 export { SyncState, RemoteTrashStatus, SyncSafetyReason } from './src/main/ets/model/SyncModel';
 export { SyncConfig, RemoteEntry, SyncStatus, SyncPlanSummary, SyncConflict } from './src/main/ets/model/SyncModel';

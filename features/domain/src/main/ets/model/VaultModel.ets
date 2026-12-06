@@ -83,12 +83,31 @@ export class SearchHit {
   score: number = 0;
 }
 
+/** 单个检索词元（普通词或引号精确短语）。 */
+export class SearchTerm {
+  text: string = '';
+  exact: boolean = false;
+
+  constructor(text: string = '', exact: boolean = false) {
+    this.text = text;
+    this.exact = exact;
+  }
+}
+
 /** 检索条件。 */
 export class SearchQuery {
   /** 关键词 */
   text: string = '';
+  /** 关键词合取范式分组：组内 OR 备选、组间 AND。 */
+  termGroups: SearchTerm[][] = [];
+  /** 排除词/短语列表（任意命中即排除）。 */
+  termExcludes: SearchTerm[] = [];
   /** path: 前缀过滤 */
   path: string = '';
+  /** path: 正向路径筛选列表（全部满足）。 */
+  pathFilters: string[] = [];
+  /** -path: 排除路径筛选列表（任意命中即排除）。 */
+  pathExcludes: string[] = [];
   /** tag: 标签过滤 */
   tag: string = '';
   /** 搜索语法标签组：组内 OR 备选、组间 AND（已小写归一）。 */
