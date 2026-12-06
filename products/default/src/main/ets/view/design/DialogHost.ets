@@ -48,6 +48,13 @@ export struct DialogHost {
   /** 指定要重命名/移动的笔记路径；为空时回退到当前已选笔记 vm.selectedPath。 */
   @Param targetPath: string = '';
   @Param vm: VaultViewModel = new VaultViewModel();
+  /** 新建仓库预填参数（默认折叠 WebDAV，仅当从同步恢复入口进入时自动展开并预填）。 */
+  @Param initialWithSync: boolean = false;
+  @Param initialSyncUrl: string = '';
+  @Param initialSyncUser: string = '';
+  @Param initialSyncPass: string = '';
+  @Param initialSyncRoot: string = '';
+  @Param initialSkipCert: boolean = false;
   @Event onClose: () => void = (): void => {};
   @Event onNoteMutated: () => void = (): void => {};
   @Event onCreateVault: (request: CreateVaultRequest) => void =
@@ -79,9 +86,14 @@ export struct DialogHost {
       return;
     }
     if (this.kind === DesignDialogKind.CREATE_VAULT) {
-      this.inputText = this.vm.vaults.length === 0 ? '示例仓库' : '';
-      this.createWithSync = true;
-      this.skipCertVerify = false;
+      this.inputText = this.vm.vaults.length === 0 ?
+        (this.initialWithSync ? '我的笔记' : '示例仓库') : '';
+      this.createWithSync = this.initialWithSync;
+      this.syncUrl = this.initialSyncUrl;
+      this.syncUser = this.initialSyncUser;
+      this.syncPass = this.initialSyncPass;
+      this.syncRoot = this.initialSyncRoot;
+      this.skipCertVerify = this.initialSkipCert;
       return;
     }
     if (this.kind === DesignDialogKind.MOVE) {
@@ -234,22 +246,22 @@ export struct DialogHost {
 
         if (this.createWithSync) {
           this.fieldLabel($r('app.string.sync_server'))
-          this.fieldInput($r('app.string.sync_server_placeholder'), InputType.Normal,
+          this.fieldInput($r('app.string.sync_server_placeholder'), this.syncUrl, InputType.Normal,
             (value: string): void => {
               this.syncUrl = value;
             })
           this.fieldLabel($r('app.string.sync_username'))
-          this.fieldInput($r('app.string.sync_username_placeholder'), InputType.Normal,
+          this.fieldInput($r('app.string.sync_username_placeholder'), this.syncUser, InputType.Normal,
             (value: string): void => {
               this.syncUser = value;
             })
           this.fieldLabel($r('app.string.sync_password'))
-          this.fieldInput($r('app.string.sync_password_placeholder'), InputType.Password,
+          this.fieldInput($r('app.string.sync_password_placeholder'), this.syncPass, InputType.Password,
             (value: string): void => {
               this.syncPass = value;
             })
           this.fieldLabel($r('app.string.sync_root'))
-          this.fieldInput($r('app.string.sync_root_placeholder'), InputType.Normal,
+          this.fieldInput($r('app.string.sync_root_placeholder'), this.syncRoot, InputType.Normal,
             (value: string): void => {
               this.syncRoot = value;
             })
@@ -306,9 +318,11 @@ export struct DialogHost {
 
   /** 新建仓库：字段输入框。 */
   @Builder
-  fieldInput(placeholder: ResourceStr, inputType: InputType, onChange: (value: string) => void) {
+  fieldInput(placeholder: ResourceStr, value: string, inputType: InputType,
+    onChange: (value: string) => void) {
     TextInput({
-      placeholder: placeholder
+      placeholder: placeholder,
+      text: value
     })
       .type(inputType)
       .width('100%')

@@ -13,7 +13,6 @@ import { EditorPane } from './EditorPane';
 import { HandwriteSheet } from './HandwriteSheet';
 import { HistorySheet } from './HistorySheet';
 import { NoteInfoSheet } from './NoteInfoSheet';
-import { OnboardView } from './OnboardView';
 import { QuickNoteSheet } from './QuickNoteSheet';
 import { QuickSwitcher } from './QuickSwitcher';
 import { RecentNotesPanel } from './RecentNotesPanel';
@@ -76,8 +75,6 @@ export struct WorkspaceView {
   @Param backSignal: WorkspaceBackSignal = new WorkspaceBackSignal();
   /** 启动动作信号（外部进入时携带，如 templates；Split 常驻时经 seq 重触发）。 */
   @Param launchSignal: WorkspaceLaunchSignal = new WorkspaceLaunchSignal();
-  /** 无仓库引导：WebDAV 是否已配置（同步入口描述文案）。 */
-  @Param syncConfigured: boolean = false;
   @Event onRequestExit: () => void = (): void => {};
   @Event onEditorKeyboardMode: (active: boolean) => void = (active: boolean): void => {};
   @Event onOpenTag: (tag: string) => void = (tag: string): void => {};
@@ -217,13 +214,11 @@ export struct WorkspaceView {
       .height(0)
 
       Column() {
-        if (this.vm.vaults.length === 0 && !this.vm.isExternalMode) {
-          this.emptyVaultView()
-        } else if (this.vm.vaults.length === 0 && this.vm.isExternalMode) {
+        if (this.vm.vaults.length === 0 && this.vm.isExternalMode) {
           this.externalOnlyLayout()
-        } else if (this.isWide) {
+        } else if (this.vm.vaults.length > 0 && this.isWide) {
           this.splitWorkspaceLayout()
-        } else {
+        } else if (this.vm.vaults.length > 0) {
           this.narrowLayout()
         }
       }
@@ -1125,27 +1120,6 @@ export struct WorkspaceView {
     const slash: number = path.lastIndexOf('/');
     const file: string = slash >= 0 ? path.substring(slash + 1) : path;
     return file.endsWith('.md') ? file.substring(0, file.length - 3) : file;
-  }
-
-  /** 仓库为空时的引导视图：新建 / 导入 / WebDAV 同步三入口。 */
-  @Builder
-  emptyVaultView() {
-    OnboardView({
-      syncConfigured: this.syncConfigured,
-      onRequestExit: (): void => {
-        this.onRequestExit();
-      },
-      onCreateVault: (): void => {
-        this.openDialog(DesignDialogKind.CREATE_VAULT);
-      },
-      onImportVault: (): void => {
-        this.importVault();
-      },
-      onOpenSync: (): void => {
-        this.onRequestSync();
-      }
-    })
-    .transition(DesignMotion.contentSlideTransition())
   }
 
   // ==================== 布局判定与交互 ====================

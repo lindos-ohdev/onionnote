@@ -31,6 +31,7 @@ import {
   ThreeDotsIcon
 } from '../view/design/NoteActionHelper';
 import { WorkspaceView, WorkspaceBackSignal, WorkspaceLaunchSignal } from '../view/design/WorkspaceView';
+import { OnboardView } from '../view/design/OnboardView';
 import { CreateVaultRequest, DesignDialogKind, DialogHost } from '../view/design/DialogHost';
 import { GraphLayout, GraphLayoutStats } from '../viewmodel/GraphLayout';
 import { DesignPalette } from '../viewmodel/DesignPalette';
@@ -268,6 +269,7 @@ struct DesignIndex {
   @Local homePreviewImageUri: string = ''; // 首页/抽屉点击图片附件时的全屏预览 URI
   @Local widthBp: string = 'sm';           // 官方宽度断点三档：sm <600 / md <840 / lg ≥840（vp）
   @Local showCreateVaultDialog: boolean = false; // 新建仓库对话框
+  @Local createVaultInitialWithSync: boolean = false; // 新建仓库弹窗是否默认展开 WebDAV 配置
   private pendingExternalImport: boolean = false; // 建库完成后自动导入外部预览文件
   private pendingExternalEditAfter: boolean = false; // 导入后是否立即进入编辑态
   @Local keyboardHeight: number = 0;       // 键盘高度（vp，NONE 避让下让位）
@@ -300,7 +302,7 @@ struct DesignIndex {
   private disposed: boolean = false;             // 页面已销毁：阻止销毁后注册回调/消费定时器
   private itemLongPressConsumed: boolean = false; // 列表/卡片长按释放防误触打开
   private itemLongPressTimer: number = -1;
-  private initReady: boolean = false;            // 视图模型初始化完成
+  @Local initReady: boolean = false;             // 视图模型初始化完成（未就绪前不渲染引导页防闪烁）
   private syncReady: boolean = false;            // 同步配置初始化完成
   private darkModeListener: mediaquery.MediaQueryListener | null = null; // 深浅色切换监听（Canvas 重绘）
   /** 主窗口：用于订阅键盘高度变化。 */
@@ -366,15 +368,12 @@ struct DesignIndex {
     if (this.filesTopBarHeightVp > 0) {
       return this.filesTopBarHeightVp + 2;
     }
-    return this.topInset + (this.vm.vaults.length > 0 ? 114 : 62);
+    return this.topInset + 114;
   }
 
-  /** 搜索页内容区动态顶距：随搜索顶栏实测高度自适应避让，无仓库时回落安全顶距。 */
+  /** 搜索页内容区动态顶距：随搜索顶栏实测高度自适应避让。 */
   @Computed
   get searchContentTopPadVp(): number {
-    if (this.vm.vaults.length === 0) {
-      return this.topInset + 24;
-    }
     return this.searchTopBarHeightVp > 0 ? this.searchTopBarHeightVp + 2 : this.topInset + 112;
   }
 
@@ -583,6 +582,22 @@ struct DesignIndex {
     this.lastObservedVaultId = nextId;
   }
 
+  /** 删光最后一个仓库后自动清栈并回落到顶层全屏引导门户。 */
+  @Monitor('vm.vaults')
+  onVaultsChanged(): void {
+    if (!this.initReady || this.vm.vaults.length > 0 || this.vm.isExternalMode) {
+      return;
+    }
+    this.showFolderDrawer = false;
+    this.drawerDragDeltaVp = 0;
+    this.currentFolderPath = '';
+    this.showVaultManager = false;
+    this.showFabMenu = false;
+    if (this.navPathStack.size() > 0) {
+      this.navPathStack.clear(false);
+    }
+  }
+
   /** 仓库索引完成或变更后（切库/导入/恢复备份/WebDAV 同步）自动刷新标签、搜索与图谱。 */
   @Monitor('vm.indexRevision')
   onIndexRevisionChanged(): void {
@@ -674,37 +689,83 @@ struct DesignIndex {
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      // 导航宿主：navBar 常驻首页（窄屏胶囊栏 / 宽屏 rail + 页面区），
-      // 工作台以 NavDestination 压栈——窄屏全屏转场、宽屏 Split 右侧分栏（系统转场）。
-      Navigation(this.navPathStack) {
-        this.homeDrawerShell()
-      }
-      .mode(this.isWide ? NavigationMode.Split : NavigationMode.Stack)
-      .hideTitleBar(true)
-      .navBarWidth(this.splitNavBarWidthVp())
-      .navBarWidthRange([280, 640])
-      .minContentWidth(360)
-      .padding({ left: this.leftInset, right: this.rightInset })
-      .backgroundColor($r('app.color.design_bg'))
-      .navDestination(this.workspaceDestination)
-      // 模式切换完成后补推 Split 占位（折叠展开瞬间在 onAreaChange 里 push 会被转场吞掉）；
-      // 切回单栏时系统自动弹出无交互的占位页（faqs-arkui-409），无需手动清理。
-      .onNavigationModeChange((mode: NavigationMode) => {
-        if (mode === NavigationMode.Split) {
-          this.ensureSplitWorkspace();
+      if (!this.initReady) {
+        // 冷启动初始化期间保持与启动窗一致的纯色画布，避免老用户闪现零仓库引导页。
+        Column()
+          .width('100%')
+          .height('100%')
+          .backgroundColor($r('app.color.design_bg'))
+      } else if (this.vm.vaults.length === 0 && !this.vm.isExternalMode) {
+        Column() {
+          OnboardView({
+            topInset: this.topInset,
+            bottomInset: this.bottomInset,
+            decorAvoidWidthVp: this.decorAvoidWidthVp,
+            syncConfigured: this.syncVm.configured,
+            onCreateVault: (): void => {
+              this.openCreateVaultDialog(false);
+            },
+            onImportVault: (): void => {
+              this.importVaultFromHome();
+            },
+            onSyncRestore: (): void => {
+              this.openCreateVaultDialog(true);
+            },
+            onOpenAppearance: (): void => {
+              this.openSettingsSheet(SettingsSheetMode.APPEARANCE);
+            },
+            onOpenAbout: (): void => {
+              this.openSettingsSheet(SettingsSheetMode.ABOUT);
+            },
+            onStartWindowMove: (): void => {
+              this.startWindowMoving();
+            }
+          })
         }
-      })
+        .width('100%')
+        .height('100%')
+        .padding({ left: this.leftInset, right: this.rightInset })
+        .backgroundColor($r('app.color.design_bg'))
+      } else {
+        // 导航宿主：navBar 常驻首页（窄屏胶囊栏 / 宽屏 rail + 页面区），
+        // 工作台以 NavDestination 压栈——窄屏全屏转场、宽屏 Split 右侧分栏（系统转场）。
+        Navigation(this.navPathStack) {
+          this.homeDrawerShell()
+        }
+        .mode(this.isWide ? NavigationMode.Split : NavigationMode.Stack)
+        .hideTitleBar(true)
+        .navBarWidth(this.splitNavBarWidthVp())
+        .navBarWidthRange([280, 640])
+        .minContentWidth(360)
+        .padding({ left: this.leftInset, right: this.rightInset })
+        .backgroundColor($r('app.color.design_bg'))
+        .navDestination(this.workspaceDestination)
+        // 模式切换完成后补推 Split 占位（折叠展开瞬间在 onAreaChange 里 push 会被转场吞掉）；
+        // 切回单栏时系统自动弹出无交互的占位页（faqs-arkui-409），无需手动清理。
+        .onNavigationModeChange((mode: NavigationMode) => {
+          if (mode === NavigationMode.Split) {
+            this.ensureSplitWorkspace();
+          }
+        })
+      }
 
-      // ===== 全局浮层（首页 / 工作台两模式共用）=====
+      // ===== 全局浮层（首页 / 引导页 / 工作台共用）=====
 
       // 新建仓库对话框（含 WebDAV 同步配置）
       if (this.showCreateVaultDialog) {
         DialogHost({
           kind: DesignDialogKind.CREATE_VAULT,
           vm: this.vm,
+          initialWithSync: this.createVaultInitialWithSync,
+          initialSyncUrl: this.syncVm.serverUrl,
+          initialSyncUser: this.syncVm.username,
+          initialSyncPass: this.syncVm.password,
+          initialSyncRoot: this.syncVm.remoteRoot,
+          initialSkipCert: this.syncVm.skipCertVerify,
           onClose: (): void => {
             DesignMotion.animateSheet(this.getUIContext(), () => {
               this.showCreateVaultDialog = false;
+              this.createVaultInitialWithSync = false;
             });
           },
           onCreateVault: (request: CreateVaultRequest): void => {
@@ -932,7 +993,6 @@ struct DesignIndex {
           decorAvoidWidthVp: this.decorAvoidWidthVp,
           backSignal: this.workspaceBackSignal,
           launchSignal: this.workspaceLaunchSignal,
-          syncConfigured: this.syncVm.configured,
           onRequestExit: (): void => {
             this.exitWorkspace();
           },
@@ -1626,7 +1686,7 @@ struct DesignIndex {
         return;
       }
       if (this.vm.vaults.length === 0) {
-        this.openWorkspace({});
+        this.openCreateVaultDialog(false);
         return;
       }
       this.createNoteAndJump();
@@ -1655,37 +1715,18 @@ struct DesignIndex {
   @Builder
   filesPage() {
     Stack({ alignContent: Alignment.Top }) {
-      if (this.vm.vaults.length === 0) {
-        Scroll(this.filesScroller) {
-          Column({ space: 12 }) {
-            this.onboardCard()
-          }
-          .width('100%')
-          .padding({
-            left: BAR_SIDE_VP,
-            right: BAR_SIDE_VP,
-            top: this.filesContentTopPadVp,
-            bottom: this.listBottomInsetVp
-          })
-        }
-        .width('100%')
-        .height('100%')
-        .align(Alignment.Top)
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
-      } else {
-        // 内层子页签 Swiper（笔记 ↔ 收藏）：SELF_FIRST 保证先划完顶部子页签，再向右滑无缝切到底栏「搜索」
-        // 分段内容自带 List/Grid 虚拟滚动容器（长列表懒加载，内存恒定，修复大仓库卡顿与闪退）
-        Swiper(this.filesSubSwiperController) {
-          this.notesSegmentContent()
-          this.bookmarkSegmentContent()
-        }
-        .index(this.homeInitialSubTab)
-        .width('100%')
-        .height('100%')
-        .indicator(false)
-        .loop(false)
-        .effectMode(EdgeEffect.None)
+      // 内层子页签 Swiper（笔记 ↔ 收藏）：SELF_FIRST 保证先划完顶部子页签，再向右滑无缝切到底栏「搜索」
+      // 分段内容自带 List/Grid 虚拟滚动容器（长列表懒加载，内存恒定，修复大仓库卡顿与闪退）
+      Swiper(this.filesSubSwiperController) {
+        this.notesSegmentContent()
+        this.bookmarkSegmentContent()
+      }
+      .index(this.homeInitialSubTab)
+      .width('100%')
+      .height('100%')
+      .indicator(false)
+      .loop(false)
+      .effectMode(EdgeEffect.None)
         .nestedScroll(SwiperNestedScrollMode.SELF_FIRST)
         .disableSwipe(this.showFolderDrawer || this.drawerDragDeltaVp !== 0)
         .onAreaChange((_oldArea: Area, newArea: Area) => {
@@ -1705,7 +1746,6 @@ struct DesignIndex {
             this.springSubSegmentTo(index);
           }
         })
-      }
 
       // 悬浮顶栏（抽屉开关 + 作用域标题 + 日历/视图切换）与毛玻璃双子页签胶囊：
       // 玻璃底色随主列表滚动渐变浮现（blur 常驻、tint 色弹簧动画）；
@@ -1714,68 +1754,58 @@ struct DesignIndex {
 
       Column({ space: 10 }) {
         Row({ space: this.swiperWidthVp > 0 && this.swiperWidthVp < 320 ? 6 : 10 }) {
-          if (this.vm.vaults.length > 0) {
-            this.drawerMenuButton()
+          this.drawerMenuButton()
 
-            Column({ space: 1 }) {
-              Row({ space: 4 }) {
-                Text(this.currentFolderPath.length > 0 ?
-                  this.folderLeafName(this.currentFolderPath) : this.vm.currentVault.name)
-                  .fontSize(this.swiperWidthVp > 0 && this.swiperWidthVp < 320 ? 17 : 20)
-                  .fontWeight(FontWeight.Bold)
-                  .fontColor($r('app.color.design_text_primary'))
-                  .maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-                  .flexShrink(1)
-                if (this.currentFolderPath.length === 0) {
-                  SymbolGlyph($r('sys.symbol.chevron_down'))
-                    .fontSize(13)
-                    .fontColor([$r('app.color.design_text_secondary')])
-                    .width(16)
-                    .height(16)
-                }
-              }
-              .width('100%')
-              .alignItems(VerticalAlign.Center)
-
+          Column({ space: 1 }) {
+            Row({ space: 4 }) {
               Text(this.currentFolderPath.length > 0 ?
-                `${this.vm.currentVault.name} · ${this.scopedNotes.length}` :
-                $r('app.string.drawer_note_count', this.scopedNotes.length))
-                .fontSize(11)
-                .fontColor($r('app.color.design_text_secondary'))
+                this.folderLeafName(this.currentFolderPath) : this.vm.currentVault.name)
+                .fontSize(this.swiperWidthVp > 0 && this.swiperWidthVp < 320 ? 17 : 20)
+                .fontWeight(FontWeight.Bold)
+                .fontColor($r('app.color.design_text_primary'))
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
-            }
-            .alignItems(HorizontalAlign.Start)
-            .layoutWeight(1)
-            .onClick(() => {
-              if (this.currentFolderPath.length > 0) {
-                this.openFolderDrawer();
-              } else {
-                DesignMotion.animateSheet(this.getUIContext(), () => {
-                  this.showVaultManager = true;
-                });
+                .flexShrink(1)
+              if (this.currentFolderPath.length === 0) {
+                SymbolGlyph($r('sys.symbol.chevron_down'))
+                  .fontSize(13)
+                  .fontColor([$r('app.color.design_text_secondary')])
+                  .width(16)
+                  .height(16)
               }
-            })
+            }
+            .width('100%')
+            .alignItems(VerticalAlign.Center)
 
-            this.headerIconCircle(0)
-
-            this.headerIconCircle(1)
-          } else {
-            Text($r('app.string.app_title'))
-              .fontSize(24)
-              .fontWeight(FontWeight.Bold)
-              .fontColor($r('app.color.design_text_primary'))
-              .layoutWeight(1)
+            Text(this.currentFolderPath.length > 0 ?
+              `${this.vm.currentVault.name} · ${this.scopedNotes.length}` :
+              $r('app.string.drawer_note_count', this.scopedNotes.length))
+              .fontSize(11)
+              .fontColor($r('app.color.design_text_secondary'))
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
           }
+          .alignItems(HorizontalAlign.Start)
+          .layoutWeight(1)
+          .onClick(() => {
+            if (this.currentFolderPath.length > 0) {
+              this.openFolderDrawer();
+            } else {
+              DesignMotion.animateSheet(this.getUIContext(), () => {
+                this.showVaultManager = true;
+              });
+            }
+          })
+
+          this.headerIconCircle(0)
+
+          this.headerIconCircle(1)
         }
         .width('100%')
         .alignItems(VerticalAlign.Center)
         .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP + this.navBarDecorAvoidVp })
 
-        if (this.vm.vaults.length > 0) {
-          this.filesSegmentBar()
-        }
+        this.filesSegmentBar()
       }
       .width('100%')
       .padding({ top: this.topInset + 8, bottom: 10 })
@@ -2643,45 +2673,6 @@ struct DesignIndex {
     return noteTintFg(path);
   }
 
-  @Builder
-  onboardCard() {
-    Column({ space: 10 }) {
-      SymbolGlyph($r('sys.symbol.doc_text'))
-        .fontSize(30)
-        .fontColor([$r('app.color.design_accent')])
-        .width(32)
-        .height(32)
-      Text($r('app.string.design_onboard_title'))
-        .fontSize(18)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.design_text_primary'))
-      Text($r('app.string.design_onboard_sub'))
-        .fontSize(13)
-        .fontColor($r('app.color.design_text_secondary'))
-        .textAlign(TextAlign.Center)
-      Text($r('app.string.design_onboard_create'))
-        .fontSize(14)
-        .fontWeight(FontWeight.Medium)
-        .fontColor($r('app.color.design_accent'))
-        .padding({ left: 22, right: 22, top: 10, bottom: 10 })
-        .borderRadius(22)
-        .backgroundColor($r('app.color.design_accent_weak'))
-        .margin({ top: 6 })
-        .onClick(() => {
-          DesignMotion.animateSheet(this.getUIContext(), () => {
-            this.showCreateVaultDialog = true;
-          });
-        })
-    }
-    .width('100%')
-    .padding({ top: 28, bottom: 26, left: 20, right: 20 })
-    .borderRadius(20)
-    .backgroundColor($r('app.color.design_surface_solid'))
-    .border({ width: 1, color: $r('app.color.design_stroke') })
-    .alignItems(HorizontalAlign.Center)
-    .margin({ top: 24 })
-  }
-
   /** 搜索页标签排序切换胶囊（按数量从多到少 / 按名称）。 */
   @Builder
   tagSortPill(mode: number, label: Resource) {
@@ -2855,11 +2846,8 @@ struct DesignIndex {
     Stack({ alignContent: Alignment.Top }) {
       Scroll() {
         Column({ space: 12 }) {
-          if (this.vm.vaults.length === 0) {
-            this.needVaultCard()
-          } else {
-            // 全文模式：检索前引导提示卡
-            if (this.searchVm.searchMode === 0 && !this.hasSearched) {
+          // 全文模式：检索前引导提示卡
+          if (this.searchVm.searchMode === 0 && !this.hasSearched) {
               Row({ space: 10 }) {
                 SymbolGlyph($r('sys.symbol.magnifyingglass'))
                   .fontSize(16)
@@ -3038,7 +3026,6 @@ struct DesignIndex {
             ForEach(this.searchRows, (row: DesignSearchRow) => {
               this.searchHitCell(row)
             }, (row: DesignSearchRow) => row.keyId)
-          }
         }
         .width('100%')
         // 宽 navBar（用户拖宽分栏）下内容限宽居中，Scroll.align(Top) 提供水平居中；玻璃顶栏保持通栏
@@ -3060,8 +3047,7 @@ struct DesignIndex {
       // 空白处按下可拖动窗口（仅 2in1）
       this.topBarDragHotzone(this.searchTopBarHeightVp)
 
-      if (this.vm.vaults.length > 0) {
-        Column({ space: 10 }) {
+      Column({ space: 10 }) {
           Row({ space: 10 }) {
             SymbolGlyph($r('sys.symbol.magnifyingglass'))
               .fontSize(18)
@@ -3146,45 +3132,9 @@ struct DesignIndex {
           this.searchTopBarHeightVp = Number(newArea.height);
         })
         .hitTestBehavior(HitTestMode.Transparent)
-      }
     }
     .width('100%')
     .height('100%')
-  }
-
-  @Builder
-  needVaultCard() {
-    Column({ space: 10 }) {
-      SymbolGlyph($r('sys.symbol.folder'))
-        .fontSize(28)
-        .fontColor([$r('app.color.design_accent')])
-        .width(30)
-        .height(30)
-      Text($r('app.string.design_need_vault'))
-        .fontSize(15)
-        .fontWeight(FontWeight.Medium)
-        .fontColor($r('app.color.design_text_primary'))
-      Text($r('app.string.design_onboard_create'))
-        .fontSize(14)
-        .fontWeight(FontWeight.Medium)
-        .fontColor($r('app.color.design_accent'))
-        .padding({ left: 22, right: 22, top: 10, bottom: 10 })
-        .borderRadius(22)
-        .backgroundColor($r('app.color.design_accent_weak'))
-        .margin({ top: 6 })
-        .onClick(() => {
-          DesignMotion.animateSheet(this.getUIContext(), () => {
-            this.showCreateVaultDialog = true;
-          });
-        })
-    }
-    .width('100%')
-    .padding({ top: 28, bottom: 26, left: 20, right: 20 })
-    .borderRadius(20)
-    .backgroundColor($r('app.color.design_surface_solid'))
-    .border({ width: 1, color: $r('app.color.design_stroke') })
-    .alignItems(HorizontalAlign.Center)
-    .margin({ top: 24 })
   }
 
   @Builder
@@ -3271,10 +3221,7 @@ struct DesignIndex {
               .width('100%')
           }
 
-          if (this.vm.vaults.length === 0) {
-            this.needVaultCard()
-          } else {
-            if (this.vm.vaultGraph.nodes.length === 0) {
+          if (this.vm.vaultGraph.nodes.length === 0) {
               Column() {
                 Text($r('app.string.design_graph_empty'))
                   .fontSize(13)
@@ -3351,7 +3298,6 @@ struct DesignIndex {
                   this.rebuildGraphLayout();
                 }
               })
-            }
           }
 
           Text($r('app.string.design_graph_hint'))
@@ -4110,9 +4056,7 @@ struct DesignIndex {
     if (this.vm.vaults.length === 0) {
       this.pendingExternalImport = true;
       this.pendingExternalEditAfter = editAfter;
-      DesignMotion.animateSheet(this.getUIContext(), () => {
-        this.showCreateVaultDialog = true;
-      });
+      this.openCreateVaultDialog(false);
       return;
     }
     this.finishImportExternal(editAfter);
@@ -4202,7 +4146,7 @@ struct DesignIndex {
   private onBubbleAction(keyId: string): void {
     this.toggleFabMenu();
     if (this.vm.vaults.length === 0) {
-      this.openWorkspace({});
+      this.openCreateVaultDialog(false);
       return;
     }
     if (keyId === 'bubble_daily') {
@@ -4222,7 +4166,7 @@ struct DesignIndex {
   /** 打开今天的日记并跳转工作台（新建日记自动进入编辑态）。 */
   private openDailyAndJump(): void {
     if (this.vm.vaults.length === 0) {
-      this.openWorkspace({});
+      this.openCreateVaultDialog(false);
       return;
     }
     this.vm.openDailyNote().then((ok: boolean): void => {
@@ -4239,7 +4183,7 @@ struct DesignIndex {
   /** 新建空白笔记并跳转工作台编辑态。 */
   private createNoteAndJump(): void {
     if (this.vm.vaults.length === 0) {
-      this.openWorkspace({});
+      this.openCreateVaultDialog(false);
       return;
     }
     this.vm.createNote().then((): void => {
@@ -4965,6 +4909,38 @@ struct DesignIndex {
     }
   }
 
+  /** 打开新建仓库对话框（withSync 控制是否默认展开 WebDAV 同步配置）。 */
+  private openCreateVaultDialog(withSync: boolean): void {
+    DesignMotion.animateSheet(this.getUIContext(), () => {
+      this.createVaultInitialWithSync = withSync;
+      this.showCreateVaultDialog = true;
+    });
+  }
+
+  /** 从首页 / 零仓库引导页导入 zip 仓库，导入完成后刷新主页与宽屏分栏。 */
+  private async importVaultFromHome(): Promise<void> {
+    const context = this.getUIContext().getHostContext();
+    if (context === undefined) {
+      return;
+    }
+    try {
+      const documentPicker = new picker.DocumentViewPicker(context);
+      const options = new picker.DocumentSelectOptions();
+      options.maxSelectNumber = 1;
+      const uris: string[] = await documentPicker.select(options);
+      if (uris.length === 0) {
+        return;
+      }
+      await this.vm.importVault(uris[0], 'imported');
+      this.ensureSplitWorkspace();
+      this.refreshDerivedViews();
+    } catch (error) {
+      const err = error as BusinessError;
+      LOG.error(`import vault from home failed, code=${err.code}, message=${err.message}`);
+      this.toast($r('app.string.msg_import_failed'));
+    }
+  }
+
   /** 新建仓库对话框确认：若同时启用 WebDAV 则跳过示例笔记直接从远端拉取，防止示例笔记污染已有库。 */
   private async createVaultFromDialog(request: CreateVaultRequest): Promise<void> {
     const shouldImportExternal: boolean = this.pendingExternalImport;
@@ -4975,6 +4951,7 @@ struct DesignIndex {
       const hasSync: boolean = request.withSync && request.serverUrl.trim().length > 0;
       await this.vm.createVault(request.name, !hasSync && !shouldImportExternal);
       this.ensureSplitWorkspace();
+      this.refreshDerivedViews();
       await this.applyCreateSyncConfig(request);
       if (shouldImportExternal && this.vm.isExternalMode) {
         await this.finishImportExternal(editAfterImport);
