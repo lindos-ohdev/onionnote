@@ -15,7 +15,7 @@
 面向 HarmonyOS 生态的本地优先（Local-First）Markdown 知识库与双链笔记应用。<br/>
 纯血 ArkTS 原生渲染与所见即所得写作 · HiDPI 表格与矢量图表 · 毫秒级 RDB / FTS5 中文检索引擎 · WebDAV 流式增量同步 · 全场景多端自适应。
 
-[**华为应用市场邀请测试**](https://appgallery.huawei.com/link/invite-test-wap?taskId=a555057e3e43a1a3a23c07163954d950&invitationCode=6FXXXyK3tnD) · [**GitHub Release (v1.5.8)**](https://github.com/lindos-ohdev/onionnote/releases/tag/v1.5.8) · [界面预览](#界面预览) · [核心特性](#核心特性) · [架构设计](#技术架构与模块结构) · [构建与运行](#构建与运行)
+[**华为应用市场邀请测试**](https://appgallery.huawei.com/link/invite-test-wap?taskId=fc871e1dc539626c168d7efd720ca88e&invitationCode=6FXXXyK3tnD) · [**GitHub Release (v1.5.8)**](https://github.com/lindos-ohdev/onionnote/releases/tag/v1.5.8) · [界面预览](#界面预览) · [核心特性](#核心特性) · [架构设计](#技术架构与模块结构) · [构建与运行](#构建与运行)
 
 </div>
 
@@ -25,7 +25,7 @@
 
 | 渠道 | 适用对象与说明 | 获取入口 |
 |---|---|---|
-| **华为应用市场（AppGallery 邀请测试）** | 推荐终端用户直接使用，官方商店通道分发与自动更新（当前处于公开邀请测试阶段） | [**加入邀请测试体验**](https://appgallery.huawei.com/link/invite-test-wap?taskId=a555057e3e43a1a3a23c07163954d950&invitationCode=6FXXXyK3tnD)<br/>`https://appgallery.huawei.com/link/invite-test-wap?taskId=a555057e3e43a1a3a23c07163954d950&invitationCode=6FXXXyK3tnD` |
+| **华为应用市场（AppGallery 邀请测试）** | 推荐终端用户直接使用，官方商店通道分发与自动更新（当前处于公开邀请测试阶段） | [**加入邀请测试体验**](https://appgallery.huawei.com/link/invite-test-wap?taskId=fc871e1dc539626c168d7efd720ca88e&invitationCode=6FXXXyK3tnD)<br/>`https://appgallery.huawei.com/link/invite-test-wap?taskId=fc871e1dc539626c168d7efd720ca88e&invitationCode=6FXXXyK3tnD` |
 | **GitHub Releases（未签名包）** | 供开发者源码对照、模拟器调试或自行配置个人签名证书重签安装（严禁分发调试签名包） | [`onionnote-1.5.8-unsigned.hap`](https://github.com/lindos-ohdev/onionnote/releases/download/v1.5.8/onionnote-1.5.8-unsigned.hap)（[v1.5.8 发布页](https://github.com/lindos-ohdev/onionnote/releases/tag/v1.5.8)） |
 
 ---
