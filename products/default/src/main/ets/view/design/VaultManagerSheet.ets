@@ -17,6 +17,14 @@ export struct VaultManagerSheet {
   @Param syncVm: SyncViewModel = new SyncViewModel();
   @Event onCreateVault: () => void = (): void => {};
   @Event onClose: () => void = (): void => {};
+  @Local viewportHeightVp: number = 0;
+
+  private scrollMaxHeightVp(): number {
+    if (this.viewportHeightVp <= 0) {
+      return 360;
+    }
+    return Math.max(80, Math.floor(this.viewportHeightVp * 0.78) - 136);
+  }
 
   build() {
     Stack() {
@@ -57,6 +65,7 @@ export struct VaultManagerSheet {
         .width('100%')
         .alignItems(VerticalAlign.Center)
         .margin({ bottom: 10 })
+        .flexShrink(0)
 
         Scroll() {
           Column() {
@@ -69,7 +78,8 @@ export struct VaultManagerSheet {
         }
         .width('100%')
         .align(Alignment.Top)
-        .constraintSize({ maxHeight: 380 })
+        .flexShrink(1)
+        .constraintSize({ maxHeight: this.scrollMaxHeightVp() })
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
 
@@ -97,6 +107,7 @@ export struct VaultManagerSheet {
         }
         .width('100%')
         .margin({ top: 12 })
+        .flexShrink(0)
       }
       .width('90%')
       .constraintSize({ maxWidth: 520, maxHeight: '78%' })
@@ -110,6 +121,12 @@ export struct VaultManagerSheet {
     }
     .width('100%')
     .height('100%')
+    .onAreaChange((_oldArea: Area, newArea: Area): void => {
+      const h: number = Number(newArea.height);
+      if (h > 0 && Math.abs(h - this.viewportHeightVp) >= 1) {
+        this.viewportHeightVp = h;
+      }
+    })
   }
 
   /** 单个仓库卡片：名称 + 路径 + 当前标记 + 操作按钮。 */

@@ -73,6 +73,14 @@ export struct DialogHost {
   @Local skipCertVerify: boolean = false;
   /** 移动场景：目标目录列表。 */
   @Local moveDirs: string[] = [];
+  @Local viewportHeightVp: number = 0;
+
+  private scrollMaxHeightVp(): number {
+    if (this.viewportHeightVp <= 0) {
+      return 320;
+    }
+    return Math.max(80, Math.floor(this.viewportHeightVp * 0.84) - 148);
+  }
 
   aboutToAppear(): void {
     if (this.kind === DesignDialogKind.RENAME) {
@@ -170,6 +178,12 @@ export struct DialogHost {
     }
     .width('100%')
     .height('100%')
+    .onAreaChange((_oldArea: Area, newArea: Area): void => {
+      const h: number = Number(newArea.height);
+      if (h > 0 && Math.abs(h - this.viewportHeightVp) >= 1) {
+        this.viewportHeightVp = h;
+      }
+    })
   }
 
   // ==================== 场景内容 ====================
@@ -302,7 +316,7 @@ export struct DialogHost {
     .width('100%')
     .align(Alignment.Top)
     .scrollBar(BarState.Off)
-    .constraintSize({ maxHeight: 320 })
+    .constraintSize({ maxHeight: Math.min(360, this.scrollMaxHeightVp()) })
     .flexShrink(1)
   }
 
@@ -355,7 +369,7 @@ export struct DialogHost {
     .width('100%')
     .align(Alignment.Top)
     .scrollBar(BarState.Off)
-    .constraintSize({ maxHeight: 280 })
+    .constraintSize({ maxHeight: Math.min(280, this.scrollMaxHeightVp()) })
     .flexShrink(1)
   }
 

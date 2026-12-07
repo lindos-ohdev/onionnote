@@ -50,6 +50,14 @@ export struct TemplateSheet {
   @Local timeFormatInput: string = '';
   @Local vaultDirs: string[] = [];
   @Local busy: boolean = false;
+  @Local viewportHeightVp: number = 0;
+
+  private scrollMaxHeightVp(): number {
+    if (this.viewportHeightVp <= 0) {
+      return 360;
+    }
+    return Math.max(80, Math.floor(this.viewportHeightVp * 0.84) - 88);
+  }
 
   @Computed
   get filteredTemplates(): string[] {
@@ -174,12 +182,25 @@ export struct TemplateSheet {
         .width('100%')
         .alignItems(VerticalAlign.Center)
         .margin({ bottom: 10 })
+        .flexShrink(0)
 
-        if (this.viewMode === 'settings') {
-          this.settingsContent()
-        } else {
-          this.listContent()
+        Scroll() {
+          Column() {
+            if (this.viewMode === 'settings') {
+              this.settingsContent()
+            } else {
+              this.listContent()
+            }
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
         }
+        .width('100%')
+        .align(Alignment.Top)
+        .flexShrink(1)
+        .constraintSize({ maxHeight: this.scrollMaxHeightVp() })
+        .scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring)
       }
       .width('90%')
       .constraintSize({ maxWidth: 480, maxHeight: '84%' })
@@ -193,6 +214,12 @@ export struct TemplateSheet {
     }
     .width('100%')
     .height('100%')
+    .onAreaChange((_oldArea: Area, newArea: Area): void => {
+      const h: number = Number(newArea.height);
+      if (h > 0 && Math.abs(h - this.viewportHeightVp) >= 1) {
+        this.viewportHeightVp = h;
+      }
+    })
   }
 
   /** 原位列表视图：新建模板表单 + 空态引导 / 模板列表 + 变量速查。 */
@@ -342,18 +369,12 @@ export struct TemplateSheet {
             })
         }
 
-        Scroll() {
-          Column({ space: 4 }) {
-            ForEach(this.filteredTemplates, (item: string) => {
-              this.templateRow(item)
-            }, (item: string): string => `tpl_${item}`)
-          }
-          .width('100%')
+        Column({ space: 4 }) {
+          ForEach(this.filteredTemplates, (item: string) => {
+            this.templateRow(item)
+          }, (item: string): string => `tpl_${item}`)
         }
         .width('100%')
-        .align(Alignment.Top)
-        .scrollBar(BarState.Off)
-        .constraintSize({ maxHeight: 280 })
 
         Column({ space: 4 }) {
           Row() {
@@ -392,125 +413,120 @@ export struct TemplateSheet {
   /** 原位设置视图：配置当前仓库模板目录与默认日期/时间格式。 */
   @Builder
   settingsContent() {
-    Scroll() {
-      Column({ space: 8 }) {
-        Text($r('app.string.template_folder_label'))
-          .fontSize(12)
-          .fontColor($r('app.color.design_text_secondary'))
-        TextInput({
-          placeholder: 'Templates',
-          text: this.folderInput
+    Column({ space: 8 }) {
+      Text($r('app.string.template_folder_label'))
+        .fontSize(12)
+        .fontColor($r('app.color.design_text_secondary'))
+      TextInput({
+        placeholder: 'Templates',
+        text: this.folderInput
+      })
+        .width('100%')
+        .height(40)
+        .fontSize(14)
+        .padding({ left: 12, right: 12 })
+        .borderRadius(12)
+        .backgroundColor($r('app.color.design_elevated'))
+        .placeholderColor($r('app.color.design_text_secondary'))
+        .fontColor($r('app.color.design_text_primary'))
+        .caretColor($r('app.color.design_accent'))
+        .onChange((value: string) => {
+          this.folderInput = value;
         })
-          .width('100%')
-          .height(40)
-          .fontSize(14)
-          .padding({ left: 12, right: 12 })
-          .borderRadius(12)
-          .backgroundColor($r('app.color.design_elevated'))
-          .placeholderColor($r('app.color.design_text_secondary'))
-          .fontColor($r('app.color.design_text_primary'))
-          .caretColor($r('app.color.design_accent'))
-          .onChange((value: string) => {
-            this.folderInput = value;
-          })
 
-        if (this.vaultDirs.length > 0) {
-          Flex({ wrap: FlexWrap.Wrap }) {
-            ForEach(this.vaultDirs, (dir: string) => {
-              Text(dir)
-                .fontSize(11)
-                .fontColor(this.folderInput.trim() === dir ?
-                  $r('app.color.design_on_accent') : $r('app.color.design_text_secondary'))
-                .padding({ left: 10, right: 10, top: 5, bottom: 5 })
-                .borderRadius(12)
-                .backgroundColor(this.folderInput.trim() === dir ?
-                  $r('app.color.design_accent') : $r('app.color.design_elevated'))
-                .margin({ right: 6, bottom: 6 })
-                .onClick(() => {
-                  this.folderInput = dir;
-                })
-            }, (dir: string): string => `dir_${dir}`)
-          }
-          .width('100%')
-        }
-
-        Text($r('app.string.template_date_format_label'))
-          .fontSize(12)
-          .fontColor($r('app.color.design_text_secondary'))
-        TextInput({
-          placeholder: 'YYYY-MM-DD',
-          text: this.dateFormatInput
-        })
-          .width('100%')
-          .height(40)
-          .fontSize(14)
-          .padding({ left: 12, right: 12 })
-          .borderRadius(12)
-          .backgroundColor($r('app.color.design_elevated'))
-          .placeholderColor($r('app.color.design_text_secondary'))
-          .fontColor($r('app.color.design_text_primary'))
-          .caretColor($r('app.color.design_accent'))
-          .onChange((value: string) => {
-            this.dateFormatInput = value;
-          })
-
-        Text($r('app.string.template_time_format_label'))
-          .fontSize(12)
-          .fontColor($r('app.color.design_text_secondary'))
-        TextInput({
-          placeholder: 'HH:mm',
-          text: this.timeFormatInput
-        })
-          .width('100%')
-          .height(40)
-          .fontSize(14)
-          .padding({ left: 12, right: 12 })
-          .borderRadius(12)
-          .backgroundColor($r('app.color.design_elevated'))
-          .placeholderColor($r('app.color.design_text_secondary'))
-          .fontColor($r('app.color.design_text_primary'))
-          .caretColor($r('app.color.design_accent'))
-          .onChange((value: string) => {
-            this.timeFormatInput = value;
-          })
-
-        Text($r('app.string.template_format_hint'))
-          .fontSize(11)
-          .lineHeight(16)
-          .fontColor($r('app.color.design_text_secondary'))
-          .width('100%')
-
-        Row({ space: 10 }) {
-          Button($r('app.string.action_back'))
-            .type(ButtonType.Capsule)
-            .height(38)
-            .fontSize(14)
-            .layoutWeight(1)
-            .backgroundColor($r('app.color.design_elevated'))
-            .fontColor($r('app.color.design_text_primary'))
-            .onClick(() => {
-              this.viewMode = 'list';
-            })
-          Button($r('app.string.action_save'))
-            .type(ButtonType.Capsule)
-            .height(38)
-            .fontSize(14)
-            .layoutWeight(1)
-            .backgroundColor($r('app.color.design_accent'))
-            .fontColor($r('app.color.design_on_accent'))
-            .onClick(() => {
-              this.saveSettings();
-            })
+      if (this.vaultDirs.length > 0) {
+        Flex({ wrap: FlexWrap.Wrap }) {
+          ForEach(this.vaultDirs, (dir: string) => {
+            Text(dir)
+              .fontSize(11)
+              .fontColor(this.folderInput.trim() === dir ?
+                $r('app.color.design_on_accent') : $r('app.color.design_text_secondary'))
+              .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+              .borderRadius(12)
+              .backgroundColor(this.folderInput.trim() === dir ?
+                $r('app.color.design_accent') : $r('app.color.design_elevated'))
+              .margin({ right: 6, bottom: 6 })
+              .onClick(() => {
+                this.folderInput = dir;
+              })
+          }, (dir: string): string => `dir_${dir}`)
         }
         .width('100%')
-        .margin({ top: 6 })
+      }
+
+      Text($r('app.string.template_date_format_label'))
+        .fontSize(12)
+        .fontColor($r('app.color.design_text_secondary'))
+      TextInput({
+        placeholder: 'YYYY-MM-DD',
+        text: this.dateFormatInput
+      })
+        .width('100%')
+        .height(40)
+        .fontSize(14)
+        .padding({ left: 12, right: 12 })
+        .borderRadius(12)
+        .backgroundColor($r('app.color.design_elevated'))
+        .placeholderColor($r('app.color.design_text_secondary'))
+        .fontColor($r('app.color.design_text_primary'))
+        .caretColor($r('app.color.design_accent'))
+        .onChange((value: string) => {
+          this.dateFormatInput = value;
+        })
+
+      Text($r('app.string.template_time_format_label'))
+        .fontSize(12)
+        .fontColor($r('app.color.design_text_secondary'))
+      TextInput({
+        placeholder: 'HH:mm',
+        text: this.timeFormatInput
+      })
+        .width('100%')
+        .height(40)
+        .fontSize(14)
+        .padding({ left: 12, right: 12 })
+        .borderRadius(12)
+        .backgroundColor($r('app.color.design_elevated'))
+        .placeholderColor($r('app.color.design_text_secondary'))
+        .fontColor($r('app.color.design_text_primary'))
+        .caretColor($r('app.color.design_accent'))
+        .onChange((value: string) => {
+          this.timeFormatInput = value;
+        })
+
+      Text($r('app.string.template_format_hint'))
+        .fontSize(11)
+        .lineHeight(16)
+        .fontColor($r('app.color.design_text_secondary'))
+        .width('100%')
+
+      Row({ space: 10 }) {
+        Button($r('app.string.action_back'))
+          .type(ButtonType.Capsule)
+          .height(38)
+          .fontSize(14)
+          .layoutWeight(1)
+          .backgroundColor($r('app.color.design_elevated'))
+          .fontColor($r('app.color.design_text_primary'))
+          .onClick(() => {
+            this.viewMode = 'list';
+          })
+        Button($r('app.string.action_save'))
+          .type(ButtonType.Capsule)
+          .height(38)
+          .fontSize(14)
+          .layoutWeight(1)
+          .backgroundColor($r('app.color.design_accent'))
+          .fontColor($r('app.color.design_on_accent'))
+          .onClick(() => {
+            this.saveSettings();
+          })
       }
       .width('100%')
-      .alignItems(HorizontalAlign.Start)
+      .margin({ top: 6 })
     }
     .width('100%')
-    .scrollBar(BarState.Off)
-    .constraintSize({ maxHeight: 380 })
+    .alignItems(HorizontalAlign.Start)
   }
 
   /** 模板条目：点击套用/插入，右侧提供编辑与删除入口。 */

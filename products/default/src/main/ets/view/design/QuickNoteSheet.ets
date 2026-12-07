@@ -11,6 +11,14 @@ export struct QuickNoteSheet {
   @Event onNoteMutated: () => void = (): void => {};
 
   @Local noteText: string = '';
+  @Local viewportHeightVp: number = 0;
+
+  private scrollMaxHeightVp(): number {
+    if (this.viewportHeightVp <= 0) {
+      return 160;
+    }
+    return Math.max(64, Math.floor(this.viewportHeightVp * 0.84) - 138);
+  }
 
   build() {
     Stack() {
@@ -32,23 +40,30 @@ export struct QuickNoteSheet {
           .fontColor($r('app.color.design_text_primary'))
           .width('100%')
           .margin({ bottom: 12 })
+          .flexShrink(0)
 
-        TextArea({
-          placeholder: $r('app.string.share_hint'),
-          text: this.noteText
-        })
-          .width('100%')
-          .height(120)
-          .fontSize(15)
-          .padding(14)
-          .borderRadius(16)
-          .backgroundColor($r('app.color.design_elevated'))
-          .placeholderColor($r('app.color.design_text_secondary'))
-          .fontColor($r('app.color.design_text_primary'))
-          .caretColor($r('app.color.design_accent'))
-          .onChange((value: string): void => {
-            this.noteText = value;
+        Scroll() {
+          TextArea({
+            placeholder: $r('app.string.share_hint'),
+            text: this.noteText
           })
+            .width('100%')
+            .height(120)
+            .fontSize(15)
+            .padding(14)
+            .borderRadius(16)
+            .backgroundColor($r('app.color.design_elevated'))
+            .placeholderColor($r('app.color.design_text_secondary'))
+            .fontColor($r('app.color.design_text_primary'))
+            .caretColor($r('app.color.design_accent'))
+            .onChange((value: string): void => {
+              this.noteText = value;
+            })
+        }
+        .width('100%')
+        .flexShrink(1)
+        .constraintSize({ maxHeight: this.scrollMaxHeightVp() })
+        .scrollBar(BarState.Off)
 
         Row() {
           Button($r('app.string.dialog_cancel'))
@@ -75,9 +90,10 @@ export struct QuickNoteSheet {
         }
         .width('100%')
         .margin({ top: 16 })
+        .flexShrink(0)
       }
       .width('88%')
-      .constraintSize({ maxWidth: 420 })
+      .constraintSize({ maxWidth: 420, maxHeight: '84%' })
       .padding(20)
       .borderRadius(28)
       .backgroundColor($r('app.color.design_surface_solid'))
@@ -87,6 +103,12 @@ export struct QuickNoteSheet {
     }
     .width('100%')
     .height('100%')
+    .onAreaChange((_oldArea: Area, newArea: Area): void => {
+      const h: number = Number(newArea.height);
+      if (h > 0 && Math.abs(h - this.viewportHeightVp) >= 1) {
+        this.viewportHeightVp = h;
+      }
+    })
   }
 
   /** 保存快速闪念到当天日记。 */

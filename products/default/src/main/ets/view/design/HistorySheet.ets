@@ -31,6 +31,14 @@ export struct HistorySheet {
   @Local historySelected: string = '';
   /** 选中快照与当前内容的差异行。 */
   @Local historyDiff: DiffLine[] = [];
+  @Local viewportHeightVp: number = 0;
+
+  private scrollMaxHeightVp(): number {
+    if (this.viewportHeightVp <= 0) {
+      return 340;
+    }
+    return Math.max(80, Math.floor(this.viewportHeightVp * 0.84) - 90);
+  }
 
   aboutToAppear(): void {
     this.vm.listHistory().then((list: HistorySnapshot[]): void => {
@@ -79,6 +87,7 @@ export struct HistorySheet {
         .width('100%')
         .alignItems(VerticalAlign.Center)
         .margin({ bottom: 12 })
+        .flexShrink(0)
 
         if (this.historyList.length === 0) {
           Column({ space: 10 }) {
@@ -107,12 +116,13 @@ export struct HistorySheet {
           }
           .width('100%')
           .align(Alignment.Top)
+          .flexShrink(1)
+          .constraintSize({ maxHeight: this.scrollMaxHeightVp() })
           .scrollBar(BarState.Off)
-          .constraintSize({ maxHeight: 340 })
         }
       }
       .width('88%')
-      .constraintSize({ maxWidth: 460 })
+      .constraintSize({ maxWidth: 460, maxHeight: '84%' })
       .padding(20)
       .borderRadius(28)
       .backgroundColor($r('app.color.design_surface_solid'))
@@ -122,6 +132,12 @@ export struct HistorySheet {
     }
     .width('100%')
     .height('100%')
+    .onAreaChange((_oldArea: Area, newArea: Area): void => {
+      const h: number = Number(newArea.height);
+      if (h > 0 && Math.abs(h - this.viewportHeightVp) >= 1) {
+        this.viewportHeightVp = h;
+      }
+    })
   }
 
   /** 历史版本条目（点击查看差异，可回滚）。 */

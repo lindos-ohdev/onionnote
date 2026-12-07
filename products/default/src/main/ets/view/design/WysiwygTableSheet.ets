@@ -55,6 +55,14 @@ export struct WysiwygTableSheet {
   @Local private sourceMode: boolean = false;
   @Local private sourceDraft: string = '';
   @Local private gridContainerWidthVp: number = 0;
+  @Local private viewportHeightVp: number = 0;
+
+  private bodyMaxHeightVp(): number {
+    if (this.viewportHeightVp <= 0) {
+      return 280;
+    }
+    return Math.max(80, Math.floor(this.viewportHeightVp * 0.84) - 232);
+  }
 
   private nextUid: number = 1;
   private readonly hScroller: Scroller = new Scroller();
@@ -244,6 +252,12 @@ export struct WysiwygTableSheet {
     }
     .width('100%')
     .height('100%')
+    .onAreaChange((_oldArea: Area, newArea: Area): void => {
+      const h: number = Number(newArea.height);
+      if (h > 0 && Math.abs(h - this.viewportHeightVp) >= 1) {
+        this.viewportHeightVp = h;
+      }
+    })
   }
 
   @Builder
@@ -277,6 +291,7 @@ export struct WysiwygTableSheet {
         })
       }
       .width('100%')
+      .flexShrink(0)
 
       // 结构操作条（+ 行 / + 列 / 删除表格）
       Row({ space: 8 }) {
@@ -324,6 +339,7 @@ export struct WysiwygTableSheet {
         })
       }
       .width('100%')
+      .flexShrink(0)
 
       if (this.sourceMode) {
         this.sourceEditorBody()
@@ -357,6 +373,7 @@ export struct WysiwygTableSheet {
           })
       }
       .width('100%')
+      .flexShrink(0)
     }
     .padding(20)
     .width('92%')
@@ -378,7 +395,8 @@ export struct WysiwygTableSheet {
         .borderRadius(14)
         .padding(12)
         .width('100%')
-        .height(220)
+        .height(Math.min(220, this.bodyMaxHeightVp()))
+        .flexShrink(1)
         .onChange((val: string) => {
           this.sourceDraft = val;
         })
@@ -386,8 +404,10 @@ export struct WysiwygTableSheet {
         .fontSize(DesignTokens.FONT_XS)
         .fontColor($r('app.color.design_text_secondary'))
         .width('100%')
+        .flexShrink(0)
     }
     .width('100%')
+    .flexShrink(1)
   }
 
   @Builder
@@ -514,7 +534,8 @@ export struct WysiwygTableSheet {
         .scrollable(ScrollDirection.Vertical)
         .scrollBar(BarState.Auto)
         .edgeEffect(EdgeEffect.Spring)
-        .constraintSize({ maxHeight: 300 })
+        .constraintSize({ maxHeight: this.bodyMaxHeightVp() })
+        .flexShrink(1)
       }
       .scrollable(ScrollDirection.Horizontal)
       .scrollBar(BarState.Auto)
@@ -523,6 +544,7 @@ export struct WysiwygTableSheet {
       .border({ width: 1, color: $r('app.color.design_divider') })
       .clip(true)
       .width('100%')
+      .flexShrink(1)
       .onAreaChange((_oldArea: Area, newArea: Area): void => {
         const w: number = Number(newArea.width);
         if (w > 100 && Math.abs(w - this.gridContainerWidthVp) >= 2) {
@@ -534,7 +556,9 @@ export struct WysiwygTableSheet {
         .fontSize(DesignTokens.FONT_XS)
         .fontColor($r('app.color.design_text_secondary'))
         .width('100%')
+        .flexShrink(0)
     }
     .width('100%')
+    .flexShrink(1)
   }
 }

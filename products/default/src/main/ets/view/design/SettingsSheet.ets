@@ -27,6 +27,14 @@ export struct SettingsSheet {
   @Param mode: number = SettingsSheetMode.APPEARANCE;
   @Event onClose: () => void = (): void => {};
   @Local versionName: string = '';
+  @Local viewportHeightVp: number = 0;
+
+  private scrollMaxHeightVp(): number {
+    if (this.viewportHeightVp <= 0) {
+      return 480;
+    }
+    return Math.max(80, Math.floor(this.viewportHeightVp * 0.80) - 96);
+  }
 
   aboutToAppear(): void {
     try {
@@ -220,6 +228,7 @@ export struct SettingsSheet {
         }
         .width('100%')
         .flexShrink(1)
+        .constraintSize({ maxHeight: this.scrollMaxHeightVp() })
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
       }
@@ -235,6 +244,12 @@ export struct SettingsSheet {
     }
     .width('100%')
     .height('100%')
+    .onAreaChange((_oldArea: Area, newArea: Area): void => {
+      const h: number = Number(newArea.height);
+      if (h > 0 && Math.abs(h - this.viewportHeightVp) >= 1) {
+        this.viewportHeightVp = h;
+      }
+    })
   }
 
   /** 关于内容：应用标识 + 简介 + 开源入口 + 版权。 */
