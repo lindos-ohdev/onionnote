@@ -17,6 +17,10 @@
 
 [**华为应用市场邀请测试**](https://appgallery.huawei.com/link/invite-test-wap?taskId=63a53feca5f05dfae0962755a6788e46&invitationCode=6FXXXyK3tnD) · [**GitHub Release (v1.6.1)**](https://github.com/lindos-ohdev/onionnote/releases/tag/v1.6.1) · [界面预览](#界面预览) · [核心特性](#核心特性) · [架构设计](#技术架构与模块结构) · [构建与运行](#构建与运行)
 
+<br/>
+
+<img src="doc/promo/hero-banner.png" width="100%" alt="洋葱笔记 OnionNote 全场景宣传头图"/>
+
 </div>
 
 ---
@@ -46,91 +50,69 @@
 
 ## 界面预览
 
-### 1. 多端全场景自适应与极简莫兰迪主页
+> **莫兰迪暖纸美学 · 纯原生 ArkUI 渲染 · 全场景多端协同**：以下展示图已按应用商店规范制作完成，无文字商业视觉底图同步归档于 [`doc/promo/backgrounds/`](doc/promo/backgrounds/)，供后续商店头图或活动海报二次排版复用。
 
-> 首页精简为 **「笔记 | 收藏」** 双子页签、悬浮毛玻璃胶囊底栏与左滑文件夹抽屉；手机单栏沉浸、折叠屏展开双栏、平板/2in1 经典三栏协同（目录树 + 正文/所见编辑 + 大纲/反链/标签/属性面板）。
+### 1. 全场景宽屏体验（平板 / 折叠屏 / PC 2in1）
 
 <table>
   <tr>
-    <td align="center" width="22%">
-      <img src="doc/agc-screenshots/phone/01-首页笔记列表.png" width="200" alt="手机首页笔记列表"/><br/>
-      <sub><b>手机极简首页</b><br/>莫兰迪纸感卡片 · 排序筛选胶囊</sub>
+    <td align="center" colspan="2">
+      <img src="doc/promo/wide/01-three-pane-workspace.png" width="100%" alt="经典三栏知识库工作台"/><br/>
+      <sub><b>经典三栏知识库工作台</b> · <code>Navigation Split</code> 目录树 + 原生排版 + 大纲/反链/标签/属性四维协同</sub>
     </td>
-    <td align="center" width="38%">
-      <img src="doc/agc-screenshots/tablet/02-三栏知识库工作台.png" width="360" alt="平板三栏知识库工作台"/><br/>
-      <sub><b>平板三栏工作台</b><br/>目录树 + 原生排版 + 右侧大纲/反链面板</sub>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="doc/promo/wide/02-desktop-wysiwyg.png" width="100%" alt="桌面级所见即所得编辑"/><br/>
+      <sub><b>桌面级所见即所得编辑</b> · HiDPI 物理像素表格 · 快捷键操控</sub>
     </td>
-    <td align="center" width="40%">
-      <img src="doc/agc-screenshots/pc-16x9/03-所见即所得编辑.png" width="380" alt="PC 与 2in1 所见即所得编辑"/><br/>
-      <sub><b>2in1 / PC 所见即所得三栏编辑</b><br/>HiDPI 表格 · 属性胶囊 · 快捷键</sub>
+    <td align="center" width="50%">
+      <img src="doc/promo/wide/03-all-scenarios.png" width="100%" alt="全端融合浅深随心切换"/><br/>
+      <sub><b>全端融合 · 浅深随心切换</b> · 折叠屏标签广场 · 深色护眼主题</sub>
     </td>
   </tr>
 </table>
 
-<table>
-  <tr>
-    <td align="center" width="25%">
-      <img src="doc/screenshots/foldable-folder-drawer.jpeg" width="220" alt="左侧滑出文件夹抽屉"/><br/>
-      <sub><b>左滑文件夹抽屉</b><br/>全部笔记 / 收藏 / 回收站 / 多级目录</sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="doc/screenshots/phone-home-grid.jpeg" width="190" alt="书架封面宫格视图"/><br/>
-      <sub><b>书架封面宫格</b><br/>精选大卡 + 三列便签</sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="doc/screenshots/phone-home-timeline.jpeg" width="190" alt="时间线流视图"/><br/>
-      <sub><b>时间线流视图</b><br/>按真实日期字牌流式回顾</sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="doc/screenshots/phone-home-dark.jpeg" width="190" alt="深色主题列表"/><br/>
-      <sub><b>深色护眼主题</b><br/>跟随系统 / 手动实时切换</sub>
-    </td>
-  </tr>
-</table>
-
-### 2. 纯原生 Markdown 渲染、所见即所得与 Live Dataview
-
-> 零 WebView 原生 ArkUI 绘制：支持所见即所得实时编辑（`RichEditor` + `OffscreenCanvas` HiDPI 表格与前导符号）、纯阅读长按选词复制、YAML Frontmatter 属性胶囊卡、多语言代码着色与 Live Dataview 任务写回。
-
-<table>
-  <tr>
-    <td align="center" width="25%">
-      <img src="doc/agc-screenshots/phone/02-原生Markdown渲染.png" width="195" alt="原生 Markdown 渲染"/><br/>
-      <sub><b>原生排版引擎</b><br/>引用 / 列表 / 多语言代码高亮</sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="doc/agc-screenshots/phone/03-所见即所得编辑.png" width="195" alt="手机所见即所得编辑态"/><br/>
-      <sub><b>所见即所得编辑</b><br/>可编辑属性卡 · 源码无损互转</sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="doc/screenshots/foldable-reading-select.jpeg" width="225" alt="阅读态长按选词复制"/><br/>
-      <sub><b>阅读态长按选词复制</b><br/>系统选择手柄 + <code>复制 / 全选</code></sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="doc/screenshots/phone-dataview-tasks.jpeg" width="195" alt="Live Dataview 任务看板"/><br/>
-      <sub><b>Live Dataview 看板</b><br/>跨笔记 <code>TASK</code> 勾选回写</sub>
-    </td>
-  </tr>
-</table>
-
-### 3. 全文检索、流式标签广场与 WebDAV 同步中心
+### 2. 手机端核心体验（应用商店 9:16 展示图）
 
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="doc/agc-screenshots/phone/04-全文搜索与标签广场.png" width="200" alt="FTS5 全文检索"/><br/>
-      <sub><b>FTS5 中文全文检索</b><br/>标题权重排序 · <code>tag:</code> / <code>OR</code> 语法</sub>
-    </td>
-    <td align="center" width="34%">
-      <img src="doc/screenshots/foldable-search-tags.jpeg" width="235" alt="流式标签广场"/><br/>
-      <sub><b>标签广场与数量排序</b><br/><code>数量↓ / 名称</code> 切换 · 点按即时筛选</sub>
+      <img src="doc/promo/phone/01-morandi-home.png" width="260" alt="纸感极简主页"/><br/>
+      <sub><b>纸感极简主页</b><br/>双子页签 · 悬浮毛玻璃底栏</sub>
     </td>
     <td align="center" width="33%">
-      <img src="doc/agc-screenshots/phone/05-功能中枢与WebDAV同步.png" width="200" alt="功能中枢与 WebDAV 设置入口"/><br/>
-      <sub><b>功能中枢与同步设置</b><br/>今日日记 / 模板库 / WebDAV / 快照</sub>
+      <img src="doc/promo/phone/02-native-markdown.png" width="260" alt="原生 Markdown 排版"/><br/>
+      <sub><b>原生 Markdown 排版</b><br/>零 WebView · 长按划词复制</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="doc/promo/phone/03-wysiwyg-editor.png" width="260" alt="沉浸所见即所得"/><br/>
+      <sub><b>沉浸所见即所得</b><br/>可编辑属性卡 · 源码无损互转</sub>
     </td>
   </tr>
 </table>
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="doc/promo/phone/04-dataview-tags.png" width="280" alt="动态看板与标签广场"/><br/>
+      <sub><b>动态看板与标签广场</b><br/>Live Dataview 勾选回写 · FTS5 中文检索</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="doc/promo/phone/05-local-webdav.png" width="280" alt="本地优先与云端同步"/><br/>
+      <sub><b>本地优先与云端同步</b><br/>WebDAV 流式同步 · 24h 快照备份</sub>
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary><b>展开查看原始实机截图与素材目录说明</b></summary>
+
+- **宣传图成品（带真机机模与中文排版）**：[`doc/promo/hero-banner.png`](doc/promo/hero-banner.png)、[`doc/promo/phone/`](doc/promo/phone/)（`1080×1920`）、[`doc/promo/wide/`](doc/promo/wide/)（`1920×1080`）
+- **无文字纯视觉商业底图**：[`doc/promo/backgrounds/`](doc/promo/backgrounds/)（9 张同风格莫兰迪暖纸 + 磨砂玻璃纯背景，可直接导入 Figma / Canva / PS 添加自定义活动文案）
+- **原始未包装实机截图**：[`doc/agc-screenshots/`](doc/agc-screenshots/) 与 [`doc/screenshots/`](doc/screenshots/)
+
+</details>
 
 ---
 
