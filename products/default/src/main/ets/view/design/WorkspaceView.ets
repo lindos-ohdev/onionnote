@@ -3,7 +3,6 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { MdBlock, MdBlockType, OutlineEntry, VaultInfo } from '@ohos/domain';
 import { DesignMotion, FileTreeView, Logger } from '@ohos/common';
 import { MdDocumentView, MdDocumentViewController, MdInlineFlattener } from '@ohos/markdown';
-import { TemplateRenderResult } from '@ohos/vault';
 import { AppCommand } from '../../viewmodel/AppCommand';
 import { SearchViewModel } from '../../viewmodel/SearchViewModel';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
@@ -18,7 +17,6 @@ import { QuickNoteSheet } from './QuickNoteSheet';
 import { QuickSwitcher } from './QuickSwitcher';
 import { RecentNotesPanel } from './RecentNotesPanel';
 import { SearchOverlay } from './SearchOverlay';
-import { TemplateSheet } from './TemplateSheet';
 import { TrashSheet } from './TrashSheet';
 import { ImagePreviewOverlay } from './ImagePreviewOverlay';
 import { TreeItemMenuSheet } from './TreeItemMenuSheet';
@@ -42,22 +40,6 @@ export class WorkspaceBackSignal {
 }
 
 /**
- * 工作台启动动作信号（templates 等）。
- * Split 分栏常驻时同一动作可重复触发，用 seq 递增保证 @Monitor 必fire
- * （@Param 字符串同值重赋值不会触发 @Monitor）。
- */
-@ObservedV2
-export class WorkspaceLaunchSignal {
-  @Trace action: string = '';
-  @Trace seq: number = 0;
-
-  request(action: string): void {
-    this.action = action;
-    this.seq = this.seq + 1;
-  }
-}
-
-/**
  * Material 3 工作台全屏子视图（Navigation NavDestination，无 router 跳转）。
  *
  * 宽屏（Split 分栏右栏）：编辑器卡片为主（可选分屏副栏）+ 浮动信息面板 + FAB；
@@ -74,8 +56,6 @@ export struct WorkspaceView {
   @Param bottomInset: number = 0;       // 导航条避让高度（vp）
   @Param decorAvoidWidthVp: number = 0; // PC 三键区避让宽度（vp，0=无装饰窗口）
   @Param backSignal: WorkspaceBackSignal = new WorkspaceBackSignal();
-  /** 启动动作信号（外部进入时携带，如 templates；Split 常驻时经 seq 重触发）。 */
-  @Param launchSignal: WorkspaceLaunchSignal = new WorkspaceLaunchSignal();
   @Event onRequestExit: () => void = (): void => {};
   @Event onEditorKeyboardMode: (active: boolean) => void = (active: boolean): void => {};
   @Event onOpenTag: (tag: string) => void = (tag: string): void => {};
@@ -91,6 +71,8 @@ export struct WorkspaceView {
   @Event onRequestCloseExternal: () => void = (): void => {};
   /** 2in1 沉浸态：顶栏空白处拖动自由窗口（上抛 @Entry 调用 mainWindow.startMoving）。 */
   @Event onStartWindowMove: () => void = (): void => {};
+  /** 打开全局模板中心浮层（'create' 从模板新建 | 'insert' 光标处插入）。 */
+  @Event onRequestTemplateSheet: (mode: string) => void = (_mode: string): void => {};
 
   /** 窄屏文件侧栏（抽屉）。 */
   @Local showSideBar: boolean = false;
@@ -109,10 +91,6 @@ export struct WorkspaceView {
   @Local showTrashSheet: boolean = false;
   /** 历史版本浮层。 */
   @Local showHistorySheet: boolean = false;
-  /** 模板选择浮层。 */
-  @Local showTemplateSheet: boolean = false;
-  /** 模板浮层模式：'create' 新建笔记 | 'insert' 光标处插入。 */
-  @Local templateSheetMode: string = 'create';
   /** 日历浮层。 */
   @Local showCalendarSheet: boolean = false;
   /** 手写速记浮层。 */
@@ -153,11 +131,6 @@ export struct WorkspaceView {
       });
     };
     this.commands = this.buildCommands();
-    // 外部启动动作：templates → 直接打开模板选择浮层。
-    if (this.launchSignal.action === 'templates') {
-      this.templateSheetMode = 'create';
-      this.showTemplateSheet = true;
-    }
   }
 
   aboutToDisappear(): void {
@@ -170,17 +143,6 @@ export struct WorkspaceView {
   @Monitor('backSignal.count')
   onBackSignalChanged(): void {
     this.handleBack();
-  }
-
-  /** Split 分栏常驻时启动动作重触发（seq 递增）：templates → 重开模板选择浮层。 */
-  @Monitor('launchSignal.seq')
-  onLaunchSignalChanged(): void {
-    if (this.launchSignal.action === 'templates') {
-      this.animAssign((): void => {
-        this.templateSheetMode = 'create';
-        this.showTemplateSheet = true;
-      });
-    }
   }
 
   build() {
@@ -237,7 +199,7 @@ export struct WorkspaceView {
       })
       .hitTestBehavior(HitTestMode.Default)
 
-      // ===== 弹层（对话框 / 回收站 / 历史 / 模板 / 日历 / 手写 / 闪念 / 命令面板 / 快切 / 最近 / 搜索）=====
+      // ===== 弹层（对话框 / 回收站 / 历史 / 日历 / 手写 / 闪念 / 命令面板 / 快切 / 最近 / 搜索）=====
 
       if (this.dialogKind !== DesignDialogKind.NONE) {
         DialogHost({
@@ -283,24 +245,6 @@ export struct WorkspaceView {
           },
           onNoteMutated: (): void => {
             this.onNoteMutated();
-          }
-        })
-      }
-
-      if (this.showTemplateSheet) {
-        TemplateSheet({
-          vm: this.vm,
-          mode: this.templateSheetMode,
-          onClose: (): void => {
-            this.animAssign((): void => {
-              this.showTemplateSheet = false;
-            });
-          },
-          onNoteMutated: (): void => {
-            this.onNoteMutated();
-          },
-          onInsertRendered: (rendered: TemplateRenderResult): void => {
-            this.insertTemplateIntoEditor(rendered);
           }
         })
       }
@@ -979,10 +923,8 @@ export struct WorkspaceView {
         })
       MenuItem({ content: $r('app.string.action_template') })
         .onClick(() => {
-          this.animAssign((): void => {
-            this.templateSheetMode = 'create';
-            this.showTemplateSheet = true;
-          });
+          this.showSideBar = false;
+          this.onRequestTemplateSheet('create');
         })
       MenuItem({ content: $r('app.string.action_history') })
         .onClick(() => {
@@ -1185,12 +1127,6 @@ export struct WorkspaceView {
     if (this.showHistorySheet) {
       this.animAssign((): void => {
         this.showHistorySheet = false;
-      });
-      return;
-    }
-    if (this.showTemplateSheet) {
-      this.animAssign((): void => {
-        this.showTemplateSheet = false;
       });
       return;
     }
@@ -1516,10 +1452,7 @@ export struct WorkspaceView {
     newFromTemplate.id = 'new_from_template';
     newFromTemplate.title = '从模板新建笔记';
     newFromTemplate.action = (): void => {
-      this.animAssign((): void => {
-        this.templateSheetMode = 'create';
-        this.showTemplateSheet = true;
-      });
+      this.onRequestTemplateSheet('create');
     };
     commands.push(newFromTemplate);
 
@@ -1582,26 +1515,7 @@ export struct WorkspaceView {
       this.toast($r('app.string.msg_no_note_selected'));
       return;
     }
-    this.animAssign((): void => {
-      this.templateSheetMode = 'insert';
-      this.showTemplateSheet = true;
-    });
-  }
-
-  /** 将渲染后的模板内容插入当前笔记（非编辑态先自动进入编辑态）。 */
-  private insertTemplateIntoEditor(rendered: TemplateRenderResult): void {
-    if (this.vm.selectedPath.length === 0 || this.vm.isExternalMode) {
-      return;
-    }
-    if (this.vm.editMode) {
-      if (this.vm.onInsertTemplateAtCaret !== null) {
-        this.vm.onInsertTemplateAtCaret(rendered);
-      }
-      this.toast($r('app.string.msg_template_inserted'));
-      return;
-    }
-    this.vm.startEditWithTemplateInsert(rendered);
-    this.toast($r('app.string.msg_template_inserted'));
+    this.onRequestTemplateSheet('insert');
   }
 
   /** 将当前笔记另存为仓库模板。 */

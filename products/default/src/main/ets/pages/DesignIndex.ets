@@ -3,10 +3,12 @@ import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { picker } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { SyncState, TagRef, VaultInfo } from '@ohos/domain';
+import { TemplateRenderResult } from '@ohos/vault';
 import { DesignMotion, Logger, MoreDotsIcon } from '@ohos/common';
 import { HighlightSegment, SearchTextParser } from '@ohos/markdown';
 import { SettingsSheet, SettingsSheetMode } from '../view/design/SettingsSheet';
 import { SyncSettingsSheet } from '../view/design/SyncSettingsSheet';
+import { TemplateSheet } from '../view/design/TemplateSheet';
 import { TrashSheet } from '../view/design/TrashSheet';
 import { VaultManagerSheet } from '../view/design/VaultManagerSheet';
 import { TreeItemMenuSheet } from '../view/design/TreeItemMenuSheet';
@@ -30,7 +32,7 @@ import {
   shareNoteAction,
   ThreeDotsIcon
 } from '../view/design/NoteActionHelper';
-import { WorkspaceView, WorkspaceBackSignal, WorkspaceLaunchSignal } from '../view/design/WorkspaceView';
+import { WorkspaceView, WorkspaceBackSignal } from '../view/design/WorkspaceView';
 import { OnboardView } from '../view/design/OnboardView';
 import { CreateVaultRequest, DesignDialogKind, DialogHost } from '../view/design/DialogHost';
 import { SearchViewModel, TagSortMode } from '../viewmodel/SearchViewModel';
@@ -196,6 +198,7 @@ struct DesignIndex {
   @Local screenWidthVp: number = 390;      // 根容器宽度（vp，抽屉宽度与位移基准）
   @Local expandedDrawerDirs: string[] = [];// 左侧抽屉内展开的子目录路径列表
   @Local showHomeTrashSheet: boolean = false; // 抽屉打开的回收站浮层
+  @Local templateSheetMode: string = ''; // 模板中心浮层模式（'' 关闭 / 'create' 新建 / 'insert' 光标插入）
   @Local subSwipeOffsetVp: number = 0;     // 顶部子页签 Swiper 手势偏移（vp）
   @Local subSwiperWidthVp: number = 0;     // 顶部子页签 Swiper 宽度（vp）
   @Local segBarWidthVp: number = 0;        // 顶部子页签胶囊容器宽度（vp）
@@ -266,8 +269,6 @@ struct DesignIndex {
   private autoSyncTimer: number = -1;
   /** 工作台返回键信号（NavDestination onBackPressed → WorkspaceView 返回链）。 */
   private workspaceBackSignal: WorkspaceBackSignal = new WorkspaceBackSignal();
-  /** 本次进入工作台携带的启动动作信号（如 templates，退出时复位）。 */
-  private workspaceLaunchSignal: WorkspaceLaunchSignal = new WorkspaceLaunchSignal();
   /** Navigation 路由栈：工作台以 NavDestination 压栈（窄屏全屏转场 / 宽屏 Split 右侧分栏）。 */
   private navPathStack: NavPathStack = new NavPathStack();
   /** 自动同步后台巡检周期（10 分钟）。 */
@@ -509,6 +510,7 @@ struct DesignIndex {
       this.drawerDragDeltaVp = 0;
       this.expandedDrawerDirs = [];
       this.showHomeTrashSheet = false;
+      this.templateSheetMode = '';
       this.homeMenuPath = '';
       this.homeDialogKind = DesignDialogKind.NONE;
       this.homeDialogTargetPath = '';
@@ -532,6 +534,10 @@ struct DesignIndex {
           LOG.error(`bind sync on vault switch failed: ${error.message}`);
         });
       }
+      this.applyKeyboardAvoidMode();
+      if (!this.isWide && this.navPathStack.size() > 0 && !this.vm.isExternalMode) {
+        this.collapseWorkspaceToHome();
+      }
     }
     this.lastObservedVaultId = nextId;
   }
@@ -547,6 +553,7 @@ struct DesignIndex {
     this.currentFolderPath = '';
     this.showVaultManager = false;
     this.showFabMenu = false;
+    this.templateSheetMode = '';
     if (this.navPathStack.size() > 0) {
       this.navPathStack.clear(false);
     }
@@ -591,6 +598,10 @@ struct DesignIndex {
       DesignMotion.animateSheet(this.getUIContext(), () => {
         this.showHomeTrashSheet = false;
       });
+      return true;
+    }
+    if (this.templateSheetMode.length > 0) {
+      this.closeTemplateSheet();
       return true;
     }
     if (this.showCreateVaultDialog) {
@@ -698,6 +709,9 @@ struct DesignIndex {
         .onNavigationModeChange((mode: NavigationMode) => {
           if (mode === NavigationMode.Split) {
             this.ensureSplitWorkspace();
+          } else if (mode === NavigationMode.Stack && this.navPathStack.size() > 0 &&
+            this.vm.selectedPath.length === 0 && !this.vm.isExternalMode) {
+            this.collapseWorkspaceToHome();
           }
         })
       }
@@ -798,6 +812,30 @@ struct DesignIndex {
           },
           onNoteMutated: (): void => {
             this.onHomeNoteMutated();
+          }
+        })
+      }
+
+      // 模板中心浮层（全局，首页与工作台共用；先确认意图再进入工作台）
+      if (this.templateSheetMode.length > 0) {
+        TemplateSheet({
+          vm: this.vm,
+          mode: this.templateSheetMode,
+          onClose: (): void => {
+            this.closeTemplateSheet();
+          },
+          onNoteMutated: (): void => {
+            this.onHomeNoteMutated();
+            if (!this.isWide && this.navPathStack.size() > 0 &&
+              this.vm.selectedPath.length === 0 && !this.vm.isExternalMode) {
+              this.collapseWorkspaceToHome();
+            }
+          },
+          onOpenNoteResult: (): void => {
+            this.openWorkspace({});
+          },
+          onInsertRendered: (rendered: TemplateRenderResult): void => {
+            this.insertTemplateIntoEditor(rendered);
           }
         })
       }
@@ -951,7 +989,6 @@ struct DesignIndex {
           bottomInset: this.bottomInset,
           decorAvoidWidthVp: this.decorAvoidWidthVp,
           backSignal: this.workspaceBackSignal,
-          launchSignal: this.workspaceLaunchSignal,
           onRequestExit: (): void => {
             this.exitWorkspace();
           },
@@ -981,6 +1018,9 @@ struct DesignIndex {
           },
           onStartWindowMove: (): void => {
             this.startWindowMoving();
+          },
+          onRequestTemplateSheet: (mode: string): void => {
+            this.openTemplateSheet(mode);
           }
         })
       }
@@ -3640,10 +3680,6 @@ struct DesignIndex {
     if (openPath.length > 0) {
       this.vm.openNote(openPath);
     }
-    // 启动动作（templates 等）经 launchSignal 传入工作台：首次挂载由 aboutToAppear 消费，
-    // Split 分栏常驻时由 WorkspaceView 的 @Monitor('launchSignal.seq') 响应。
-    const actionRaw: Object | undefined = params['action'];
-    this.workspaceLaunchSignal.request(typeof actionRaw === 'string' ? actionRaw : '');
     if (this.navPathStack.size() === 0) {
       this.navPathStack.pushPathByName('workspace', undefined);
     }
@@ -3652,7 +3688,6 @@ struct DesignIndex {
   /** 退出工作台：窄屏弹栈回首页并恢复会话；宽屏 Split 常驻分栏，仅关闭笔记回到空态占位。 */
   private exitWorkspace(): void {
     this.setEditorKeyboardMode(false);
-    this.workspaceLaunchSignal.request('');
     if (this.isWide) {
       this.vm.closeNote();
       this.refreshDerivedViews();
@@ -3687,9 +3722,61 @@ struct DesignIndex {
     this.getUIContext().setKeyboardAvoidMode(mode);
   }
 
+  /** 任一全局模态浮层处于打开态（需保证键盘弹出走 RESIZE 避让，关闭后恢复编辑态策略）。 */
+  private hasGlobalOverlayOpen(): boolean {
+    return this.showCreateVaultDialog || this.showSyncPanel || this.showVaultManager ||
+      this.showHomeTrashSheet || this.templateSheetMode.length > 0 ||
+      this.settingsSheetMode !== SettingsSheetMode.NONE || this.homeMenuPath.length > 0 ||
+      this.homeDialogKind !== DesignDialogKind.NONE || this.homePreviewImageUri.length > 0;
+  }
+
   /** NONE 避让是否生效（页面不被压缩，需手动让出键盘高度）。 */
   private noneAvoidActive(): boolean {
-    return this.editorKeyboardMode && this.navPathStack.size() > 0 && !this.isWide;
+    return this.editorKeyboardMode && this.navPathStack.size() > 0 && !this.isWide &&
+      !this.hasGlobalOverlayOpen();
+  }
+
+  /** 打开全局模板中心浮层（'create' 从模板新建 | 'insert' 向当前笔记光标处插入）。 */
+  private openTemplateSheet(mode: string): void {
+    if (this.vm.vaults.length === 0) {
+      this.openCreateVaultDialog(false);
+      return;
+    }
+    if (mode === 'insert' && (this.vm.selectedPath.length === 0 || this.vm.isExternalMode)) {
+      this.toast($r('app.string.msg_no_note_selected'));
+      return;
+    }
+    DesignMotion.animateSheet(this.getUIContext(), () => {
+      this.templateSheetMode = mode;
+    });
+    this.applyKeyboardAvoidMode();
+  }
+
+  /** 关闭全局模板中心浮层并恢复键盘避让策略。 */
+  private closeTemplateSheet(): void {
+    if (this.templateSheetMode.length === 0) {
+      return;
+    }
+    DesignMotion.animateSheet(this.getUIContext(), () => {
+      this.templateSheetMode = '';
+    });
+    this.applyKeyboardAvoidMode();
+  }
+
+  /** 将渲染后的模板内容插入当前笔记（非编辑态先自动进入编辑态）。 */
+  private insertTemplateIntoEditor(rendered: TemplateRenderResult): void {
+    if (this.vm.selectedPath.length === 0 || this.vm.isExternalMode) {
+      return;
+    }
+    if (this.vm.editMode) {
+      if (this.vm.onInsertTemplateAtCaret !== null) {
+        this.vm.onInsertTemplateAtCaret(rendered);
+      }
+      this.toast($r('app.string.msg_template_inserted'));
+      return;
+    }
+    this.vm.startEditWithTemplateInsert(rendered);
+    this.toast($r('app.string.msg_template_inserted'));
   }
 
   /** 首页路由参数是否已处理（防重入）。 */
@@ -3727,7 +3814,7 @@ struct DesignIndex {
     const actionRaw: Object | undefined = params['action'];
     const action: string = typeof actionRaw === 'string' ? actionRaw : '';
     if (action === 'templates') {
-      this.openWorkspace({ 'action': 'templates' });
+      this.openTemplateSheet('create');
       return;
     }
     if (action === 'vaults') {
@@ -3809,6 +3896,7 @@ struct DesignIndex {
     this.showCreateVaultDialog = false;
     this.homeMenuPath = '';
     this.homeDialogKind = DesignDialogKind.NONE;
+    this.templateSheetMode = '';
   }
 
   /** 处理外部只读预览导入仓库请求；若尚无仓库则先弹出建库对话框。 */
@@ -3935,7 +4023,7 @@ struct DesignIndex {
       return;
     }
     if (keyId === 'bubble_template') {
-      this.openWorkspace({ 'action': 'templates' });
+      this.openTemplateSheet('create');
       return;
     }
   }
@@ -3984,7 +4072,7 @@ struct DesignIndex {
       return;
     }
     if (keyId === 'm_templates') {
-      this.openWorkspace({ 'action': 'templates' });
+      this.openTemplateSheet('create');
       return;
     }
     if (keyId === 'm_vaults') {

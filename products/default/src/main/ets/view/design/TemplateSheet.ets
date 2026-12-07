@@ -36,6 +36,8 @@ export struct TemplateSheet {
   @Param mode: string = 'create';
   @Event onClose: () => void = (): void => {};
   @Event onNoteMutated: () => void = (): void => {};
+  /** 从模板新建笔记 / 编辑模板 / 新建模板落盘并打开后触发，通知宿主进入工作台。 */
+  @Event onOpenNoteResult: () => void = (): void => {};
   @Event onInsertRendered: (rendered: TemplateRenderResult) => void =
     (_rendered: TemplateRenderResult): void => {};
 
@@ -619,20 +621,34 @@ export struct TemplateSheet {
       return;
     }
     const desiredTitle: string = this.noteTitleInput.trim();
-    this.onClose();
     this.vm.createNoteWithTemplate(path, desiredTitle).then((): void => {
       this.busy = false;
       this.toast($r('app.string.msg_template_applied'));
       this.onNoteMutated();
+      this.onClose();
+      if (this.vm.selectedPath.length > 0) {
+        this.onOpenNoteResult();
+      }
     }).catch((): void => {
       this.busy = false;
+      this.toast($r('app.string.msg_create_failed'));
     });
   }
 
   private editTemplateFile(path: string): void {
-    this.onClose();
+    if (this.busy) {
+      return;
+    }
+    this.busy = true;
     this.vm.openNote(path).then((): void => {
-      this.vm.startEdit();
+      this.busy = false;
+      this.onClose();
+      if (this.vm.selectedPath.length > 0) {
+        this.vm.startEdit();
+        this.onOpenNoteResult();
+      }
+    }).catch((): void => {
+      this.busy = false;
     });
   }
 
@@ -651,9 +667,12 @@ export struct TemplateSheet {
       }
       this.newTemplateName = '';
       this.showNewForm = false;
-      this.onClose();
       this.toast($r('app.string.msg_template_created'));
       this.onNoteMutated();
+      this.onClose();
+      if (this.vm.selectedPath.length > 0) {
+        this.onOpenNoteResult();
+      }
     }).catch((): void => {
       this.busy = false;
       this.toast($r('app.string.msg_template_create_failed'));

@@ -258,7 +258,8 @@ export struct EditorPane {
         Stack({ alignContent: Alignment.Top }) {
           EmptyState({
             title: $r('app.string.note_empty_title'),
-            description: $r('app.string.note_empty_desc'),
+            description: this.isWide ? $r('app.string.note_empty_desc') :
+              $r('app.string.note_empty_desc_narrow'),
             icon: $r('sys.symbol.doc_plaintext'),
             iconColor: $r('app.color.design_text_secondary'),
             titleColor: $r('app.color.design_text_primary'),
@@ -269,7 +270,9 @@ export struct EditorPane {
           })
           .transition(DesignMotion.sheetCardTransition(0.96))
 
-          if (this.headerDecorAvoidVp > 0) {
+          if (!this.isWide) {
+            this.narrowEmptyHeader()
+          } else if (this.headerDecorAvoidVp > 0) {
             Row() {
             }
             .width('100%')
@@ -574,48 +577,75 @@ export struct EditorPane {
 
   // ==================== 标题栏 ====================
 
+  /** 窄屏顶栏左侧返回与文件侧栏按钮（编辑器标题栏与窄屏空态兜底顶栏共用）。 */
+  @Builder
+  narrowNavButtons() {
+    Stack() {
+      SymbolGlyph($r('sys.symbol.chevron_left'))
+        .fontSize(20)
+        .fontColor([$r('app.color.design_text_primary')])
+        .width(22)
+        .height(22)
+    }
+    .width(36)
+    .height(40)
+    .borderRadius(18)
+    .margin({ left: -6 })
+    .flexShrink(0)
+    .alignContent(Alignment.Center)
+    .hoverEffect(HoverEffect.Highlight)
+    .accessibilityText($r('app.string.action_back'))
+    .onClick(() => {
+      this.onRequestExit();
+    })
+    if (this.vm.vaults.length > 0) {
+      Stack() {
+        SymbolGlyph($r('sys.symbol.rectangle_lefthalf_inset_filled'))
+          .fontSize(20)
+          .fontColor([$r('app.color.design_text_secondary')])
+          .width(22)
+          .height(22)
+      }
+      .width(36)
+      .height(40)
+      .borderRadius(18)
+      .flexShrink(0)
+      .alignContent(Alignment.Center)
+      .hoverEffect(HoverEffect.Highlight)
+      .accessibilityText($r('app.string.design_tab_files'))
+      .onClick(() => {
+        this.onToggleSidebar();
+      })
+    }
+  }
+
+  /** 窄屏空态兜底顶栏：提供返回首页与打开文件侧栏入口，杜绝无出口死胡同。 */
+  @Builder
+  narrowEmptyHeader() {
+    Row() {
+      this.narrowNavButtons()
+      Row()
+        .layoutWeight(1)
+        .height('100%')
+        .hitTestBehavior(this.headerDecorAvoidVp > 0 ? HitTestMode.Default : HitTestMode.Transparent)
+        .onTouch((event: TouchEvent) => {
+          if (this.headerDecorAvoidVp > 0 && event.type === TouchType.Down) {
+            this.onStartWindowMove();
+          }
+        })
+    }
+    .width('100%')
+    .height(48)
+    .padding({ left: 16, right: 10 + this.headerDecorAvoidVp })
+    .alignItems(VerticalAlign.Center)
+  }
+
   /** 编辑器标题栏：返回 / 笔记标题 + 2in1 空白拖动热区 + 右侧 40vp 触控操作区（水平避让窗口三键）。 */
   @Builder
   editorHeader() {
     Row() {
       if (!this.isWide) {
-        Stack() {
-          SymbolGlyph($r('sys.symbol.chevron_left'))
-            .fontSize(20)
-            .fontColor([$r('app.color.design_text_primary')])
-            .width(22)
-            .height(22)
-        }
-        .width(36)
-        .height(40)
-        .borderRadius(18)
-        .margin({ left: -6 })
-        .flexShrink(0)
-        .alignContent(Alignment.Center)
-        .hoverEffect(HoverEffect.Highlight)
-        .accessibilityText($r('app.string.action_back'))
-        .onClick(() => {
-          this.onRequestExit();
-        })
-        if (this.vm.vaults.length > 0) {
-          Stack() {
-            SymbolGlyph($r('sys.symbol.rectangle_lefthalf_inset_filled'))
-              .fontSize(20)
-              .fontColor([$r('app.color.design_text_secondary')])
-              .width(22)
-              .height(22)
-          }
-          .width(36)
-          .height(40)
-          .borderRadius(18)
-          .flexShrink(0)
-          .alignContent(Alignment.Center)
-          .hoverEffect(HoverEffect.Highlight)
-          .accessibilityText($r('app.string.design_tab_files'))
-          .onClick(() => {
-            this.onToggleSidebar();
-          })
-        }
+        this.narrowNavButtons()
       }
       // 标题区占据中间剩余弹性宽度；2in1 沉浸态下底层兼作自由窗口拖拽热区，避免 Blank 与 flexShrink 互相挤压导致右侧越界
       Stack({ alignContent: Alignment.Start }) {

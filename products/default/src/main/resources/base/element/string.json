@@ -409,6 +409,10 @@
       "value": "从左侧文件列表中选择一篇笔记"
     },
     {
+      "name": "note_empty_desc_narrow",
+      "value": "返回文件列表或打开侧栏选择一篇笔记"
+    },
+    {
       "name": "dialog_vault_name",
       "value": "仓库名称"
     },
