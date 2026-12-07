@@ -6,7 +6,8 @@ import { WysiwygPropertiesCard } from './WysiwygPropertiesCard';
 
 /** 供宿主 EditorPane 操控 WYSIWYG 编辑器的稳定桥接器。 */
 export class WysiwygEditorBridge {
-  public loadMarkdown: (md: string) => void = (_md: string): void => {};
+  public loadMarkdown: (md: string, caret?: number, focus?: boolean) => void =
+    (_md: string, _caret?: number, _focus?: boolean): void => {};
   public exportMarkdown: () => string = (): string => '';
   public getPlainText: () => string = (): string => '';
   public getCaretOffset: () => number = (): number => 0;
@@ -128,8 +129,8 @@ export struct WysiwygEditor {
   }
 
   private bindBridge(): void {
-    this.bridge.loadMarkdown = (md: string): void => {
-      this.engine.loadMarkdown(md, 0);
+    this.bridge.loadMarkdown = (md: string, caret?: number, focus?: boolean): void => {
+      this.engine.loadMarkdown(md, caret ?? 0, focus ?? false);
       this.syncFmState();
     };
     this.bridge.exportMarkdown = (): string => this.engine.exportMarkdown();

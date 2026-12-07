@@ -4,7 +4,7 @@ import { photoAccessHelper } from '@kit.MediaLibraryKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { DataViewResult, DataViewTask, SyncFileFilter } from '@ohos/domain';
 import { EmptyState, DesignMotion, Logger } from '@ohos/common';
-import { VaultManager } from '@ohos/vault';
+import { TemplateRenderResult, VaultManager } from '@ohos/vault';
 import { MdDocumentView, MdDocumentViewController, WysiwygCodec } from '@ohos/markdown';
 import { CompletionCandidate, EditorTextUtils, ListContinuation } from '../../viewmodel/EditorTextUtils';
 import { DesignTokens } from '../../viewmodel/DesignTokens';
@@ -53,6 +53,8 @@ export struct EditorPane {
   @Event onRequestSplit: () => void = (): void => {};
   @Event onRequestShare: () => void = (): void => {};
   @Event onRequestSaveAs: () => void = (): void => {};
+  @Event onRequestInsertTemplate: () => void = (): void => {};
+  @Event onRequestSaveAsTemplate: () => void = (): void => {};
   @Event onNoteMutated: () => void = (): void => {};
   @Event onPreviewImage: (uri: string) => void = (_uri: string): void => {};
   /** 外部只读预览时请求导入当前仓库（editAfter 表示导入成功后立即进入编辑态）。 */
@@ -168,6 +170,10 @@ export struct EditorPane {
         this.vm.updateDraft(this.wysiwygBridge.exportMarkdown());
       }
     };
+    this.vm.onInsertTemplateAtCaret = (rendered: TemplateRenderResult): void => {
+      this.insertRenderedTemplate(rendered);
+    };
+    this.consumePendingWysiwygCaret();
   }
 
   aboutToDisappear(): void {
@@ -183,6 +189,7 @@ export struct EditorPane {
     }
     this.vm.onInsertTextAtCaret = (text: string, atEnd: boolean): void => {};
     this.vm.onSyncEditorDraft = null;
+    this.vm.onInsertTemplateAtCaret = null;
   }
 
   /** 切换笔记 / 外部文档 / 进出编辑时清空与旧会话绑定的撤销栈与补全浮层。 */
@@ -206,6 +213,42 @@ export struct EditorPane {
     this.focusRestoreSourceCaret = -1;
     this.showTableSheet = false;
     this.closeFind();
+    this.consumePendingWysiwygCaret();
+  }
+
+  /** 消费模板渲染后的 {{cursor}} 偏移量（所见即所得模式）。 */
+  private consumePendingWysiwygCaret(): void {
+    if (this.vm.editMode && !this.sourceMode && this.vm.pendingCaret >= 0) {
+      const srcOffset: number = Math.max(0, Math.min(this.vm.draftBuffer.length, this.vm.pendingCaret));
+      this.wysiwygInitialCaret = WysiwygCodec.wysiwygOffsetFromSource(this.vm.draftBuffer, srcOffset);
+      this.wysiwygFocusOnLoad = true;
+      this.vm.pendingCaret = -1;
+    }
+  }
+
+  /** 将渲染后的模板内容插入当前光标处，并落位 {{cursor}}。 */
+  private insertRenderedTemplate(rendered: TemplateRenderResult): void {
+    if (!this.vm.editMode) {
+      return;
+    }
+    if (!this.sourceMode) {
+      const cur: string = this.wysiwygBridge.exportMarkdown();
+      const rawOffset: number = this.wysiwygBridge.getSourceCaretOffset();
+      const srcCaret: number = Math.max(0, Math.min(cur.length, rawOffset));
+      const nextMd: string = cur.substring(0, srcCaret) + rendered.content + cur.substring(srcCaret);
+      const targetSrcCaret: number = srcCaret + rendered.cursorOffset;
+      const targetWysiwygCaret: number = WysiwygCodec.wysiwygOffsetFromSource(nextMd, targetSrcCaret);
+      this.wysiwygBridge.loadMarkdown(nextMd, targetWysiwygCaret, true);
+      this.vm.updateDraft(nextMd);
+      return;
+    }
+    const text: string = this.vm.draftBuffer;
+    const ctrlCaret: number = this.textEditorController.getCaretOffset().index;
+    const caret: number = ctrlCaret >= 0 ? Math.min(text.length, ctrlCaret) :
+      (this.lastSourceCaret >= 0 ? Math.min(text.length, this.lastSourceCaret) : text.length);
+    const nextText: string = text.substring(0, caret) + rendered.content + text.substring(caret);
+    this.pushToolbarUndoSnapshot();
+    this.replaceEditorText(nextText, caret + rendered.cursorOffset);
   }
 
   build() {
@@ -428,6 +471,9 @@ export struct EditorPane {
               onPickAttachment: (): void => {
                 this.pickAndInsertAttachment();
               },
+              onInsertTemplate: (): void => {
+                this.onRequestInsertTemplate();
+              },
               onDismissKeyboard: (): void => {
                 this.dismissEditingKeyboard();
               }
@@ -540,10 +586,11 @@ export struct EditorPane {
             .width(22)
             .height(22)
         }
-        .width(40)
+        .width(36)
         .height(40)
-        .borderRadius(20)
-        .margin({ left: -8 })
+        .borderRadius(18)
+        .margin({ left: -6 })
+        .flexShrink(0)
         .alignContent(Alignment.Center)
         .hoverEffect(HoverEffect.Highlight)
         .accessibilityText($r('app.string.action_back'))
@@ -558,9 +605,10 @@ export struct EditorPane {
               .width(22)
               .height(22)
           }
-          .width(40)
+          .width(36)
           .height(40)
-          .borderRadius(20)
+          .borderRadius(18)
+          .flexShrink(0)
           .alignContent(Alignment.Center)
           .hoverEffect(HoverEffect.Highlight)
           .accessibilityText($r('app.string.design_tab_files'))
@@ -569,42 +617,52 @@ export struct EditorPane {
           })
         }
       }
-      Text(this.vm.noteTitle)
-        .fontSize(16)
-        .fontWeight(FontWeight.Medium)
-        .fontColor($r('app.color.design_text_primary'))
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .flexShrink(1)
-        .padding({ top: 6, bottom: 6, right: 6 })
-        .borderRadius(8)
-        .hoverEffect(HoverEffect.Highlight)
-        .onClick(() => {
-          // 点击标题即可重命名当前笔记；编辑态同样允许（改名前草稿自动落盘，改名后继续编辑）。
-          if (this.vm.selectedPath.length > 0) {
-            this.onRequestRename();
-          }
-        })
-      // 中间弹性空白：2in1 沉浸态下兼作自由窗口拖拽热区
-      Blank()
-        .layoutWeight(1)
-        .height('100%')
-        .onTouch((event: TouchEvent) => {
-          if (this.headerDecorAvoidVp > 0 && event.type === TouchType.Down) {
-            this.onStartWindowMove();
-          }
-        })
+      // 标题区占据中间剩余弹性宽度；2in1 沉浸态下底层兼作自由窗口拖拽热区，避免 Blank 与 flexShrink 互相挤压导致右侧越界
+      Stack({ alignContent: Alignment.Start }) {
+        if (this.headerDecorAvoidVp > 0) {
+          Row()
+            .width('100%')
+            .height('100%')
+            .onTouch((event: TouchEvent) => {
+              if (event.type === TouchType.Down) {
+                this.onStartWindowMove();
+              }
+            })
+        }
+        Text(this.vm.noteTitle)
+          .fontSize(16)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.design_text_primary'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .constraintSize({ maxWidth: '100%' })
+          .padding({ top: 6, bottom: 6, right: 6 })
+          .borderRadius(8)
+          .hoverEffect(HoverEffect.Highlight)
+          .onClick(() => {
+            // 点击标题即可重命名当前笔记；编辑态同样允许（改名前草稿自动落盘，改名后继续编辑）。
+            if (this.vm.selectedPath.length > 0) {
+              this.onRequestRename();
+            }
+          })
+      }
+      .layoutWeight(1)
+      .height('100%')
+      .clip(true)
+
       if (this.vm.editMode) {
         Text(this.sourceMode ? $r('app.string.editor_mode_source') : $r('app.string.editor_mode_wysiwyg'))
           .fontSize(12)
           .fontWeight(FontWeight.Medium)
           .fontColor(this.sourceMode ? $r('app.color.design_text_primary') : $r('app.color.design_accent'))
+          .maxLines(1)
           .height(28)
-          .padding({ left: 10, right: 10 })
+          .padding({ left: this.isWide ? 10 : 8, right: this.isWide ? 10 : 8 })
           .borderRadius(14)
           .backgroundColor(this.sourceMode
             ? $r('app.color.design_elevated') : $r('app.color.design_accent_weak'))
-          .margin({ right: 4 })
+          .margin({ left: 4, right: 2 })
+          .flexShrink(0)
           .focusable(false)
           .hoverEffect(HoverEffect.Highlight)
           .accessibilityText($r('app.string.editor_mode_toggle_a11y'))
@@ -618,9 +676,10 @@ export struct EditorPane {
             .width(22)
             .height(22)
         }
-        .width(40)
+        .width(this.isWide ? 40 : 36)
         .height(40)
         .borderRadius(20)
+        .flexShrink(0)
         .alignContent(Alignment.Center)
         .hoverEffect(HoverEffect.Highlight)
         .accessibilityText($r('app.string.find_open'))
@@ -635,10 +694,13 @@ export struct EditorPane {
         Text($r('app.string.action_cancel'))
           .fontSize(15)
           .fontColor($r('app.color.design_text_secondary'))
+          .maxLines(1)
+          .textAlign(TextAlign.Center)
           .height(40)
-          .padding({ left: 10, right: 10 })
+          .padding({ left: this.isWide ? 10 : 8, right: this.isWide ? 10 : 8 })
           .borderRadius(20)
           .margin({ left: 2 })
+          .flexShrink(0)
           .hoverEffect(HoverEffect.Highlight)
           .onClick(() => {
             if (!this.sourceMode) {
@@ -658,10 +720,13 @@ export struct EditorPane {
           .fontSize(15)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.design_accent'))
+          .maxLines(1)
+          .textAlign(TextAlign.Center)
           .height(40)
-          .padding({ left: 10, right: 10 })
+          .padding({ left: this.isWide ? 10 : 8, right: this.isWide ? 10 : 8 })
           .borderRadius(20)
           .margin({ left: 2 })
+          .flexShrink(0)
           .hoverEffect(HoverEffect.Highlight)
           .keyboardShortcut('s', [ModifierKey.CTRL])
           .onClick(() => {
@@ -696,6 +761,7 @@ export struct EditorPane {
           .height(40)
           .borderRadius(20)
           .margin({ left: 2 })
+          .flexShrink(0)
           .alignContent(Alignment.Center)
           .hoverEffect(HoverEffect.Highlight)
           .accessibilityText(this.vm.isBookmarked(this.vm.selectedPath) ?
@@ -719,6 +785,7 @@ export struct EditorPane {
         .height(40)
         .borderRadius(20)
         .margin({ left: 2 })
+        .flexShrink(0)
         .alignContent(Alignment.Center)
         .hoverEffect(HoverEffect.Highlight)
         .accessibilityText($r('app.string.action_info'))
@@ -733,6 +800,7 @@ export struct EditorPane {
           .height(40)
           .borderRadius(20)
           .margin({ left: 2 })
+          .flexShrink(0)
           .alignContent(Alignment.Center)
           .hoverEffect(HoverEffect.Highlight)
           .accessibilityText($r('app.string.note_more_actions'))
@@ -742,7 +810,7 @@ export struct EditorPane {
     }
     .width('100%')
     .height(48)
-    .padding({ left: this.isWide ? 20 : 16, right: 8 + this.headerDecorAvoidVp })
+    .padding({ left: this.isWide ? 20 : 16, right: (this.isWide ? 12 : 10) + this.headerDecorAvoidVp })
     .alignItems(VerticalAlign.Center)
     .border({ width: { bottom: 0.5 }, color: $r('app.color.design_divider') })
   }
@@ -839,6 +907,20 @@ export struct EditorPane {
       })
         .onClick(() => {
           this.onRequestSaveAs();
+        })
+      MenuItem({
+        symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.doc_text_on_doc_text')),
+        content: $r('app.string.action_insert_template')
+      })
+        .onClick(() => {
+          this.onRequestInsertTemplate();
+        })
+      MenuItem({
+        symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.plus_square_on_square')),
+        content: $r('app.string.action_save_as_template')
+      })
+        .onClick(() => {
+          this.onRequestSaveAsTemplate();
         })
       MenuItem({
         symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.clock')),

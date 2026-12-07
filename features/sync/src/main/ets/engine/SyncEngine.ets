@@ -147,7 +147,7 @@ export class SyncEngine {
    * @param confirmed 是否已由用户确认危险操作（首次非空合并 / 切换远端目标 / 批量移入回收站）
    */
   public async sync(vault: VaultInfo, config: SyncConfig, context: common.Context,
-    confirmed: boolean = false): Promise<SyncStatus> {
+    confirmed: boolean = false, shouldCancel?: () => boolean): Promise<SyncStatus> {
     this.status = new SyncStatus();
     this.status.state = SyncState.SYNCING;
     this.status.message = 'syncing';
@@ -159,8 +159,18 @@ export class SyncEngine {
     let plan: SyncExecutionPlan | null = null;
     const progress: SyncExecutionProgress = new SyncExecutionProgress();
     try {
+      if (SyncEngine.isCancelled(shouldCancel)) {
+        return this.markCancelled();
+      }
       await provider.connect(config);
-      plan = await this.buildExecutionPlan(provider, vault, config, context, confirmed);
+      if (SyncEngine.isCancelled(shouldCancel)) {
+        return this.markCancelled();
+      }
+      plan = await this.buildExecutionPlan(provider, vault, config, context, confirmed, shouldCancel);
+      if (SyncEngine.isCancelled(shouldCancel)) {
+        SyncEngine.cleanupTempBinaryPaths(plan.conflicts);
+        return this.markCancelled();
+      }
       this.pendingPlan = plan.summary;
       if (plan.summary.requiresConfirmation) {
         SyncEngine.cleanupTempBinaryPaths(plan.conflicts);
@@ -173,21 +183,38 @@ export class SyncEngine {
         return this.status;
       }
 
-      await this.executeUploads(provider, vault, plan.uploads, plan.serverTagMap, progress);
-      if (progress.fatalError.length === 0) {
-        await this.executeConflicts(provider, vault, plan.conflicts, progress);
+      await this.executeUploads(provider, vault, plan.uploads, plan.serverTagMap, progress, shouldCancel);
+      if (progress.fatalError.length === 0 && !SyncEngine.isCancelled(shouldCancel)) {
+        await this.executeConflicts(provider, vault, plan.conflicts, progress, shouldCancel);
       }
-      if (progress.fatalError.length === 0) {
-        await this.executeRemoteTrashes(provider, plan.trashes, plan.keptLocalDeleted, progress);
+      if (progress.fatalError.length === 0 && !SyncEngine.isCancelled(shouldCancel)) {
+        await this.executeRemoteTrashes(provider, plan.trashes, plan.keptLocalDeleted, progress, shouldCancel);
       }
-      if (progress.fatalError.length === 0) {
-        await this.executeLocalTrashes(provider, vault, context, plan.localTrashes, progress);
+      if (progress.fatalError.length === 0 && !SyncEngine.isCancelled(shouldCancel)) {
+        await this.executeLocalTrashes(provider, vault, context, plan.localTrashes, progress, shouldCancel);
       }
-      if (progress.fatalError.length === 0) {
-        await this.executePulls(provider, vault, plan.pulls, context, progress);
+      if (progress.fatalError.length === 0 && !SyncEngine.isCancelled(shouldCancel)) {
+        await this.executePulls(provider, vault, plan.pulls, context, progress, shouldCancel);
+      }
+      if (SyncEngine.isCancelled(shouldCancel)) {
+        SyncEngine.cleanupTempBinaryPaths(plan.conflicts);
+        if (SyncEngine.vaultRootExists(vault) &&
+          (progress.hasAnyProgress() || plan.keptLocalDeleted.length > 0)) {
+          await this.persistPartialCheckpoint(provider, vault, context, plan, progress);
+        }
+        return this.markCancelled();
       }
       if (progress.fatalError.length === 0) {
         await this.syncBookmarks(provider, vault);
+      }
+
+      if (SyncEngine.isCancelled(shouldCancel)) {
+        SyncEngine.cleanupTempBinaryPaths(plan.conflicts);
+        if (SyncEngine.vaultRootExists(vault) &&
+          (progress.hasAnyProgress() || plan.keptLocalDeleted.length > 0)) {
+          await this.persistPartialCheckpoint(provider, vault, context, plan, progress);
+        }
+        return this.markCancelled();
       }
 
       if (!progress.hasErrors()) {
@@ -202,7 +229,8 @@ export class SyncEngine {
         // 上传阶段致命失败时 executeConflicts 被整体跳过，预载的冲突
         // 临时文件无人清理；此清理幂等（字段清空后不再重复删除）。
         SyncEngine.cleanupTempBinaryPaths(plan.conflicts);
-        if (progress.hasAnyProgress() || plan.keptLocalDeleted.length > 0) {
+        if (SyncEngine.vaultRootExists(vault) &&
+          (progress.hasAnyProgress() || plan.keptLocalDeleted.length > 0)) {
           await this.persistPartialCheckpoint(provider, vault, context, plan, progress);
         }
         this.status.state = SyncState.FAILED;
@@ -212,7 +240,8 @@ export class SyncEngine {
     } catch (error) {
       if (plan !== null) {
         SyncEngine.cleanupTempBinaryPaths(plan.conflicts);
-        if (progress.hasAnyProgress() || plan.keptLocalDeleted.length > 0) {
+        if (SyncEngine.vaultRootExists(vault) &&
+          (progress.hasAnyProgress() || plan.keptLocalDeleted.length > 0)) {
           await this.persistPartialCheckpoint(provider, vault, context, plan, progress);
         }
       } else {
@@ -223,6 +252,9 @@ export class SyncEngine {
         }
       }
       this.preloadedTempPaths = [];
+      if (SyncEngine.isCancelled(shouldCancel)) {
+        return this.markCancelled();
+      }
       const err = error as BusinessError;
       const code: string = err.code === undefined ? '' : ` (${err.code})`;
       this.status.state = SyncState.FAILED;
@@ -233,6 +265,27 @@ export class SyncEngine {
       this.provider = null;
       this.preloadedTempPaths = [];
     }
+    return this.status;
+  }
+
+  private static isCancelled(shouldCancel?: () => boolean): boolean {
+    return shouldCancel !== undefined && shouldCancel();
+  }
+
+  private static vaultRootExists(vault: VaultInfo): boolean {
+    try {
+      return vault.rootPath.length > 0 && fileIo.accessSync(vault.rootPath);
+    } catch (_error) {
+      return false;
+    }
+  }
+
+  private markCancelled(): SyncStatus {
+    this.conflicts = [];
+    this.pendingPlan = new SyncPlanSummary();
+    this.status.state = SyncState.IDLE;
+    this.status.message = 'cancelled';
+    LOG.info('sync cancelled');
     return this.status;
   }
 
@@ -351,7 +404,8 @@ export class SyncEngine {
 
   /** 只读规划阶段：比对本地、远端与基线，分类所有操作并检查安全闸门。 */
   private async buildExecutionPlan(provider: SyncProvider, vault: VaultInfo,
-    config: SyncConfig, context: common.Context, confirmed: boolean): Promise<SyncExecutionPlan> {
+    config: SyncConfig, context: common.Context, confirmed: boolean,
+    shouldCancel?: () => boolean): Promise<SyncExecutionPlan> {
     const plan: SyncExecutionPlan = new SyncExecutionPlan();
     plan.targetKey = SyncEngine.buildTargetKey(config.serverUrl, config.remoteRoot);
     plan.rawBaselines = await SyncStateDao.baselines(context, vault.id);
@@ -360,6 +414,9 @@ export class SyncEngine {
     plan.ignoreRules = SyncEngine.loadIgnoreRules(vault.rootPath);
 
     const remoteEntries: RemoteEntry[] = await provider.list('');
+    if (SyncEngine.isCancelled(shouldCancel)) {
+      return plan;
+    }
     const localCollect: LocalCollectResult = await this.collectLocalEntries(
       vault, plan.baselines, plan.ignoreRules);
     plan.localEntries = localCollect.entries;
@@ -417,6 +474,9 @@ export class SyncEngine {
     }
 
     for (const local of localEntries) {
+      if (SyncEngine.isCancelled(shouldCancel)) {
+        return plan;
+      }
       const remote: RemoteEntry | undefined = remoteMap.get(local.path);
       const baseline: SyncBaseline | undefined = plan.baselines.get(local.path);
       const decision: SyncDecision = SyncEngine.decideLocalEntry(
@@ -590,9 +650,9 @@ export class SyncEngine {
 
   private async executeUploads(provider: SyncProvider, vault: VaultInfo,
     uploads: RemoteEntry[], serverTagMap: Map<string, string>,
-    progress: SyncExecutionProgress): Promise<void> {
+    progress: SyncExecutionProgress, shouldCancel?: () => boolean): Promise<void> {
     for (const local of uploads) {
-      if (progress.fatalError.length > 0) {
+      if (progress.fatalError.length > 0 || SyncEngine.isCancelled(shouldCancel)) {
         return;
       }
       try {
@@ -613,9 +673,10 @@ export class SyncEngine {
   }
 
   private async executeConflicts(provider: SyncProvider, vault: VaultInfo,
-    conflicts: PlannedConflictItem[], progress: SyncExecutionProgress): Promise<void> {
+    conflicts: PlannedConflictItem[], progress: SyncExecutionProgress,
+    shouldCancel?: () => boolean): Promise<void> {
     for (const item of conflicts) {
-      if (progress.fatalError.length > 0) {
+      if (progress.fatalError.length > 0 || SyncEngine.isCancelled(shouldCancel)) {
         SyncEngine.removeTempFileSafe(item.preloadedBinaryTempPath);
         item.preloadedBinaryTempPath = '';
         continue;
@@ -650,11 +711,12 @@ export class SyncEngine {
   }
 
   private async executeRemoteTrashes(provider: SyncProvider, trashes: RemoteEntry[],
-    keptLocalDeleted: RemoteEntry[], progress: SyncExecutionProgress): Promise<void> {
+    keptLocalDeleted: RemoteEntry[], progress: SyncExecutionProgress,
+    shouldCancel?: () => boolean): Promise<void> {
     const stamp: string = SyncEngine.trashTimestamp();
     let seq: number = 0;
     for (const deleted of trashes) {
-      if (progress.fatalError.length > 0) {
+      if (progress.fatalError.length > 0 || SyncEngine.isCancelled(shouldCancel)) {
         return;
       }
       const trashPath: string = SyncEngine.buildRemoteTrashPath(deleted.path, stamp, seq);
@@ -690,13 +752,13 @@ export class SyncEngine {
    */
   private async executeLocalTrashes(provider: SyncProvider, vault: VaultInfo,
     context: common.Context, localTrashes: RemoteEntry[],
-    progress: SyncExecutionProgress): Promise<void> {
+    progress: SyncExecutionProgress, shouldCancel?: () => boolean): Promise<void> {
     if (localTrashes.length === 0) {
       return;
     }
     const manager: VaultManager = await VaultManager.create(context);
     for (const entry of localTrashes) {
-      if (progress.fatalError.length > 0) {
+      if (progress.fatalError.length > 0 || SyncEngine.isCancelled(shouldCancel)) {
         return;
       }
       try {
@@ -726,7 +788,8 @@ export class SyncEngine {
   }
 
   private async executePulls(provider: SyncProvider, vault: VaultInfo, pulls: RemoteEntry[],
-    context: common.Context, progress: SyncExecutionProgress): Promise<void> {
+    context: common.Context, progress: SyncExecutionProgress,
+    shouldCancel?: () => boolean): Promise<void> {
     if (pulls.length > 0) {
       LOG.info(`sync pull pending: ${pulls.length} files`);
     }
@@ -742,7 +805,7 @@ export class SyncEngine {
       boundedPulls.push(remote);
     }
     for (let i = 0; i < boundedPulls.length; i += PULL_CONCURRENCY) {
-      if (progress.fatalError.length > 0) {
+      if (progress.fatalError.length > 0 || SyncEngine.isCancelled(shouldCancel)) {
         return;
       }
       const batch: RemoteEntry[] = boundedPulls.slice(i, i + PULL_CONCURRENCY);

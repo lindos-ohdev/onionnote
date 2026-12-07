@@ -4,19 +4,59 @@ import { preferences } from '@kit.ArkData';
 import { SyncConflict, SyncConfig, SyncPlanSummary, SyncSafetyReason, SyncState, SyncStatus,
   VaultInfo } from '@ohos/domain';
 import { Logger, SecretStore } from '@ohos/common';
-import { DiffLine, FileHistory } from '@ohos/vault';
+import { DiffLine, FileHistory, SyncStateDao } from '@ohos/vault';
 import { SyncEngine } from '@ohos/sync';
 
 const LOG: Logger = new Logger('OnionNoteSyncVM');
 
-/** WebDAV 密码在系统加密存储（Asset Store）中的别名。 */
-const PASSWORD_ALIAS: string = 'onionnote_webdav_password';
+/** 旧版全局 WebDAV 密码在系统加密存储中的别名（仅用于一次性迁移后清除）。 */
+const LEGACY_PASSWORD_ALIAS: string = 'onionnote_webdav_password';
+/** 按仓库隔离的 WebDAV 密码在系统加密存储中的别名前缀。 */
+const PASSWORD_ALIAS_PREFIX: string = 'onionnote_webdav_password_';
+
+/** 单个仓库的独立同步配置快照。 */
+class VaultSyncStoredConfig {
+  serverUrl: string = '';
+  username: string = '';
+  password: string = '';
+  remoteRoot: string = 'onionnote';
+  caCertPath: string = '';
+  skipCertVerify: boolean = false;
+  autoSync: boolean = false;
+}
+
+/** 单个仓库的独立运行时同步会话（引擎、状态、冲突、定时器完全按仓库隔离）。 */
+class VaultSyncSession {
+  readonly vaultId: number;
+  readonly engine: SyncEngine = new SyncEngine();
+  status: SyncStatus = new SyncStatus();
+  conflicts: SyncConflict[] = [];
+  pendingPlan: SyncPlanSummary = new SyncPlanSummary();
+  awaitingConfirmation: boolean = false;
+  confirmArmedAt: number = 0;
+  syncing: boolean = false;
+  cancelled: boolean = false;
+  debounceTimer: number = -1;
+  retryTimer: number = -1;
+  queuedVault: VaultInfo | null = null;
+  autoRetryCount: number = 0;
+  lastPassiveTriggerAt: number = 0;
+  lastAuthFailAt: number = 0;
+  lastProblemAlertAt: number = 0;
+  lastConflictSignature: string = '';
+
+  constructor(vaultId: number) {
+    this.vaultId = vaultId;
+  }
+}
 
 /**
- * 同步视图模型：配置持久化、同步执行与状态展示。
+ * 同步视图模型：按仓库隔离配置持久化、加密凭据、同步执行与状态展示。
  */
 @ObservedV2
 export class SyncViewModel {
+  @Trace activeVaultId: number = 0;
+  @Trace configuredVaultIds: number[] = [];
   @Trace serverUrl: string = '';
   @Trace username: string = '';
   @Trace password: string = '';
@@ -32,32 +72,23 @@ export class SyncViewModel {
   @Trace awaitingConfirmation: boolean = false;
 
   private context: common.Context | null = null;
-  private readonly engine: SyncEngine = new SyncEngine();
-  private debounceTimer: number = -1;
-  private retryTimer: number = -1;
-  private queuedVault: VaultInfo | null = null;
-  private autoRetryCount: number = 0;
-  private lastPassiveTriggerAt: number = 0;
-  private lastAuthFailAt: number = 0;
-  private confirmArmedAt: number = 0;
-  private lastProblemAlertAt: number = 0;
-  private lastConflictSignature: string = '';
+  private activeConfigLoaded: boolean = false;
+  private sessions: Map<number, VaultSyncSession> = new Map<number, VaultSyncSession>();
+  private knownVaultIds: number[] = [];
+  private migrationChecked: boolean = false;
+  private bindSeq: number = 0;
   private static readonly STORE: string = 'onionnote_sync';
+  private static readonly MIGRATED_KEY: string = 'perVaultMigrated';
   private static readonly EDIT_DEBOUNCE_MS: number = 1500;
   private static readonly PASSIVE_COOLDOWN_MS: number = 20000;
   private static readonly SILENT_RETRY_MS: number = 8000;
   /**
    * 安全确认武装延迟：闸门暂停后确认卡片刚渲染的短时间内忽略「确认继续」，
-   * 防止穿透点击/双击投递的第二次点击恰好落在滑入原按钮位置的确认按钮上
-   * （确认卡片插入会使已到底部的面板内容上移，确认按钮可能移动到
-   * 用户刚点过的「立即同步」坐标附近）。
+   * 防止穿透点击/双击投递的第二次点击恰好落在滑入原按钮位置的确认按钮上。
    */
   private static readonly CONFIRM_ARM_DELAY_MS: number = 800;
   /**
    * 认证失败(401/403)后的自动同步冷却期：期间挂起一切自动/无感同步。
-   * fnOS/nginx 会累计失败认证并临时限流封禁客户端 IP（表现为「过一阵又 401 又恢复」），
-   * 冷却期避免应用在封禁窗口内反复发请求不断续期封禁，形成自维持 401 循环。
-   * 用户手动「立即同步」不受冷却期限制并会重置它。
    */
   private static readonly AUTH_FAIL_COOLDOWN_MS: number = 5 * 60 * 1000;
   /**
@@ -66,343 +97,404 @@ export class SyncViewModel {
    */
   private static readonly PROBLEM_ALERT_COOLDOWN_MS: number = 30 * 60 * 1000;
 
-  /** 同步完成后回调（由界面层设置，用于重建索引与刷新文件树）。 */
-  public onSyncComplete: (() => void) | null = null;
-  /** 同步触发安全闸门暂停时回调（由界面层弹窗提示用户核对后决定是否继续）。 */
-  public onNeedsConfirm: ((plan: SyncPlanSummary) => void) | null = null;
-  /** 同步失败（关键问题）回调：静默重试耗尽或不可重试时由界面层弹窗提醒。 */
-  public onSyncProblem: ((message: string) => void) | null = null;
-  /** 出现新的未处理冲突回调：由界面层弹窗提醒并可跳转同步设置处理。 */
-  public onNewConflicts: ((count: number) => void) | null = null;
+  /** 同步完成后回调（携带所属仓库 ID，界面层须校验是否仍为当前仓库）。 */
+  public onSyncComplete: ((vaultId: number) => void) | null = null;
+  /** 同步触发安全闸门暂停时回调（携带所属仓库 ID）。 */
+  public onNeedsConfirm: ((vaultId: number, plan: SyncPlanSummary) => void) | null = null;
+  /** 同步失败（关键问题）回调（携带所属仓库 ID）。 */
+  public onSyncProblem: ((vaultId: number, message: string) => void) | null = null;
+  /** 出现新的未处理冲突回调（携带所属仓库 ID）。 */
+  public onNewConflicts: ((vaultId: number, count: number) => void) | null = null;
 
-  /** 初始化并读取已保存的配置。 */
+  /** 初始化上下文（配置按仓库绑定时按需加载）。 */
   public async init(context: common.Context): Promise<void> {
     this.context = context;
-    await this.load();
   }
 
-  /** 读取配置。 */
-  public async load(): Promise<void> {
+  /** 判断指定仓库是否已配置 WebDAV 同步。 */
+  public isVaultConfigured(vaultId: number): boolean {
+    return vaultId > 0 && this.configuredVaultIds.includes(vaultId);
+  }
+
+  /** 判断指定仓库当前是否处于可自动同步状态（配置已加载且开启自动同步）。 */
+  public isActiveVaultAutoSyncReady(vaultId: number): boolean {
+    return vaultId > 0 && vaultId === this.activeVaultId && this.activeConfigLoaded &&
+      this.autoSync && this.serverUrl.trim().length > 0;
+  }
+
+  /**
+   * 将同步视图模型绑定到当前仓库：
+   * 1. 立即切换内存态为目标仓库的独立配置/会话（未就绪前阻止自动同步误跑）；
+   * 2. 首次启动时把旧版全局同步配置精准迁移到实际同步过的仓库，绝不广播到其他仓库；
+   * 3. 异步加载目标仓库配置，带竞态守卫防止快速切仓导致旧仓库配置写回界面。
+   */
+  public async bindVault(vault: VaultInfo, allVaults: VaultInfo[] = []): Promise<void> {
+    const seq: number = ++this.bindSeq;
+    this.activeVaultId = vault.id;
+    this.activeConfigLoaded = false;
+    this.recordKnownVaultIds(vault, allVaults);
+    this.resetConfigFields();
+    this.syncUiFromSession(vault.id);
+
     const context: common.Context | null = this.context;
     if (context === null) {
       return;
     }
     try {
-      const store: preferences.Preferences = await preferences.getPreferences(context,
-        SyncViewModel.STORE);
-      const url: preferences.ValueType = await store.get('serverUrl', '');
-      const user: preferences.ValueType = await store.get('username', '');
-      const legacyPass: preferences.ValueType = await store.get('password', '');
-      const root: preferences.ValueType = await store.get('remoteRoot', 'onionnote');
-      const cert: preferences.ValueType = await store.get('caCertPath', '');
-      const skipCert: preferences.ValueType = await store.get('skipCertVerify', false);
-      const auto: preferences.ValueType = await store.get('autoSync', false);
-      if (typeof url === 'string') {
-        this.serverUrl = url;
+      const store: preferences.Preferences = await preferences.getPreferences(context, SyncViewModel.STORE);
+      await this.migrateLegacyIfNeeded(store, context, allVaults, vault.id);
+      await this.refreshConfiguredVaultIds(store);
+      if (seq !== this.bindSeq || vault.id <= 0 || this.activeVaultId !== vault.id) {
+        return;
       }
-      if (typeof user === 'string') {
-        this.username = user;
+      const loaded: VaultSyncStoredConfig = await this.readVaultConfig(store, vault.id);
+      if (seq !== this.bindSeq || this.activeVaultId !== vault.id) {
+        return;
       }
-      await this.loadPassword(store, typeof legacyPass === 'string' ? legacyPass : '');
-      if (typeof root === 'string') {
-        this.remoteRoot = root;
-      }
-      if (typeof cert === 'string') {
-        this.caCertPath = cert;
-      }
-      if (typeof skipCert === 'boolean') {
-        this.skipCertVerify = skipCert;
-      }
-      if (typeof auto === 'boolean') {
-        this.autoSync = auto;
-      }
-      this.configured = this.serverUrl.length > 0;
+      this.applyStoredConfigToUi(loaded);
+      this.activeConfigLoaded = true;
+      this.syncUiFromSession(vault.id);
     } catch (error) {
-      LOG.error('load sync config failed');
+      LOG.error(`bind vault sync config failed: vaultId=${vault.id}`);
     }
   }
 
-  /**
-   * 读取密码：优先取系统加密存储；若只有旧版明文（preferences），
-   * 迁移进加密存储并清除明文。加密存储不可用时保留明文兜底，避免丢失密码。
-   */
-  private async loadPassword(store: preferences.Preferences, legacy: string): Promise<void> {
-    const secret: string | null = await SecretStore.get(PASSWORD_ALIAS);
-    if (secret !== null) {
-      this.password = secret;
-      if (legacy.length > 0) {
-        await store.put('password', '');
-        await store.flush();
-      }
-      return;
-    }
-    this.password = legacy;
-    if (legacy.length > 0 && await SecretStore.put(PASSWORD_ALIAS, legacy)) {
-      await store.put('password', '');
-      await store.flush();
-      LOG.info('webdav password migrated to secure store');
-    }
-  }
-
-  /** 保存配置。 */
+  /** 保存当前激活仓库的 WebDAV 配置（快照 targetVaultId，防止异步切换串写）。 */
   public async save(): Promise<void> {
     const context: common.Context | null = this.context;
-    if (context === null) {
+    const targetVaultId: number = this.activeVaultId;
+    if (context === null || targetVaultId <= 0 || !this.activeConfigLoaded) {
       return;
     }
+    const snapshot: VaultSyncStoredConfig = new VaultSyncStoredConfig();
+    snapshot.serverUrl = this.serverUrl;
+    snapshot.username = this.username;
+    snapshot.password = this.password;
+    snapshot.remoteRoot = this.remoteRoot;
+    snapshot.caCertPath = this.caCertPath;
+    snapshot.skipCertVerify = this.skipCertVerify;
+    snapshot.autoSync = this.autoSync;
     try {
-      const store: preferences.Preferences = await preferences.getPreferences(context,
-        SyncViewModel.STORE);
-      await store.put('serverUrl', this.serverUrl);
-      await store.put('username', this.username);
-      await store.put('password', await this.persistPassword());
-      await store.put('remoteRoot', this.remoteRoot);
-      await store.put('caCertPath', this.caCertPath);
-      await store.put('skipCertVerify', this.skipCertVerify);
-      await store.put('autoSync', this.autoSync);
-      await store.flush();
-      this.configured = this.serverUrl.length > 0;
+      const store: preferences.Preferences = await preferences.getPreferences(context, SyncViewModel.STORE);
+      const isBlank: boolean = snapshot.serverUrl.trim().length === 0 &&
+        snapshot.username.trim().length === 0 &&
+        snapshot.password.length === 0 &&
+        snapshot.caCertPath.length === 0 &&
+        !snapshot.skipCertVerify &&
+        !snapshot.autoSync &&
+        (snapshot.remoteRoot.trim().length === 0 || snapshot.remoteRoot.trim() === 'onionnote');
+      if (isBlank) {
+        await SecretStore.remove(SyncViewModel.passwordAlias(targetVaultId));
+        await this.eraseVaultConfigKeys(store, targetVaultId);
+      } else {
+        await this.writeVaultConfig(store, targetVaultId, snapshot);
+        this.addKnownVaultId(targetVaultId);
+      }
+      await this.refreshConfiguredVaultIds(store);
+      if (this.activeVaultId === targetVaultId) {
+        this.configured = snapshot.serverUrl.trim().length > 0;
+      }
     } catch (error) {
-      LOG.error('save sync config failed');
+      LOG.error(`save sync config failed: vaultId=${targetVaultId}`);
+    }
+  }
+
+  /** 清除当前激活仓库的 WebDAV 同步配置、自动同步、凭据与证书（不影响本地笔记）。 */
+  public async clearCurrentVaultConfig(): Promise<void> {
+    const targetVaultId: number = this.activeVaultId;
+    if (targetVaultId <= 0) {
+      return;
+    }
+    await this.deleteVaultConfig(targetVaultId);
+  }
+
+  /** 删除指定仓库的同步配置、运行态会话、加密密码与证书。 */
+  public async deleteVaultConfig(vaultId: number): Promise<void> {
+    if (vaultId <= 0) {
+      return;
+    }
+    const existing: VaultSyncSession | undefined = this.sessions.get(vaultId);
+    if (existing !== undefined) {
+      existing.cancelled = true;
+      existing.queuedVault = null;
+      this.clearSessionDebounceTimer(existing);
+      this.clearSessionRetryTimer(existing);
+      this.sessions.delete(vaultId);
+    }
+    const context: common.Context | null = this.context;
+    if (context !== null) {
+      this.removeVaultCertFile(context, vaultId);
+      await SecretStore.remove(SyncViewModel.passwordAlias(vaultId));
+      try {
+        const store: preferences.Preferences = await preferences.getPreferences(context, SyncViewModel.STORE);
+        await this.eraseVaultConfigKeys(store, vaultId);
+        this.knownVaultIds = this.knownVaultIds.filter((id: number): boolean => id !== vaultId);
+        await this.refreshConfiguredVaultIds(store);
+      } catch (error) {
+        LOG.error(`delete vault sync config failed: vaultId=${vaultId}`);
+      }
+    }
+    if (this.activeVaultId === vaultId) {
+      this.resetConfigFields();
+      this.syncUiFromSession(vaultId);
+      this.activeConfigLoaded = true;
     }
   }
 
   /**
-   * 密码写入加密存储，返回需要写进 preferences 的值：
-   * 加密存储成功则为空串（不留明文），失败才回退为明文兜底。
-   */
-  private async persistPassword(): Promise<string> {
-    if (this.password.length === 0) {
-      await SecretStore.remove(PASSWORD_ALIAS);
-      return '';
-    }
-    if (await SecretStore.put(PASSWORD_ALIAS, this.password)) {
-      return '';
-    }
-    LOG.warn('secure store unavailable, password kept in preferences');
-    return this.password;
-  }
-
-  private buildConfig(): SyncConfig {
-    const config: SyncConfig = new SyncConfig();
-    config.serverUrl = this.serverUrl;
-    config.username = this.username;
-    config.password = this.password;
-    config.remoteRoot = this.remoteRoot;
-    config.caCertPath = this.caCertPath;
-    config.skipCertVerify = this.skipCertVerify;
-    config.autoSync = this.autoSync;
-    return config;
-  }
-
-  /**
-   * 计划自动同步（防抖合并：连续保存/编辑仅同步一次；若正在同步则排入队列结束后自动补跑）。
+   * 计划自动同步（防抖合并：连续保存/编辑仅同步一次；若正在同步则排入同仓库队列）。
    */
   public scheduleAutoSync(vault: VaultInfo, delayMs: number = SyncViewModel.EDIT_DEBOUNCE_MS): void {
-    if (!this.autoSync || this.serverUrl.trim().length === 0 ||
-      vault.rootPath.length === 0 || this.awaitingConfirmation ||
-      this.isInAuthFailCooldown()) {
+    if (vault.id <= 0 || vault.rootPath.length === 0 ||
+      vault.id !== this.activeVaultId || !this.activeConfigLoaded ||
+      !this.autoSync || this.serverUrl.trim().length === 0) {
       return;
     }
-    if (this.syncing) {
-      this.queuedVault = vault;
+    const session: VaultSyncSession = this.sessionOf(vault.id);
+    if (session.awaitingConfirmation || this.isSessionInAuthFailCooldown(session)) {
       return;
     }
-    this.clearDebounceTimer();
-    this.debounceTimer = setTimeout((): void => {
-      this.debounceTimer = -1;
+    if (session.syncing) {
+      session.queuedVault = vault;
+      return;
+    }
+    this.clearSessionDebounceTimer(session);
+    session.debounceTimer = setTimeout((): void => {
+      session.debounceTimer = -1;
       this.runSync(vault, false, false);
     }, delayMs);
   }
 
   /**
-   * 启动或切回前台时触发轻量无感同步（带冷却节流，避免频繁切屏反复请求服务端）。
+   * 启动、切仓或切回前台时触发轻量无感同步（带冷却节流，仅作用于当前已配置自动同步的仓库）。
    */
   public requestPassiveSync(vault: VaultInfo): void {
-    if (!this.autoSync || this.serverUrl.trim().length === 0 ||
-      vault.rootPath.length === 0 || this.awaitingConfirmation || this.syncing ||
-      this.isInAuthFailCooldown()) {
+    if (vault.id <= 0 || vault.rootPath.length === 0 ||
+      vault.id !== this.activeVaultId || !this.activeConfigLoaded ||
+      !this.autoSync || this.serverUrl.trim().length === 0) {
+      return;
+    }
+    const session: VaultSyncSession = this.sessionOf(vault.id);
+    if (session.awaitingConfirmation || session.syncing || this.isSessionInAuthFailCooldown(session)) {
       return;
     }
     const now: number = Date.now();
-    if (now - this.lastPassiveTriggerAt < SyncViewModel.PASSIVE_COOLDOWN_MS) {
+    if (now - session.lastPassiveTriggerAt < SyncViewModel.PASSIVE_COOLDOWN_MS) {
       return;
     }
-    if (this.status.lastSyncAt > 0 && now - this.status.lastSyncAt < SyncViewModel.PASSIVE_COOLDOWN_MS) {
+    if (session.status.lastSyncAt > 0 && now - session.status.lastSyncAt < SyncViewModel.PASSIVE_COOLDOWN_MS) {
       return;
     }
-    this.lastPassiveTriggerAt = now;
+    session.lastPassiveTriggerAt = now;
     this.scheduleAutoSync(vault, 600);
   }
 
-  /** 释放同步防抖与重试定时器。 */
+  /** 释放全部仓库会话的防抖与重试定时器。 */
   public disposeTimers(): void {
-    this.clearDebounceTimer();
-    this.clearRetryTimer();
-    this.queuedVault = null;
+    this.sessions.forEach((session: VaultSyncSession): void => {
+      this.clearSessionDebounceTimer(session);
+      this.clearSessionRetryTimer(session);
+      session.queuedVault = null;
+    });
   }
 
-  private clearDebounceTimer(): void {
-    if (this.debounceTimer >= 0) {
-      clearTimeout(this.debounceTimer);
-      this.debounceTimer = -1;
+  private clearSessionDebounceTimer(session: VaultSyncSession): void {
+    if (session.debounceTimer >= 0) {
+      clearTimeout(session.debounceTimer);
+      session.debounceTimer = -1;
     }
   }
 
-  private clearRetryTimer(): void {
-    if (this.retryTimer >= 0) {
-      clearTimeout(this.retryTimer);
-      this.retryTimer = -1;
+  private clearSessionRetryTimer(session: VaultSyncSession): void {
+    if (session.retryTimer >= 0) {
+      clearTimeout(session.retryTimer);
+      session.retryTimer = -1;
     }
   }
 
-  /** 认证/配置类失败：整库不可达，自动同步进入冷却期等待用户修复。
-   *  403/400/“无权限”通常只是单文件被服务器拒绝（PROPFIND 已成功），
-   *  按文件级错误走静默重试，不进入冷却。 */
+  /** 认证/配置类失败：整库不可达，自动同步进入冷却期等待用户修复。 */
   private static isAuthOrConfigError(message: string): boolean {
     return message.includes('(401)') ||
       message.includes('服务器地址') ||
       message.includes('认证失败');
   }
 
-  /** 执行一次同步（并发时自动合并补跑请求，绝不漏掉同步期间的新改动）。 */
+  /** 执行一次同步（严格绑定目标仓库配置与会话，并发仅在同仓库内合并补跑）。 */
   public async runSync(vault: VaultInfo, confirmed: boolean = false,
     userInitiated: boolean = false): Promise<void> {
     const context: common.Context | null = this.context;
-    if (context === null || vault.rootPath.length === 0) {
+    if (context === null || vault.id <= 0 || vault.rootPath.length === 0) {
       return;
     }
-    if (this.syncing) {
-      if (!userInitiated && !this.awaitingConfirmation) {
-        this.queuedVault = vault;
+    const session: VaultSyncSession = this.sessionOf(vault.id);
+    if (session.syncing) {
+      if (!userInitiated && !session.awaitingConfirmation && !session.cancelled) {
+        session.queuedVault = vault;
       }
       return;
     }
-    this.clearDebounceTimer();
-    this.clearRetryTimer();
-    this.queuedVault = null;
-    if (userInitiated) {
-      this.autoRetryCount = 0;
-      // 手动同步始终允许：用户可能刚修正凭据或服务器封禁已过，重置认证冷却期。
-      this.lastAuthFailAt = 0;
-    }
-    this.syncing = true;
+    session.syncing = true;
+    const useActiveUiConfig: boolean = vault.id === this.activeVaultId && this.activeConfigLoaded;
+    let config: SyncConfig = useActiveUiConfig ? this.buildConfigFromUi() : new SyncConfig();
+    let startedEngine: boolean = false;
     try {
-      await this.save();
-      const config: SyncConfig = this.buildConfig();
-      this.status = await this.engine.sync(vault, config, context, confirmed);
-      this.conflicts = this.engine.getConflicts();
-      if (this.status.state === SyncState.PAUSED) {
-        this.pendingPlan = this.engine.getPendingPlan();
-        this.awaitingConfirmation = true;
-        this.confirmArmedAt = Date.now();
-        // 后台同步触发安全暂停也必须提醒：否则自动同步会永远静默等待确认，
-        // 用户只感觉到「远端变更同步不过来」却看不到任何提示。
+      if (useActiveUiConfig) {
+        await this.save();
+      } else {
+        const stored: VaultSyncStoredConfig = await this.loadConfigForVault(vault.id);
+        config = SyncViewModel.toSyncConfig(stored);
+      }
+      if (session.cancelled || this.sessions.get(vault.id) !== session ||
+        config.serverUrl.trim().length === 0) {
+        return;
+      }
+      this.clearSessionDebounceTimer(session);
+      this.clearSessionRetryTimer(session);
+      session.queuedVault = null;
+      session.cancelled = false;
+      if (userInitiated) {
+        session.autoRetryCount = 0;
+        session.lastAuthFailAt = 0;
+      }
+      startedEngine = true;
+      const syncingStatus: SyncStatus = new SyncStatus();
+      syncingStatus.state = SyncState.SYNCING;
+      syncingStatus.message = 'syncing';
+      syncingStatus.lastSyncAt = session.status.lastSyncAt;
+      session.status = syncingStatus;
+      this.syncUiFromSession(vault.id);
+      const resultStatus: SyncStatus = await session.engine.sync(
+        vault, config, context, confirmed, (): boolean => session.cancelled);
+      if (session.cancelled || this.sessions.get(vault.id) !== session) {
+        return;
+      }
+      session.status = resultStatus;
+      session.conflicts = session.engine.getConflicts();
+      if (session.status.state === SyncState.PAUSED) {
+        session.pendingPlan = session.engine.getPendingPlan();
+        session.awaitingConfirmation = true;
+        session.confirmArmedAt = Date.now();
+        this.syncUiFromSession(vault.id);
         if (this.onNeedsConfirm !== null) {
-          this.onNeedsConfirm(this.pendingPlan);
+          this.onNeedsConfirm(vault.id, session.pendingPlan);
         }
         return;
       }
-      this.awaitingConfirmation = false;
-      this.pendingPlan = new SyncPlanSummary();
-      if (this.status.state === SyncState.SUCCESS || this.status.state === SyncState.CONFLICT) {
-        this.autoRetryCount = 0;
-        this.lastAuthFailAt = 0;
+      session.awaitingConfirmation = false;
+      session.pendingPlan = new SyncPlanSummary();
+      if (session.status.state === SyncState.SUCCESS || session.status.state === SyncState.CONFLICT) {
+        session.autoRetryCount = 0;
+        session.lastAuthFailAt = 0;
       }
-      if (this.status.state === SyncState.FAILED &&
-        SyncViewModel.isAuthOrConfigError(this.status.message)) {
-        // 进入认证冷却期：停止自动同步，等待服务器端限流/封禁窗口过期。
-        this.lastAuthFailAt = Date.now();
-        this.autoRetryCount = 0;
-        LOG.warn(`auth/config failure, auto-sync paused for ` +
+      if (session.status.state === SyncState.FAILED &&
+        SyncViewModel.isAuthOrConfigError(session.status.message)) {
+        session.lastAuthFailAt = Date.now();
+        session.autoRetryCount = 0;
+        LOG.warn(`auth/config failure (vaultId=${vault.id}), auto-sync paused for ` +
           `${Math.round(SyncViewModel.AUTH_FAIL_COOLDOWN_MS / 1000)}s`);
       }
-      if (this.onSyncComplete !== null && (this.status.pendingDownloads > 0 ||
-        this.status.pendingTrashed > 0 || this.conflicts.length > 0 ||
-        this.status.bookmarksUpdated)) {
-        this.onSyncComplete();
+      this.syncUiFromSession(vault.id);
+      if (this.onSyncComplete !== null && (session.status.pendingDownloads > 0 ||
+        session.status.pendingTrashed > 0 || session.conflicts.length > 0 ||
+        session.status.bookmarksUpdated)) {
+        this.onSyncComplete(vault.id);
       }
-      if (!userInitiated && this.status.state === SyncState.FAILED &&
-        this.autoSync && !SyncViewModel.isAuthOrConfigError(this.status.message) &&
-        this.autoRetryCount < 1) {
-        this.autoRetryCount++;
+      if (!userInitiated && session.status.state === SyncState.FAILED &&
+        config.autoSync && !SyncViewModel.isAuthOrConfigError(session.status.message) &&
+        session.autoRetryCount < 1) {
+        session.autoRetryCount++;
         const retryVault: VaultInfo = vault;
-        this.retryTimer = setTimeout((): void => {
-          this.retryTimer = -1;
-          this.runSync(retryVault, false, false);
+        session.retryTimer = setTimeout((): void => {
+          session.retryTimer = -1;
+          if (!session.cancelled && this.sessions.get(vault.id) === session) {
+            this.runSync(retryVault, false, false);
+          }
         }, SyncViewModel.SILENT_RETRY_MS);
       }
-      // 关键同步问题弹窗提醒：静默重试已排期（retryTimer>=0）时先不打扰；
-      // 重试耗尽或不可重试（手动同步/认证类失败）才提醒，后台失败带冷却去重。
-      if (this.status.state === SyncState.FAILED && this.retryTimer < 0) {
-        this.notifySyncProblem(this.status.message, userInitiated);
+      if (session.status.state === SyncState.FAILED && session.retryTimer < 0) {
+        this.notifySyncProblem(vault.id, session, session.status.message, userInitiated);
       }
-      if (this.status.state === SyncState.CONFLICT) {
-        this.notifyNewConflicts();
+      if (session.status.state === SyncState.CONFLICT) {
+        this.notifyNewConflicts(vault.id, session);
       }
     } finally {
-      this.syncing = false;
-      const pending: VaultInfo | null = this.queuedVault;
-      this.queuedVault = null;
-      if (pending !== null && this.autoSync && !this.awaitingConfirmation) {
+      session.syncing = false;
+      const pending: VaultInfo | null = this.consumeQueuedVault(session);
+      if (startedEngine) {
+        this.syncUiFromSession(vault.id);
+      }
+      if (!session.cancelled && this.sessions.get(vault.id) === session &&
+        pending !== null && pending.id === vault.id &&
+        this.isActiveVaultAutoSyncReady(vault.id) && !session.awaitingConfirmation) {
         this.scheduleAutoSync(pending, 600);
       }
     }
   }
 
-  /** 认证失败冷却期内返回 true：挂起一切自动/无感同步，避免反复认证失败触发/续期服务端封禁。 */
-  private isInAuthFailCooldown(): boolean {
-    return this.lastAuthFailAt > 0 &&
-      Date.now() - this.lastAuthFailAt < SyncViewModel.AUTH_FAIL_COOLDOWN_MS;
+  private consumeQueuedVault(session: VaultSyncSession): VaultInfo | null {
+    const queued: VaultInfo | null = session.queuedVault;
+    session.queuedVault = null;
+    return queued;
   }
 
-  /** 用户确认安全提示后继续执行同步；卡片刚渲染的武装期内忽略，防穿透点击误确认。 */
+  private isSessionInAuthFailCooldown(session: VaultSyncSession): boolean {
+    return session.lastAuthFailAt > 0 &&
+      Date.now() - session.lastAuthFailAt < SyncViewModel.AUTH_FAIL_COOLDOWN_MS;
+  }
+
+  /** 用户确认安全提示后继续执行同步；严格校验仓库匹配与武装延迟。 */
   public async confirmPendingSync(vault: VaultInfo): Promise<void> {
-    // 未武装（初始或已取消后 confirmArmedAt=0）视为武装期未过：fail-closed，
-    // 防止取消后 Date.now()-0 恒大于延迟而放行无确认意图的空跑。
-    if (this.confirmArmedAt === 0 ||
-      Date.now() - this.confirmArmedAt < SyncViewModel.CONFIRM_ARM_DELAY_MS) {
-      LOG.warn('sync confirm ignored: within arm delay (likely tap-through)');
+    if (vault.id <= 0 || vault.id !== this.activeVaultId || !this.activeConfigLoaded) {
       return;
     }
-    this.confirmArmedAt = 0;
+    const session: VaultSyncSession = this.sessionOf(vault.id);
+    if (!session.awaitingConfirmation || session.confirmArmedAt === 0 ||
+      Date.now() - session.confirmArmedAt < SyncViewModel.CONFIRM_ARM_DELAY_MS) {
+      LOG.warn('sync confirm ignored: not armed or within arm delay');
+      return;
+    }
+    session.confirmArmedAt = 0;
     await this.runSync(vault, true, true);
   }
 
-  /** 取消本次等待确认的同步，复位为安全空闲状态。 */
+  /** 取消当前仓库等待确认的同步，复位为安全空闲状态。 */
   public cancelPendingSync(): void {
-    this.awaitingConfirmation = false;
-    this.confirmArmedAt = 0;
-    this.pendingPlan = new SyncPlanSummary();
-    if (this.status.state === SyncState.PAUSED) {
-      this.status = new SyncStatus();
-    }
-  }
-
-  /** 同步失败提醒：手动同步直接提醒；后台失败在冷却窗口内不重复弹窗。 */
-  private notifySyncProblem(message: string, userInitiated: boolean): void {
-    const now: number = Date.now();
-    if (!userInitiated && now - this.lastProblemAlertAt < SyncViewModel.PROBLEM_ALERT_COOLDOWN_MS) {
+    if (this.activeVaultId <= 0) {
       return;
     }
-    this.lastProblemAlertAt = now;
+    const session: VaultSyncSession = this.sessionOf(this.activeVaultId);
+    session.awaitingConfirmation = false;
+    session.confirmArmedAt = 0;
+    session.pendingPlan = new SyncPlanSummary();
+    if (session.status.state === SyncState.PAUSED) {
+      session.status = new SyncStatus();
+    }
+    this.syncUiFromSession(this.activeVaultId);
+  }
+
+  private notifySyncProblem(vaultId: number, session: VaultSyncSession,
+    message: string, userInitiated: boolean): void {
+    const now: number = Date.now();
+    if (!userInitiated && now - session.lastProblemAlertAt < SyncViewModel.PROBLEM_ALERT_COOLDOWN_MS) {
+      return;
+    }
+    session.lastProblemAlertAt = now;
     if (this.onSyncProblem !== null) {
-      this.onSyncProblem(message);
+      this.onSyncProblem(vaultId, message);
     }
   }
 
-  /** 冲突提醒：冲突集合出现新条目时通知界面层，同一集合不重复提醒。 */
-  private notifyNewConflicts(): void {
+  private notifyNewConflicts(vaultId: number, session: VaultSyncSession): void {
     const paths: string[] = [];
-    for (const conflict of this.conflicts) {
+    for (const conflict of session.conflicts) {
       paths.push(conflict.path);
     }
     paths.sort();
     const signature: string = paths.join('\n');
-    const changed: boolean = signature !== this.lastConflictSignature;
-    this.lastConflictSignature = signature;
-    if (this.conflicts.length > 0 && changed && this.onNewConflicts !== null) {
-      this.onNewConflicts(this.conflicts.length);
+    const changed: boolean = signature !== session.lastConflictSignature;
+    session.lastConflictSignature = signature;
+    if (session.conflicts.length > 0 && changed && this.onNewConflicts !== null) {
+      this.onNewConflicts(vaultId, session.conflicts.length);
     }
   }
 
@@ -419,13 +511,14 @@ export class SyncViewModel {
     return this.resText($r('app.string.sync_conflict_alert_message'), count);
   }
 
-  /** 从文件选择器 URI 导入 PEM 证书到应用沙箱。 */
+  /** 从文件选择器 URI 导入 PEM 证书到当前仓库专属沙箱路径。 */
   public async importCert(uri: string): Promise<boolean> {
     const context: common.Context | null = this.context;
-    if (context === null) {
+    const targetVaultId: number = this.activeVaultId;
+    if (context === null || targetVaultId <= 0 || !this.activeConfigLoaded) {
       return false;
     }
-    const destPath: string = `${context.filesDir}/webdav-ca.pem`;
+    const destPath: string = SyncViewModel.certFilePath(context, targetVaultId);
     try {
       const src = fileIo.openSync(uri, fileIo.OpenMode.READ_ONLY);
       try {
@@ -439,6 +532,9 @@ export class SyncViewModel {
       } finally {
         fileIo.closeSync(src);
       }
+      if (this.activeVaultId !== targetVaultId) {
+        return false;
+      }
       this.caCertPath = destPath;
       await this.save();
       return true;
@@ -448,21 +544,17 @@ export class SyncViewModel {
     }
   }
 
-  /** 移除已导入的自定义证书。 */
+  /** 移除当前仓库已导入的自定义证书。 */
   public async clearCert(): Promise<void> {
     const context: common.Context | null = this.context;
-    if (context !== null) {
-      const certPath: string = `${context.filesDir}/webdav-ca.pem`;
-      try {
-        if (fileIo.accessSync(certPath)) {
-          fileIo.unlinkSync(certPath);
-        }
-      } catch (error) {
-        LOG.error('remove cert failed');
-      }
+    const targetVaultId: number = this.activeVaultId;
+    if (context !== null && targetVaultId > 0) {
+      this.removeVaultCertFile(context, targetVaultId);
     }
-    this.caCertPath = '';
-    await this.save();
+    if (this.activeVaultId === targetVaultId) {
+      this.caCertPath = '';
+      await this.save();
+    }
   }
 
   /** 计算冲突文件与本地版本的行级差异（本地 → 远端冲突副本；二进制图片返回空）。 */
@@ -486,31 +578,33 @@ export class SyncViewModel {
   public async resolveConflictKeepLocal(vault: VaultInfo,
     conflict: SyncConflict): Promise<boolean> {
     const context: common.Context | null = this.context;
-    if (context === null || vault.rootPath.length === 0) {
+    if (context === null || vault.id <= 0 || vault.rootPath.length === 0 ||
+      vault.id !== this.activeVaultId || !this.activeConfigLoaded) {
       return false;
     }
-    // 同步进行中禁止解决冲突：并发 sync 的 replaceAll/putManifest 会覆盖
-    // 刚写入的基线与清单，导致冲突复活、重复推送。仅拒绝本次操作。
-    if (this.syncing) {
+    const session: VaultSyncSession = this.sessionOf(vault.id);
+    if (session.syncing) {
       LOG.warn('resolve conflict rejected: sync in progress');
       return false;
     }
-    // 解决期间置 syncing：反向封锁并发 runSync 在推送/基线写入中途启动，
-    // 否则规划阶段读取的基线与清单会被解决过程覆盖，冲突复活。
-    this.syncing = true;
+    const config: SyncConfig = this.buildConfigFromUi();
+    session.syncing = true;
+    this.syncUiFromSession(vault.id);
     try {
-      await this.engine.pushConflictKeepLocal(vault, this.buildConfig(), conflict, context);
+      await session.engine.pushConflictKeepLocal(vault, config, conflict, context);
       const remoteAbs: string = `${vault.rootPath}/${conflict.conflictPath}`;
       if (fileIo.accessSync(remoteAbs)) {
         fileIo.unlinkSync(remoteAbs);
       }
-      this.removeConflictItem(conflict);
+      this.removeConflictItem(session, conflict);
+      this.syncUiFromSession(vault.id);
       return true;
     } catch (error) {
       LOG.warn('resolve keep local push failed');
       return false;
     } finally {
-      this.syncing = false;
+      session.syncing = false;
+      this.syncUiFromSession(vault.id);
     }
   }
 
@@ -518,16 +612,18 @@ export class SyncViewModel {
   public async resolveConflictUseRemote(vault: VaultInfo,
     conflict: SyncConflict): Promise<boolean> {
     const context: common.Context | null = this.context;
-    if (context === null || vault.rootPath.length === 0) {
+    if (context === null || vault.id <= 0 || vault.rootPath.length === 0 ||
+      vault.id !== this.activeVaultId || !this.activeConfigLoaded) {
       return false;
     }
-    // 同步进行中禁止解决冲突，理由同 resolveConflictKeepLocal。
-    if (this.syncing) {
+    const session: VaultSyncSession = this.sessionOf(vault.id);
+    if (session.syncing) {
       LOG.warn('resolve conflict rejected: sync in progress');
       return false;
     }
-    // 同 resolveConflictKeepLocal：解决期间置 syncing，封锁并发 runSync。
-    this.syncing = true;
+    const config: SyncConfig = this.buildConfigFromUi();
+    session.syncing = true;
+    this.syncUiFromSession(vault.id);
     try {
       const localAbs: string = `${vault.rootPath}/${conflict.path}`;
       const remoteAbs: string = `${vault.rootPath}/${conflict.conflictPath}`;
@@ -551,18 +647,19 @@ export class SyncViewModel {
         }
       }
       fileIo.unlinkSync(remoteAbs);
-      await SyncEngine.markConflictUseRemoteResolved(
-        vault, this.buildConfig(), conflict, context);
-      this.removeConflictItem(conflict);
+      await SyncEngine.markConflictUseRemoteResolved(vault, config, conflict, context);
+      this.removeConflictItem(session, conflict);
+      this.syncUiFromSession(vault.id);
       if (this.onSyncComplete !== null) {
-        this.onSyncComplete();
+        this.onSyncComplete(vault.id);
       }
       return true;
     } catch (error) {
       LOG.warn('resolve use remote failed');
       return false;
     } finally {
-      this.syncing = false;
+      session.syncing = false;
+      this.syncUiFromSession(vault.id);
     }
   }
 
@@ -585,19 +682,17 @@ export class SyncViewModel {
     }
   }
 
-  private removeConflictItem(target: SyncConflict): void {
-    // 按笔记自身 path 过滤而非 conflictPath：不同目录同名同内容的两份冲突
-    // 可能共享同一 conflictPath，按 conflictPath 过滤会一次移除多条。
-    this.conflicts = this.conflicts.filter((item: SyncConflict): boolean =>
+  private removeConflictItem(session: VaultSyncSession, target: SyncConflict): void {
+    session.conflicts = session.conflicts.filter((item: SyncConflict): boolean =>
       item.path !== target.path);
-    if (this.conflicts.length === 0 && this.status.state === SyncState.CONFLICT) {
+    if (session.conflicts.length === 0 && session.status.state === SyncState.CONFLICT) {
       const next: SyncStatus = new SyncStatus();
       next.state = SyncState.SUCCESS;
       next.message = 'success';
-      next.lastSyncAt = this.status.lastSyncAt;
-      next.pendingUploads = this.status.pendingUploads;
-      next.pendingDownloads = this.status.pendingDownloads;
-      this.status = next;
+      next.lastSyncAt = session.status.lastSyncAt;
+      next.pendingUploads = session.status.pendingUploads;
+      next.pendingDownloads = session.status.pendingDownloads;
+      session.status = next;
     }
   }
 
@@ -669,6 +764,383 @@ export class SyncViewModel {
       return context.resourceManager.getStringSync(resource.id, ...args);
     } catch (error) {
       return '';
+    }
+  }
+
+  // ==================== 内部按仓存储与迁移实现 ====================
+
+  private sessionOf(vaultId: number): VaultSyncSession {
+    let session: VaultSyncSession | undefined = this.sessions.get(vaultId);
+    if (session === undefined) {
+      session = new VaultSyncSession(vaultId);
+      this.sessions.set(vaultId, session);
+    }
+    return session;
+  }
+
+  private syncUiFromSession(vaultId: number): void {
+    if (vaultId !== this.activeVaultId) {
+      return;
+    }
+    if (vaultId <= 0) {
+      this.status = new SyncStatus();
+      this.conflicts = [];
+      this.syncing = false;
+      this.pendingPlan = new SyncPlanSummary();
+      this.awaitingConfirmation = false;
+      return;
+    }
+    const session: VaultSyncSession | undefined = this.sessions.get(vaultId);
+    if (session === undefined) {
+      this.status = new SyncStatus();
+      this.conflicts = [];
+      this.syncing = false;
+      this.pendingPlan = new SyncPlanSummary();
+      this.awaitingConfirmation = false;
+      return;
+    }
+    this.status = session.status;
+    this.conflicts = session.conflicts;
+    this.syncing = session.syncing;
+    this.pendingPlan = session.pendingPlan;
+    this.awaitingConfirmation = session.awaitingConfirmation;
+  }
+
+  private resetConfigFields(): void {
+    this.serverUrl = '';
+    this.username = '';
+    this.password = '';
+    this.remoteRoot = 'onionnote';
+    this.caCertPath = '';
+    this.skipCertVerify = false;
+    this.autoSync = false;
+    this.configured = false;
+  }
+
+  private applyStoredConfigToUi(cfg: VaultSyncStoredConfig): void {
+    this.serverUrl = cfg.serverUrl;
+    this.username = cfg.username;
+    this.password = cfg.password;
+    this.remoteRoot = cfg.remoteRoot.length > 0 ? cfg.remoteRoot : 'onionnote';
+    this.caCertPath = cfg.caCertPath;
+    this.skipCertVerify = cfg.skipCertVerify;
+    this.autoSync = cfg.autoSync;
+    this.configured = cfg.serverUrl.trim().length > 0;
+  }
+
+  private buildConfigFromUi(): SyncConfig {
+    const config: SyncConfig = new SyncConfig();
+    config.serverUrl = this.serverUrl;
+    config.username = this.username;
+    config.password = this.password;
+    config.remoteRoot = this.remoteRoot;
+    config.caCertPath = this.caCertPath;
+    config.skipCertVerify = this.skipCertVerify;
+    config.autoSync = this.autoSync;
+    return config;
+  }
+
+  private static toSyncConfig(stored: VaultSyncStoredConfig): SyncConfig {
+    const config: SyncConfig = new SyncConfig();
+    config.serverUrl = stored.serverUrl;
+    config.username = stored.username;
+    config.password = stored.password;
+    config.remoteRoot = stored.remoteRoot;
+    config.caCertPath = stored.caCertPath;
+    config.skipCertVerify = stored.skipCertVerify;
+    config.autoSync = stored.autoSync;
+    return config;
+  }
+
+  private static vaultKey(vaultId: number, field: string): string {
+    return `v_${vaultId}_${field}`;
+  }
+
+  private static passwordAlias(vaultId: number): string {
+    return `${PASSWORD_ALIAS_PREFIX}${vaultId}`;
+  }
+
+  private static certFilePath(context: common.Context, vaultId: number): string {
+    return `${context.filesDir}/webdav-ca-${vaultId}.pem`;
+  }
+
+  private removeVaultCertFile(context: common.Context, vaultId: number): void {
+    const certPath: string = SyncViewModel.certFilePath(context, vaultId);
+    try {
+      if (fileIo.accessSync(certPath)) {
+        fileIo.unlinkSync(certPath);
+      }
+    } catch (error) {
+      LOG.warn(`remove vault cert failed: vaultId=${vaultId}`);
+    }
+  }
+
+  private recordKnownVaultIds(currentVault: VaultInfo, allVaults: VaultInfo[]): void {
+    const ids: number[] = [];
+    for (const v of allVaults) {
+      if (v.id > 0 && !ids.includes(v.id)) {
+        ids.push(v.id);
+      }
+    }
+    if (currentVault.id > 0 && !ids.includes(currentVault.id)) {
+      ids.push(currentVault.id);
+    }
+    this.knownVaultIds = ids;
+  }
+
+  private addKnownVaultId(vaultId: number): void {
+    if (vaultId > 0 && !this.knownVaultIds.includes(vaultId)) {
+      this.knownVaultIds.push(vaultId);
+    }
+  }
+
+  private async refreshConfiguredVaultIds(store: preferences.Preferences): Promise<void> {
+    const configuredIds: number[] = [];
+    for (const vid of this.knownVaultIds) {
+      const url: preferences.ValueType = await store.get(SyncViewModel.vaultKey(vid, 'serverUrl'), '');
+      if (typeof url === 'string' && url.trim().length > 0) {
+        configuredIds.push(vid);
+      }
+    }
+    this.configuredVaultIds = configuredIds;
+  }
+
+  private async loadConfigForVault(vaultId: number): Promise<VaultSyncStoredConfig> {
+    const context: common.Context | null = this.context;
+    if (context === null || vaultId <= 0) {
+      return new VaultSyncStoredConfig();
+    }
+    const store: preferences.Preferences = await preferences.getPreferences(context, SyncViewModel.STORE);
+    return this.readVaultConfig(store, vaultId);
+  }
+
+  private async readVaultConfig(store: preferences.Preferences,
+    vaultId: number): Promise<VaultSyncStoredConfig> {
+    const cfg: VaultSyncStoredConfig = new VaultSyncStoredConfig();
+    const url: preferences.ValueType = await store.get(SyncViewModel.vaultKey(vaultId, 'serverUrl'), '');
+    const user: preferences.ValueType = await store.get(SyncViewModel.vaultKey(vaultId, 'username'), '');
+    const legacyPass: preferences.ValueType = await store.get(SyncViewModel.vaultKey(vaultId, 'password'), '');
+    const root: preferences.ValueType = await store.get(SyncViewModel.vaultKey(vaultId, 'remoteRoot'), 'onionnote');
+    const cert: preferences.ValueType = await store.get(SyncViewModel.vaultKey(vaultId, 'caCertPath'), '');
+    const skipCert: preferences.ValueType = await store.get(SyncViewModel.vaultKey(vaultId, 'skipCertVerify'), false);
+    const auto: preferences.ValueType = await store.get(SyncViewModel.vaultKey(vaultId, 'autoSync'), false);
+    if (typeof url === 'string') {
+      cfg.serverUrl = url;
+    }
+    if (typeof user === 'string') {
+      cfg.username = user;
+    }
+    cfg.password = await this.loadVaultPassword(store, vaultId,
+      typeof legacyPass === 'string' ? legacyPass : '');
+    if (typeof root === 'string' && root.length > 0) {
+      cfg.remoteRoot = root;
+    }
+    if (typeof cert === 'string') {
+      cfg.caCertPath = cert;
+    }
+    if (typeof skipCert === 'boolean') {
+      cfg.skipCertVerify = skipCert;
+    }
+    if (typeof auto === 'boolean') {
+      cfg.autoSync = auto;
+    }
+    return cfg;
+  }
+
+  private async loadVaultPassword(store: preferences.Preferences, vaultId: number,
+    fallbackPlain: string): Promise<string> {
+    const alias: string = SyncViewModel.passwordAlias(vaultId);
+    const secret: string | null = await SecretStore.get(alias);
+    if (secret !== null) {
+      if (fallbackPlain.length > 0) {
+        await store.put(SyncViewModel.vaultKey(vaultId, 'password'), '');
+        await store.flush();
+      }
+      return secret;
+    }
+    if (fallbackPlain.length > 0 && await SecretStore.put(alias, fallbackPlain)) {
+      await store.put(SyncViewModel.vaultKey(vaultId, 'password'), '');
+      await store.flush();
+    }
+    return fallbackPlain;
+  }
+
+  private async writeVaultConfig(store: preferences.Preferences, vaultId: number,
+    cfg: VaultSyncStoredConfig): Promise<void> {
+    await store.put(SyncViewModel.vaultKey(vaultId, 'serverUrl'), cfg.serverUrl);
+    await store.put(SyncViewModel.vaultKey(vaultId, 'username'), cfg.username);
+    await store.put(SyncViewModel.vaultKey(vaultId, 'password'),
+      await this.persistVaultPassword(vaultId, cfg.password));
+    await store.put(SyncViewModel.vaultKey(vaultId, 'remoteRoot'), cfg.remoteRoot);
+    await store.put(SyncViewModel.vaultKey(vaultId, 'caCertPath'), cfg.caCertPath);
+    await store.put(SyncViewModel.vaultKey(vaultId, 'skipCertVerify'), cfg.skipCertVerify);
+    await store.put(SyncViewModel.vaultKey(vaultId, 'autoSync'), cfg.autoSync);
+    await store.flush();
+  }
+
+  private async eraseVaultConfigKeys(store: preferences.Preferences, vaultId: number): Promise<void> {
+    await store.delete(SyncViewModel.vaultKey(vaultId, 'serverUrl'));
+    await store.delete(SyncViewModel.vaultKey(vaultId, 'username'));
+    await store.delete(SyncViewModel.vaultKey(vaultId, 'password'));
+    await store.delete(SyncViewModel.vaultKey(vaultId, 'remoteRoot'));
+    await store.delete(SyncViewModel.vaultKey(vaultId, 'caCertPath'));
+    await store.delete(SyncViewModel.vaultKey(vaultId, 'skipCertVerify'));
+    await store.delete(SyncViewModel.vaultKey(vaultId, 'autoSync'));
+    await store.flush();
+  }
+
+  private async persistVaultPassword(vaultId: number, password: string): Promise<string> {
+    const alias: string = SyncViewModel.passwordAlias(vaultId);
+    if (password.length === 0) {
+      await SecretStore.remove(alias);
+      return '';
+    }
+    if (await SecretStore.put(alias, password)) {
+      return '';
+    }
+    LOG.warn(`secure store unavailable (vaultId=${vaultId}), password kept in preferences`);
+    return password;
+  }
+
+  /**
+   * 一次性迁移旧版全局同步配置到实际同步过的仓库：
+   * 通过 `sync_state` 的 `target_key` 精确匹配目标仓库，避免把配置广播污染到其他仓库。
+   */
+  private async migrateLegacyIfNeeded(store: preferences.Preferences, context: common.Context,
+    allVaults: VaultInfo[], fallbackVaultId: number): Promise<void> {
+    if (this.migrationChecked) {
+      return;
+    }
+    const migrated: preferences.ValueType = await store.get(SyncViewModel.MIGRATED_KEY, false);
+    if (migrated === true) {
+      this.migrationChecked = true;
+      return;
+    }
+    const legacyUrlVal: preferences.ValueType = await store.get('serverUrl', '');
+    const legacyUrl: string = typeof legacyUrlVal === 'string' ? legacyUrlVal : '';
+    if (legacyUrl.trim().length === 0) {
+      await this.clearLegacyGlobalConfig(store, context);
+      await store.put(SyncViewModel.MIGRATED_KEY, true);
+      await store.flush();
+      this.migrationChecked = true;
+      return;
+    }
+
+    const legacyUserVal: preferences.ValueType = await store.get('username', '');
+    const legacyPassVal: preferences.ValueType = await store.get('password', '');
+    const legacyRootVal: preferences.ValueType = await store.get('remoteRoot', 'onionnote');
+    const legacyCertVal: preferences.ValueType = await store.get('caCertPath', '');
+    const legacySkipVal: preferences.ValueType = await store.get('skipCertVerify', false);
+    const legacyAutoVal: preferences.ValueType = await store.get('autoSync', false);
+    const legacySecret: string | null = await SecretStore.get(LEGACY_PASSWORD_ALIAS);
+
+    const legacyCfg: VaultSyncStoredConfig = new VaultSyncStoredConfig();
+    legacyCfg.serverUrl = legacyUrl;
+    legacyCfg.username = typeof legacyUserVal === 'string' ? legacyUserVal : '';
+    legacyCfg.password = legacySecret !== null ? legacySecret :
+      (typeof legacyPassVal === 'string' ? legacyPassVal : '');
+    legacyCfg.remoteRoot = typeof legacyRootVal === 'string' && legacyRootVal.length > 0 ?
+      legacyRootVal : 'onionnote';
+    const legacyCertPath: string = typeof legacyCertVal === 'string' ? legacyCertVal : '';
+    legacyCfg.skipCertVerify = typeof legacySkipVal === 'boolean' ? legacySkipVal : false;
+    legacyCfg.autoSync = typeof legacyAutoVal === 'boolean' ? legacyAutoVal : false;
+
+    const targetIds: number[] = await this.resolveLegacyMigrationTargets(
+      context, legacyCfg.serverUrl, legacyCfg.remoteRoot, allVaults, fallbackVaultId);
+    if (targetIds.length === 0) {
+      return;
+    }
+
+    for (const vid of targetIds) {
+      const existingUrl: preferences.ValueType = await store.get(SyncViewModel.vaultKey(vid, 'serverUrl'), '');
+      if (typeof existingUrl === 'string' && existingUrl.trim().length > 0) {
+        continue;
+      }
+      const perVaultCfg: VaultSyncStoredConfig = new VaultSyncStoredConfig();
+      perVaultCfg.serverUrl = legacyCfg.serverUrl;
+      perVaultCfg.username = legacyCfg.username;
+      perVaultCfg.password = legacyCfg.password;
+      perVaultCfg.remoteRoot = legacyCfg.remoteRoot;
+      perVaultCfg.skipCertVerify = legacyCfg.skipCertVerify;
+      perVaultCfg.autoSync = legacyCfg.autoSync;
+      perVaultCfg.caCertPath = this.copyLegacyCertForVault(context, legacyCertPath, vid);
+      await this.writeVaultConfig(store, vid, perVaultCfg);
+      this.addKnownVaultId(vid);
+    }
+
+    await this.clearLegacyGlobalConfig(store, context);
+    await store.put(SyncViewModel.MIGRATED_KEY, true);
+    await store.flush();
+    this.migrationChecked = true;
+    LOG.info(`migrated legacy global sync config to vault(s): ${targetIds.join(',')}`);
+  }
+
+  private async resolveLegacyMigrationTargets(context: common.Context, serverUrl: string,
+    remoteRoot: string, allVaults: VaultInfo[], fallbackVaultId: number): Promise<number[]> {
+    const validIds: Set<number> = new Set<number>();
+    for (const v of allVaults) {
+      if (v.id > 0) {
+        validIds.add(v.id);
+      }
+    }
+    if (fallbackVaultId > 0) {
+      validIds.add(fallbackVaultId);
+    }
+    const targetIds: number[] = [];
+    const legacyTargetKey: string = SyncEngine.buildTargetKey(serverUrl, remoteRoot);
+    try {
+      const vaultTargets: Map<number, string> = await SyncStateDao.listVaultTargets(context);
+      vaultTargets.forEach((tkey: string, vid: number): void => {
+        if (validIds.has(vid) && (tkey.length === 0 || tkey === legacyTargetKey)) {
+          targetIds.push(vid);
+        }
+      });
+    } catch (error) {
+      LOG.warn('query sync_state targets during migration failed');
+    }
+    if (targetIds.length === 0) {
+      if (fallbackVaultId > 0) {
+        targetIds.push(fallbackVaultId);
+      } else if (allVaults.length === 1 && allVaults[0].id > 0) {
+        targetIds.push(allVaults[0].id);
+      }
+    }
+    return targetIds;
+  }
+
+  private copyLegacyCertForVault(context: common.Context, legacyCertPath: string, vaultId: number): string {
+    const defaultLegacyCert: string = `${context.filesDir}/webdav-ca.pem`;
+    const sourcePath: string = legacyCertPath.length > 0 && fileIo.accessSync(legacyCertPath)
+      ? legacyCertPath
+      : (fileIo.accessSync(defaultLegacyCert) ? defaultLegacyCert : '');
+    if (sourcePath.length === 0) {
+      return '';
+    }
+    const destPath: string = SyncViewModel.certFilePath(context, vaultId);
+    try {
+      fileIo.copyFileSync(sourcePath, destPath);
+      return destPath;
+    } catch (error) {
+      LOG.warn(`copy legacy cert failed for vaultId=${vaultId}`);
+      return '';
+    }
+  }
+
+  private async clearLegacyGlobalConfig(store: preferences.Preferences, context: common.Context): Promise<void> {
+    await store.delete('serverUrl');
+    await store.delete('username');
+    await store.delete('password');
+    await store.delete('remoteRoot');
+    await store.delete('caCertPath');
+    await store.delete('skipCertVerify');
+    await store.delete('autoSync');
+    await SecretStore.remove(LEGACY_PASSWORD_ALIAS);
+    const defaultLegacyCert: string = `${context.filesDir}/webdav-ca.pem`;
+    try {
+      if (fileIo.accessSync(defaultLegacyCert)) {
+        fileIo.unlinkSync(defaultLegacyCert);
+      }
+    } catch (_error) {
     }
   }
 }

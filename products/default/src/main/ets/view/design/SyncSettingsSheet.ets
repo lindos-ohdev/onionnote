@@ -34,11 +34,21 @@ export struct SyncSettingsSheet {
 
       Column() {
         Row() {
-          Text($r('app.string.sync_title'))
-            .fontSize(18)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.design_text_primary'))
-            .layoutWeight(1)
+          Column({ space: 2 }) {
+            Text($r('app.string.sync_title'))
+              .fontSize(18)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.design_text_primary'))
+            if (this.vault.name.length > 0) {
+              Text($r('app.string.sync_vault_scope', this.vault.name))
+                .fontSize(12)
+                .fontColor($r('app.color.design_accent'))
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+            }
+          }
+          .layoutWeight(1)
+          .alignItems(HorizontalAlign.Start)
           Stack() {
             SymbolGlyph($r('sys.symbol.xmark'))
               .fontSize(16)
@@ -180,6 +190,21 @@ export struct SyncSettingsSheet {
                 }
                 this.onSyncNow();
               })
+
+            if (this.syncVm.configured) {
+              Button($r('app.string.sync_clear_config'))
+                .type(ButtonType.Capsule)
+                .width('100%')
+                .height(36)
+                .fontSize(13)
+                .enabled(!this.syncVm.syncing)
+                .backgroundColor($r('app.color.design_elevated'))
+                .fontColor($r('app.color.design_danger'))
+                .margin({ bottom: 8 })
+                .onClick(() => {
+                  this.confirmClearConfig();
+                })
+            }
 
             Column() {
               Text($r('app.string.sync_obsidian_guard_title'))
@@ -396,6 +421,28 @@ export struct SyncSettingsSheet {
       return $r('app.color.design_danger');
     }
     return $r('app.color.design_text_secondary');
+  }
+
+  private confirmClearConfig(): void {
+    this.getUIContext().showAlertDialog({
+      title: $r('app.string.sync_clear_confirm_title'),
+      message: $r('app.string.sync_clear_confirm_msg', this.vault.name),
+      primaryButton: {
+        value: $r('app.string.dialog_cancel'),
+        action: (): void => {}
+      },
+      secondaryButton: {
+        value: $r('app.string.sync_clear_config'),
+        fontColor: $r('app.color.design_danger'),
+        action: (): void => {
+          this.syncVm.clearCurrentVaultConfig().then((): void => {
+            this.onAutoSyncChange(false);
+            this.toast($r('app.string.msg_sync_config_cleared'));
+          });
+        }
+      },
+      alignment: DialogAlignment.Bottom
+    });
   }
 
   private toast(message: ResourceStr): void {

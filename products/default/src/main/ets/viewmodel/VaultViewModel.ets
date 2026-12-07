@@ -12,7 +12,8 @@ import { DesignMotion, Logger } from '@ohos/common';
 import { DataViewQuery, FrontmatterSerializer, MarkdownParser, TaskMetadata } from '@ohos/markdown';
 import { AttachmentResolver, BlockDao, BookmarkStorage, DbHelper, DiffLine, FileHistory, FileStatInfo,
   HistorySnapshot, IndexPipeline, LinkDao, LinkRewriter, NoteDao, NoteResolver, PropDao, TagDao,
-  TemplateEngine, TemplateRenderResult, TrashFolderResult, VaultBackupInfo, VaultManager, VaultPath }
+  TemplateEngine, TemplateRenderResult, TemplateSettings, TemplateStorage, TrashFolderResult,
+  VaultBackupInfo, VaultManager, VaultPath }
   from '@ohos/vault';
 import { AbilityContextHolder } from '../defaultability/AbilityContextHolder';
 
@@ -125,6 +126,10 @@ export class VaultViewModel {
   /** 正文字号。 */
   @Trace fontSize: number = 16;
   @Trace themeMode: number = ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET;
+  /** 模板目录与默认日期/时间格式（按仓库配置，兼容 Obsidian `.obsidian/templates.json`）。 */
+  @Trace templateFolder: string = TemplateEngine.TEMPLATES_DIR;
+  @Trace templateDateFormat: string = TemplateEngine.DEFAULT_DATE_FORMAT;
+  @Trace templateTimeFormat: string = TemplateEngine.DEFAULT_TIME_FORMAT;
 
   /** 反向链接面板增强：未链接提及。 */
   @Trace unlinked: UnlinkedMention[] = [];
@@ -163,6 +168,10 @@ export class VaultViewModel {
     (text: string, atEnd: boolean): void => {};
   /** 从当前编辑器同步拉取最新草稿回调：由编辑器注入（退后台自动保存/切笔记前兜底）。 */
   public onSyncEditorDraft: (() => void) | null = null;
+  /** 在编辑区光标处插入已渲染模板回调：由编辑器注入。 */
+  public onInsertTemplateAtCaret: ((rendered: TemplateRenderResult) => void) | null = null;
+  /** 删除仓库前回调（用于清理该仓库绑定的同步会话、配置与定时器）。 */
+  public onBeforeDeleteVault: ((vaultId: number) => Promise<void>) | null = null;
   /** 静默落盘防重入锁：避免后台频繁切换并发写入同一路径。 */
   private flushingDraft: boolean = false;
 
@@ -356,6 +365,7 @@ export class VaultViewModel {
     this.closeNote();
     this.clearNavigationState();
     this.writePref('lastVaultId', vault.id);
+    this.loadTemplateSettings(vault);
     await this.refreshTree();
     try {
       await this.ensureIndexed(vault);
@@ -1215,7 +1225,8 @@ export class VaultViewModel {
       let content: string = `# ${key}\n\n`;
       if (template.length > 0) {
         const raw: string = await manager.readTemplate(this.currentVault, template);
-        const rendered: TemplateRenderResult = TemplateEngine.render(raw, key, now);
+        const rendered: TemplateRenderResult = TemplateEngine.render(
+          raw, key, now, this.templateDateFormat, this.templateTimeFormat);
         content = rendered.content;
         cursor = rendered.cursorOffset;
       }
@@ -2049,7 +2060,8 @@ export class VaultViewModel {
         const now: Date = new Date();
         const todayKey: string = VaultViewModel.dateKey(now.getFullYear(), now.getMonth() + 1, now.getDate());
         const targetDate: Date = date === todayKey ? now : new Date(`${date}T00:00:00`);
-        const rendered: TemplateRenderResult = TemplateEngine.render(raw, date, targetDate);
+        const rendered: TemplateRenderResult = TemplateEngine.render(
+          raw, date, targetDate, this.templateDateFormat, this.templateTimeFormat);
         content = rendered.content;
         cursor = rendered.cursorOffset;
       }
@@ -2419,6 +2431,21 @@ export class VaultViewModel {
     });
   }
 
+  /** 从只读预览直接进入编辑态并在文末附加渲染后模板（含 {{cursor}} 精确落位，避开异步挂载竞态）。 */
+  public startEditWithTemplateInsert(rendered: TemplateRenderResult): void {
+    if (this.selectedPath.length === 0 || this.isExternalMode) {
+      return;
+    }
+    const base: string = this.noteContent;
+    const sep: string = base.length === 0 ? '' :
+      (base.endsWith('\n\n') ? '' : (base.endsWith('\n') ? '\n' : '\n\n'));
+    this.draftBuffer = base + sep + rendered.content;
+    this.pendingCaret = base.length + sep.length + rendered.cursorOffset;
+    DesignMotion.animatePage(this.uiContext, (): void => {
+      this.editMode = true;
+    });
+  }
+
   /** 取消编辑。 */
   public cancelEdit(): void {
     DesignMotion.animatePage(this.uiContext, (): void => {
@@ -2540,29 +2567,165 @@ export class VaultViewModel {
     this.startEdit();
   }
 
-  /** 列出仓库内的模板文件。 */
-  public async listTemplates(): Promise<string[]> {
-    const manager: VaultManager | null = this.manager;
-    if (manager === null) {
-      return [];
-    }
-    return manager.listTemplates(this.currentVault);
-  }
-
-  /** 用模板创建笔记并打开（进入编辑态并把光标放到 {{cursor}} 位置）。 */
-  public async createNoteWithTemplate(templatePath: string, title: string): Promise<void> {
-    const manager: VaultManager | null = this.manager;
-    if (manager === null) {
+  /** 加载当前仓库的模板目录与格式设置。 */
+  public loadTemplateSettings(vault: VaultInfo): void {
+    if (vault.rootPath.length === 0) {
+      this.templateFolder = TemplateEngine.TEMPLATES_DIR;
+      this.templateDateFormat = TemplateEngine.DEFAULT_DATE_FORMAT;
+      this.templateTimeFormat = TemplateEngine.DEFAULT_TIME_FORMAT;
       return;
     }
+    const settings: TemplateSettings = TemplateStorage.resolve(vault.rootPath);
+    this.templateFolder = settings.folder;
+    this.templateDateFormat = settings.dateFormat;
+    this.templateTimeFormat = settings.timeFormat;
+  }
+
+  /** 更新当前仓库模板目录与默认日期/时间格式。 */
+  public async updateTemplateSettings(folder: string, dateFormat: string,
+    timeFormat: string): Promise<boolean> {
+    if (this.currentVault.rootPath.length === 0) {
+      return false;
+    }
+    const next: TemplateSettings = new TemplateSettings();
+    next.folder = TemplateStorage.sanitizeFolder(folder);
+    next.dateFormat = TemplateStorage.sanitizeFormat(dateFormat, TemplateEngine.DEFAULT_DATE_FORMAT);
+    next.timeFormat = TemplateStorage.sanitizeFormat(timeFormat, TemplateEngine.DEFAULT_TIME_FORMAT);
+    const ok: boolean = TemplateStorage.write(this.currentVault.rootPath, next);
+    if (ok) {
+      this.templateFolder = next.folder;
+      this.templateDateFormat = next.dateFormat;
+      this.templateTimeFormat = next.timeFormat;
+    }
+    return ok;
+  }
+
+  /** 列出仓库内的模板文件（按仓库模板目录递归扫描）。 */
+  public async listTemplates(): Promise<string[]> {
+    const manager: VaultManager | null = this.manager;
+    if (manager === null || this.currentVault.rootPath.length === 0) {
+      return [];
+    }
+    return manager.listTemplates(this.currentVault, this.templateFolder);
+  }
+
+  /** 创建新模板并打开进入编辑态；同名模板已存在或名称非法时返回空串。 */
+  public async createTemplate(name: string, content: string = ''): Promise<string> {
+    const manager: VaultManager | null = this.manager;
+    if (manager === null || this.currentVault.rootPath.length === 0) {
+      return '';
+    }
+    const trimmedName: string = name.trim();
+    if (trimmedName.length === 0) {
+      return '';
+    }
+    const body: string = content.length > 0 ? content : TemplateEngine.defaultTemplateSkeleton(trimmedName);
+    const relPath: string = await manager.createTemplate(
+      this.currentVault, trimmedName, body, this.templateFolder);
+    if (relPath.length === 0) {
+      return '';
+    }
+    await this.refreshTree();
+    await this.openNote(relPath);
+    this.startEdit();
+    return relPath;
+  }
+
+  /** 一键向当前模板目录导入 6 个常用预置模板（跳过已存在同名模板），返回新导入数。 */
+  public async installPresetTemplates(): Promise<number> {
+    const manager: VaultManager | null = this.manager;
+    if (manager === null || this.currentVault.rootPath.length === 0) {
+      return 0;
+    }
+    const installed: number = await manager.installPresetTemplates(
+      this.currentVault, this.templateFolder);
+    if (installed > 0) {
+      await this.refreshTree();
+    }
+    return installed;
+  }
+
+  /** 将当前打开的笔记另存为新模板（已存在同名则自动避让），返回新模板相对路径。 */
+  public async saveCurrentNoteAsTemplate(customName: string = ''): Promise<string> {
+    const manager: VaultManager | null = this.manager;
+    if (manager === null || this.currentVault.rootPath.length === 0 || this.selectedPath.length === 0) {
+      return '';
+    }
+    if (this.editMode) {
+      if (this.onSyncEditorDraft !== null) {
+        this.onSyncEditorDraft();
+      }
+      if (this.draftBuffer !== this.noteContent) {
+        await manager.writeNote(this.currentVault, this.selectedPath, this.draftBuffer);
+        await manager.refreshNote(this.currentVault, this.selectedPath);
+        this.noteContent = this.draftBuffer;
+        this.document = MarkdownParser.parse(this.draftBuffer);
+      }
+    }
+    const sourceContent: string = this.editMode ? this.draftBuffer : this.noteContent;
+    const baseName: string = customName.trim().length > 0
+      ? customName.trim()
+      : `${VaultPath.basenameWithoutExt(this.selectedPath)}-模板`;
+    const uniqueRel: string = manager.uniqueNotePath(
+      this.currentVault, baseName, this.templateFolder);
+    await manager.writeNote(this.currentVault, uniqueRel, sourceContent);
+    await manager.refreshNote(this.currentVault, uniqueRel);
+    await this.refreshTree();
+    return uniqueRel;
+  }
+
+  /** 删除模板（移入回收站并刷新文件树）。 */
+  public async deleteTemplate(path: string): Promise<boolean> {
+    const manager: VaultManager | null = this.manager;
+    if (manager === null || path.length === 0) {
+      return false;
+    }
+    if (this.selectedPath === path) {
+      this.closeNote();
+    }
+    const trashed: string = await manager.trashNote(this.currentVault, path);
+    if (trashed.length === 0) {
+      return false;
+    }
+    await this.removePathRefs(new Set<string>([path]));
+    await this.refreshTree();
+    await this.loadVaultGraph();
+    this.indexRevision++;
+    return true;
+  }
+
+  /** 渲染指定模板（用于当前笔记光标处插入）。 */
+  public async renderTemplate(templatePath: string, title: string): Promise<TemplateRenderResult> {
+    const manager: VaultManager | null = this.manager;
+    if (manager === null || this.currentVault.rootPath.length === 0) {
+      return new TemplateRenderResult();
+    }
+    const raw: string = await manager.readTemplate(this.currentVault, templatePath);
+    return TemplateEngine.render(
+      raw, title, new Date(), this.templateDateFormat, this.templateTimeFormat);
+  }
+
+  /** 用模板创建笔记并打开（进入编辑态并把光标放到 {{cursor}} 位置，自动避让重名）。 */
+  public async createNoteWithTemplate(templatePath: string, title: string = '',
+    folder: string = ''): Promise<void> {
+    const manager: VaultManager | null = this.manager;
+    if (manager === null || this.currentVault.rootPath.length === 0) {
+      return;
+    }
+    const now: Date = new Date();
+    const rawTitle: string = title.trim().length > 0
+      ? title.trim()
+      : `${VaultPath.basenameWithoutExt(templatePath)}-${TemplateEngine.formatDate(now, 'YYYY-MM-DD')}`;
+    const path: string = manager.uniqueNotePath(this.currentVault, rawTitle, folder);
+    const finalTitle: string = VaultPath.basenameWithoutExt(path);
     const template: string = await manager.readTemplate(this.currentVault, templatePath);
-    const rendered: TemplateRenderResult = TemplateEngine.render(template, title, new Date());
-    const path: string = `${title}.md`;
+    const rendered: TemplateRenderResult = TemplateEngine.render(
+      template, finalTitle, now, this.templateDateFormat, this.templateTimeFormat);
     await manager.writeNote(this.currentVault, path, rendered.content);
     await manager.refreshNote(this.currentVault, path);
     await this.refreshTree();
     await this.openNote(path);
-    // 模板光标占位符：进入编辑态并定位光标。
+    // 模板光标占位符：进入编辑态并定位光标（源码与所见即所得模式均消费 pendingCaret）。
     this.pendingCaret = rendered.cursorOffset;
     this.startEdit();
   }
@@ -3048,6 +3211,9 @@ export class VaultViewModel {
     }
     this.busy = true;
     try {
+      if (this.onBeforeDeleteVault !== null) {
+        await this.onBeforeDeleteVault(vault.id);
+      }
       await manager.deleteVault(vault);
       await this.refreshVaults();
       if (this.currentVault.id === vault.id) {
@@ -3070,6 +3236,9 @@ export class VaultViewModel {
           this.bookmarks = [];
           this.backups = [];
           this.allTagNames = [];
+          this.templateFolder = TemplateEngine.TEMPLATES_DIR;
+          this.templateDateFormat = TemplateEngine.DEFAULT_DATE_FORMAT;
+          this.templateTimeFormat = TemplateEngine.DEFAULT_TIME_FORMAT;
           this.dataViewCache.clear();
           await this.loadVaultGraph();
           this.indexRevision++;

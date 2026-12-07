@@ -68,6 +68,23 @@ export class SyncStateDao {
     return map;
   }
 
+  /** 查询已有同步基线的仓库 ID 及其绑定的远端目标（用于旧版全局同步配置精准迁移）。 */
+  public static async listVaultTargets(context: common.Context): Promise<Map<number, string>> {
+    const store = await DbHelper.getStore();
+    const result = await store.querySql(
+      'SELECT vault_id, MAX(target_key) FROM sync_state GROUP BY vault_id');
+    const targets: Map<number, string> = new Map<number, string>();
+    if (result.goToFirstRow()) {
+      do {
+        const vaultId: number = result.getLong(0);
+        const targetKey: string = result.getString(1);
+        targets.set(vaultId, targetKey !== null && targetKey !== undefined ? targetKey : '');
+      } while (result.goToNextRow());
+    }
+    result.close();
+    return targets;
+  }
+
   /** 清除某仓库的全部同步基线（仓库删除或切换远端目标时调用）。 */
   public static async clear(context: common.Context, vaultId: number): Promise<void> {
     const store = await DbHelper.getStore();

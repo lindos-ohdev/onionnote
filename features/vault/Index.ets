@@ -15,7 +15,8 @@ export { ZipTransfer } from './src/main/ets/manager/ZipTransfer';
 export { NoteResolver } from './src/main/ets/manager/NoteResolver';
 export { LinkRewriter } from './src/main/ets/manager/LinkRewriter';
 export { AttachmentResolver } from './src/main/ets/manager/AttachmentResolver';
-export { TemplateEngine, TemplateRenderResult } from './src/main/ets/manager/TemplateEngine';
+export { TemplateEngine, TemplatePreset, TemplateRenderResult } from './src/main/ets/manager/TemplateEngine';
+export { TemplateSettings, TemplateStorage } from './src/main/ets/manager/TemplateStorage';
 export { FileHistory, HistorySnapshot, DiffLine } from './src/main/ets/manager/FileHistory';
 export { FuzzyMatcher } from './src/main/ets/manager/FuzzyMatcher';
 

@@ -5,6 +5,7 @@ enum ChipKind {
   REDO,
   PICK_IMAGE,
   PICK_ATTACHMENT,
+  INSERT_TEMPLATE,
   DIVIDER
 }
 
@@ -55,6 +56,7 @@ const TOOLBAR_CHIPS: ToolbarChipSpec[] = [
   new ToolbarChipSpec(ChipKind.DIVIDER, 'div_history', '', $r('app.string.toolbar_a11y_bold'), '', 12),
   new ToolbarChipSpec(ChipKind.PICK_IMAGE, 'image', $r('app.string.toolbar_image'), $r('app.string.toolbar_a11y_image'), '', 11),
   new ToolbarChipSpec(ChipKind.PICK_ATTACHMENT, 'attachment', $r('app.string.toolbar_attachment'), $r('app.string.toolbar_a11y_attachment'), '', 11),
+  new ToolbarChipSpec(ChipKind.INSERT_TEMPLATE, 'template', $r('app.string.toolbar_template'), $r('app.string.toolbar_a11y_template'), '', 11),
   new ToolbarChipSpec(ChipKind.FORMAT, 'table', $r('app.string.toolbar_table'), $r('app.string.toolbar_a11y_table'), 'table', 11),
   new ToolbarChipSpec(ChipKind.FORMAT, 'wikilink', '[[', $r('app.string.toolbar_a11y_wikilink'), '[[', 12),
   new ToolbarChipSpec(ChipKind.FORMAT, 'tag', '#', $r('app.string.toolbar_a11y_tag'), '#', 12)
@@ -120,6 +122,7 @@ export struct EditorToolbar {
   @Event onRedo: () => void = (): void => {};
   @Event onPickImage: () => void = (): void => {};
   @Event onPickAttachment: () => void = (): void => {};
+  @Event onInsertTemplate: () => void = (): void => {};
   @Event onDismissKeyboard: () => void = (): void => {};
 
   /** 内容宽于视口时右缘渐隐提示（滚动条隐藏，溢出必须可感知）。 */
@@ -207,6 +210,12 @@ export struct EditorToolbar {
         label: spec.label, fontSize: spec.fontSize, hPad: 10, active: false, tapEnabled: true,
         a11yText: this.resolveA11yText(spec.a11yRes),
         onTap: (): void => { this.onPickAttachment(); }
+      })
+    } else if (spec.kind === ChipKind.INSERT_TEMPLATE) {
+      ToolbarChip({
+        label: spec.label, fontSize: spec.fontSize, hPad: 10, active: false, tapEnabled: true,
+        a11yText: this.resolveA11yText(spec.a11yRes),
+        onTap: (): void => { this.onInsertTemplate(); }
       })
     } else {
       ToolbarChip({

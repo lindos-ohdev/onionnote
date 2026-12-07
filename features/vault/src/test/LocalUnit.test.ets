@@ -5,6 +5,7 @@ import { Tokenizer } from '../main/ets/indexer/Tokenizer';
 import { LinkRewriter } from '../main/ets/manager/LinkRewriter';
 import { AttachmentResolver } from '../main/ets/manager/AttachmentResolver';
 import { TemplateEngine, TemplateRenderResult } from '../main/ets/manager/TemplateEngine';
+import { TemplateSettings, TemplateStorage } from '../main/ets/manager/TemplateStorage';
 import { VaultPath } from '../main/ets/manager/VaultPath';
 
 export default function vaultUtilTest() {
@@ -283,6 +284,42 @@ export default function vaultUtilTest() {
       expect(VaultPath.isMarkdown('note.md')).assertTrue();
       expect(VaultPath.isMarkdown('NOTE.MARKDOWN')).assertTrue();
       expect(VaultPath.isMarkdown('image.png')).assertFalse();
+    });
+
+    it('rendersCustomDateAndTimeFormatsSafely', 0, () => {
+      // 2026-12-07 09:05:08 Monday
+      const now: Date = new Date(2026, 11, 7, 9, 5, 8);
+      const result: TemplateRenderResult = TemplateEngine.render(
+        '{{date}} | {{time}} | {{date:YYYY年M月D日 dddd}} | {{time:HH:mm:ss}} | {{date:YY/MM/DD ddd}} | Monday',
+        '周会', now, 'YYYY/MM/DD', 'HH:mm:ss');
+      expect(result.content).assertEqual(
+        '2026/12/07 | 09:05:08 | 2026年12月7日 星期一 | 09:05:08 | 26/12/07 周一 | Monday');
+    });
+
+    it('removesDuplicateCursorTokensAndTracksFirstOffset', 0, () => {
+      const result: TemplateRenderResult = TemplateEngine.render(
+        'A{{cursor}}B{{cursor}}C', 'test', new Date(2026, 11, 7));
+      expect(result.content).assertEqual('ABC');
+      expect(result.cursorOffset).assertEqual(1);
+    });
+
+    it('sanitizesAndParsesTemplateSettings', 0, () => {
+      expect(TemplateStorage.sanitizeFolder(' /模板/会议/ ')).assertEqual('模板/会议');
+      expect(TemplateStorage.sanitizeFolder('../secret')).assertEqual('Templates');
+      expect(TemplateStorage.sanitizeFolder('.obsidian/templates')).assertEqual('Templates');
+      expect(TemplateStorage.sanitizeFolder('.trash')).assertEqual('Templates');
+      expect(TemplateStorage.sanitizeFolder('Templates/.hidden')).assertEqual('Templates');
+      expect(TemplateStorage.sanitizeFolder('conflicts')).assertEqual('Templates');
+
+      const parsed: TemplateSettings | null = TemplateStorage.parse(
+        '{"folder":"00-模板/日常","dateFormat":"YYYY年M月D日","timeFormat":"HH:mm:ss"}');
+      expect(parsed !== null).assertTrue();
+      if (parsed !== null) {
+        expect(parsed.folder).assertEqual('00-模板/日常');
+        expect(parsed.dateFormat).assertEqual('YYYY年M月D日');
+        expect(parsed.timeFormat).assertEqual('HH:mm:ss');
+      }
+      expect(TemplateStorage.parse('not-json') === null).assertTrue();
     });
   });
 }

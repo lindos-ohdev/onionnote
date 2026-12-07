@@ -2,6 +2,7 @@ import { picker } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { VaultInfo } from '@ohos/domain';
 import { DesignMotion, Logger } from '@ohos/common';
+import { SyncViewModel } from '../../viewmodel/SyncViewModel';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
 
 const LOG: Logger = new Logger('VaultManagerSheet');
@@ -13,6 +14,7 @@ const LOG: Logger = new Logger('VaultManagerSheet');
 @ComponentV2
 export struct VaultManagerSheet {
   @Param vm: VaultViewModel = new VaultViewModel();
+  @Param syncVm: SyncViewModel = new SyncViewModel();
   @Event onCreateVault: () => void = (): void => {};
   @Event onClose: () => void = (): void => {};
 
@@ -128,6 +130,16 @@ export struct VaultManagerSheet {
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .layoutWeight(1)
           .margin({ left: 8 })
+        if (this.syncVm.isVaultConfigured(vault.id)) {
+          Text($r('app.string.vault_card_synced'))
+            .fontSize(11)
+            .fontColor($r('app.color.design_text_secondary'))
+            .backgroundColor($r('app.color.design_surface_solid'))
+            .border({ width: 0.8, color: $r('app.color.design_stroke') })
+            .borderRadius(10)
+            .padding({ left: 7, right: 7, top: 3, bottom: 3 })
+            .margin({ left: 6 })
+        }
         if (vault.id === this.vm.currentVault.id) {
           Text($r('app.string.vault_card_current'))
             .fontSize(12)
@@ -135,7 +147,7 @@ export struct VaultManagerSheet {
             .backgroundColor($r('app.color.design_accent_weak'))
             .borderRadius(10)
             .padding({ left: 8, right: 8, top: 3, bottom: 3 })
-            .margin({ left: 8 })
+            .margin({ left: 6 })
         }
       }
       .width('100%')

@@ -12,7 +12,8 @@ import { VaultPath } from './VaultPath';
 import { ZipTransfer } from './ZipTransfer';
 import { DemoNote, DemoVaultContent } from './DemoVaultContent';
 import { FileHistory } from './FileHistory';
-import { TemplateEngine } from './TemplateEngine';
+import { TemplateEngine, TemplatePreset } from './TemplateEngine';
+import { TemplateStorage } from './TemplateStorage';
 
 const LOG: Logger = new Logger('OnionNoteVault');
 
@@ -629,22 +630,102 @@ export class VaultManager {
     }
   }
 
-  /** 列出模板文件（Templates 目录下的 Markdown）。 */
-  public async listTemplates(vault: VaultInfo): Promise<string[]> {
-    const templates: string[] = [];
-    const dir: string = VaultPath.absolute(vault.rootPath, TemplateEngine.TEMPLATES_DIR);
-    if (!fileIo.accessSync(dir)) {
-      return templates;
+  /** 列出模板文件（支持配置目录或 Obsidian 自动探测，递归扫描 Markdown 文件）。 */
+  public async listTemplates(vault: VaultInfo, folder?: string): Promise<string[]> {
+    if (vault.rootPath.length === 0) {
+      return [];
     }
-    const names: string[] = fileIo.listFileSync(dir);
-    for (const name of names) {
-      if (!name.toLowerCase().endsWith('.md')) {
-        continue;
+    const effectiveFolder: string = folder !== undefined && folder.trim().length > 0
+      ? TemplateStorage.sanitizeFolder(folder)
+      : TemplateStorage.resolve(vault.rootPath).folder;
+    const dir: string = VaultPath.absolute(vault.rootPath, effectiveFolder);
+    if (!fileIo.accessSync(dir) || !fileIo.statSync(dir).isDirectory()) {
+      return [];
+    }
+    const allFiles: string[] = [];
+    this.collectFiles(dir, effectiveFolder, allFiles);
+    const templates: string[] = [];
+    for (const path of allFiles) {
+      if (VaultPath.isMarkdown(path)) {
+        templates.push(path);
       }
-      templates.push(`${TemplateEngine.TEMPLATES_DIR}/${name}`);
     }
     templates.sort();
     return templates;
+  }
+
+  /** 在模板目录内新建模板文件（不覆盖已有同名模板），返回新建的相对路径，失败或重名返回空串。 */
+  public async createTemplate(vault: VaultInfo, name: string, content: string,
+    folder?: string): Promise<string> {
+    if (vault.rootPath.length === 0) {
+      return '';
+    }
+    let cleaned: string = name.trim().replace(/[/\\:*?"<>|]/g, '_');
+    if (cleaned.toLowerCase().endsWith('.md')) {
+      cleaned = cleaned.substring(0, cleaned.length - 3).trim();
+    } else if (cleaned.toLowerCase().endsWith('.markdown')) {
+      cleaned = cleaned.substring(0, cleaned.length - 9).trim();
+    }
+    if (cleaned.length === 0 || cleaned === '.' || cleaned === '..') {
+      return '';
+    }
+    const effectiveFolder: string = folder !== undefined && folder.trim().length > 0
+      ? TemplateStorage.sanitizeFolder(folder)
+      : TemplateStorage.resolve(vault.rootPath).folder;
+    const relPath: string = `${effectiveFolder}/${cleaned}.md`;
+    const absPath: string = VaultPath.absolute(vault.rootPath, relPath);
+    if (fileIo.accessSync(absPath)) {
+      return '';
+    }
+    await this.writeNote(vault, relPath, content);
+    await this.refreshNote(vault, relPath);
+    return relPath;
+  }
+
+  /** 向模板目录导入预置常用模板（跳过已存在文件，绝不覆盖用户模板），返回新导入数量。 */
+  public async installPresetTemplates(vault: VaultInfo, folder?: string): Promise<number> {
+    if (vault.rootPath.length === 0) {
+      return 0;
+    }
+    const effectiveFolder: string = folder !== undefined && folder.trim().length > 0
+      ? TemplateStorage.sanitizeFolder(folder)
+      : TemplateStorage.resolve(vault.rootPath).folder;
+    const dirAbs: string = VaultPath.absolute(vault.rootPath, effectiveFolder);
+    if (!fileIo.accessSync(dirAbs)) {
+      fileIo.mkdirSync(dirAbs, true);
+    }
+    const presets: TemplatePreset[] = TemplateEngine.presetTemplates();
+    let installed: number = 0;
+    for (const preset of presets) {
+      const relPath: string = `${effectiveFolder}/${preset.fileName}`;
+      const absPath: string = VaultPath.absolute(vault.rootPath, relPath);
+      if (fileIo.accessSync(absPath)) {
+        continue;
+      }
+      await this.writeNote(vault, relPath, preset.content);
+      await this.refreshNote(vault, relPath);
+      installed++;
+    }
+    return installed;
+  }
+
+  /** 为新笔记生成不与现有文件冲突的唯一相对路径（支持可选子目录）。 */
+  public uniqueNotePath(vault: VaultInfo, baseTitle: string, folder: string = ''): string {
+    let stem: string = baseTitle.trim().replace(/[/\\:*?"<>|]/g, '_');
+    if (stem.toLowerCase().endsWith('.md')) {
+      stem = stem.substring(0, stem.length - 3).trim();
+    } else if (stem.toLowerCase().endsWith('.markdown')) {
+      stem = stem.substring(0, stem.length - 9).trim();
+    }
+    if (stem.length === 0 || stem === '.' || stem === '..') {
+      stem = '未命名';
+    }
+    const cleanFolder: string = VaultPath.normalize(folder).replace(/\/+$/, '');
+    const relCandidate: string = cleanFolder.length > 0 ? `${cleanFolder}/${stem}.md` : `${stem}.md`;
+    if (vault.rootPath.length === 0) {
+      return relCandidate;
+    }
+    return VaultManager.uniqueRestoredName(vault.rootPath, relCandidate);
   }
 
   /** 读取模板内容。 */

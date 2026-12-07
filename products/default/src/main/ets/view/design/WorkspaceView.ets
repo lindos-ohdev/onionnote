@@ -3,6 +3,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { MdBlock, MdBlockType, OutlineEntry, VaultInfo } from '@ohos/domain';
 import { DesignMotion, FileTreeView, Logger } from '@ohos/common';
 import { MdDocumentView, MdDocumentViewController, MdInlineFlattener } from '@ohos/markdown';
+import { TemplateRenderResult } from '@ohos/vault';
 import { AppCommand } from '../../viewmodel/AppCommand';
 import { SearchViewModel } from '../../viewmodel/SearchViewModel';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
@@ -110,6 +111,8 @@ export struct WorkspaceView {
   @Local showHistorySheet: boolean = false;
   /** 模板选择浮层。 */
   @Local showTemplateSheet: boolean = false;
+  /** 模板浮层模式：'create' 新建笔记 | 'insert' 光标处插入。 */
+  @Local templateSheetMode: string = 'create';
   /** 日历浮层。 */
   @Local showCalendarSheet: boolean = false;
   /** 手写速记浮层。 */
@@ -152,6 +155,7 @@ export struct WorkspaceView {
     this.commands = this.buildCommands();
     // 外部启动动作：templates → 直接打开模板选择浮层。
     if (this.launchSignal.action === 'templates') {
+      this.templateSheetMode = 'create';
       this.showTemplateSheet = true;
     }
   }
@@ -173,6 +177,7 @@ export struct WorkspaceView {
   onLaunchSignalChanged(): void {
     if (this.launchSignal.action === 'templates') {
       this.animAssign((): void => {
+        this.templateSheetMode = 'create';
         this.showTemplateSheet = true;
       });
     }
@@ -285,6 +290,7 @@ export struct WorkspaceView {
       if (this.showTemplateSheet) {
         TemplateSheet({
           vm: this.vm,
+          mode: this.templateSheetMode,
           onClose: (): void => {
             this.animAssign((): void => {
               this.showTemplateSheet = false;
@@ -292,6 +298,9 @@ export struct WorkspaceView {
           },
           onNoteMutated: (): void => {
             this.onNoteMutated();
+          },
+          onInsertRendered: (rendered: TemplateRenderResult): void => {
+            this.insertTemplateIntoEditor(rendered);
           }
         })
       }
@@ -710,6 +719,12 @@ export struct WorkspaceView {
           this.toast(msg);
         });
       },
+      onRequestInsertTemplate: (): void => {
+        this.openTemplateInsertSheet();
+      },
+      onRequestSaveAsTemplate: (): void => {
+        this.saveCurrentNoteAsTemplate();
+      },
       onDismissOverlays: (): void => {
         this.dismissOverlays();
       },
@@ -965,6 +980,7 @@ export struct WorkspaceView {
       MenuItem({ content: $r('app.string.action_template') })
         .onClick(() => {
           this.animAssign((): void => {
+            this.templateSheetMode = 'create';
             this.showTemplateSheet = true;
           });
         })
@@ -1027,21 +1043,30 @@ export struct WorkspaceView {
   secondaryArea() {
     Column() {
       Row() {
-        Text(this.vm.secondaryPath)
-          .fontSize(15)
-          .fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.design_text_primary'))
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .flexShrink(1)
-        Blank()
-          .layoutWeight(1)
-          .height('100%')
-          .onTouch((event: TouchEvent) => {
-            if (this.decorAvoidWidthVp > 0 && event.type === TouchType.Down) {
-              this.onStartWindowMove();
-            }
-          })
+        Stack({ alignContent: Alignment.Start }) {
+          if (this.decorAvoidWidthVp > 0) {
+            Row()
+              .width('100%')
+              .height('100%')
+              .onTouch((event: TouchEvent) => {
+                if (event.type === TouchType.Down) {
+                  this.onStartWindowMove();
+                }
+              })
+          }
+          Text(this.vm.secondaryPath)
+            .fontSize(15)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.design_text_primary'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .constraintSize({ maxWidth: '100%' })
+            .padding({ right: 6 })
+        }
+        .layoutWeight(1)
+        .height('100%')
+        .clip(true)
+
         Stack() {
           SymbolGlyph($r('sys.symbol.xmark'))
             .fontSize(15)
@@ -1052,6 +1077,7 @@ export struct WorkspaceView {
         .width(36)
         .height(36)
         .borderRadius(18)
+        .flexShrink(0)
         .backgroundColor($r('app.color.design_elevated'))
         .alignContent(Alignment.Center)
         .hoverEffect(HoverEffect.Highlight)
@@ -1062,7 +1088,7 @@ export struct WorkspaceView {
       }
       .width('100%')
       .height(48)
-      .padding({ left: 16, right: 8 + this.decorAvoidWidthVp })
+      .padding({ left: 16, right: 12 + this.decorAvoidWidthVp })
       .alignItems(VerticalAlign.Center)
 
       MdDocumentView({
@@ -1486,6 +1512,25 @@ export struct WorkspaceView {
     };
     commands.push(newNote);
 
+    const newFromTemplate: AppCommand = new AppCommand();
+    newFromTemplate.id = 'new_from_template';
+    newFromTemplate.title = '从模板新建笔记';
+    newFromTemplate.action = (): void => {
+      this.animAssign((): void => {
+        this.templateSheetMode = 'create';
+        this.showTemplateSheet = true;
+      });
+    };
+    commands.push(newFromTemplate);
+
+    const insertTemplate: AppCommand = new AppCommand();
+    insertTemplate.id = 'insert_template';
+    insertTemplate.title = '插入模板到当前笔记';
+    insertTemplate.action = (): void => {
+      this.openTemplateInsertSheet();
+    };
+    commands.push(insertTemplate);
+
     const recentNote: AppCommand = new AppCommand();
     recentNote.id = 'open_recent_note';
     recentNote.title = '最近访问的笔记';
@@ -1530,6 +1575,52 @@ export struct WorkspaceView {
   }
 
   // ==================== 手写 / 回收站 / 仓库导入导出 ====================
+
+  /** 打开模板浮层（向当前笔记光标处插入模板）。 */
+  private openTemplateInsertSheet(): void {
+    if (this.vm.selectedPath.length === 0 || this.vm.isExternalMode) {
+      this.toast($r('app.string.msg_no_note_selected'));
+      return;
+    }
+    this.animAssign((): void => {
+      this.templateSheetMode = 'insert';
+      this.showTemplateSheet = true;
+    });
+  }
+
+  /** 将渲染后的模板内容插入当前笔记（非编辑态先自动进入编辑态）。 */
+  private insertTemplateIntoEditor(rendered: TemplateRenderResult): void {
+    if (this.vm.selectedPath.length === 0 || this.vm.isExternalMode) {
+      return;
+    }
+    if (this.vm.editMode) {
+      if (this.vm.onInsertTemplateAtCaret !== null) {
+        this.vm.onInsertTemplateAtCaret(rendered);
+      }
+      this.toast($r('app.string.msg_template_inserted'));
+      return;
+    }
+    this.vm.startEditWithTemplateInsert(rendered);
+    this.toast($r('app.string.msg_template_inserted'));
+  }
+
+  /** 将当前笔记另存为仓库模板。 */
+  private saveCurrentNoteAsTemplate(): void {
+    if (this.vm.selectedPath.length === 0 || this.vm.isExternalMode) {
+      this.toast($r('app.string.msg_no_note_selected'));
+      return;
+    }
+    this.vm.saveCurrentNoteAsTemplate().then((savedPath: string): void => {
+      if (savedPath.length > 0) {
+        this.toast($r('app.string.msg_saved_as_template', this.vm.templateFolder));
+        this.onNoteMutated();
+      } else {
+        this.toast($r('app.string.msg_template_create_failed'));
+      }
+    }).catch((error: BusinessError): void => {
+      LOG.error(`save as template failed, code=${error.code}, message=${error.message}`);
+    });
+  }
 
   /** 保存手写内容为附件并插入编辑器（非编辑态先进入编辑，避免插入丢失）。 */
   private saveHandwrite(data: ArrayBuffer): void {

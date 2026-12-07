@@ -2,7 +2,7 @@ import { curves, KeyboardAvoidMode, mediaquery, window } from '@kit.ArkUI';
 import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { picker } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { SyncState, TagRef } from '@ohos/domain';
+import { SyncState, TagRef, VaultInfo } from '@ohos/domain';
 import { DesignMotion, Logger, MoreDotsIcon } from '@ohos/common';
 import { HighlightSegment, SearchTextParser } from '@ohos/markdown';
 import { SettingsSheet, SettingsSheetMode } from '../view/design/SettingsSheet';
@@ -432,39 +432,57 @@ struct DesignIndex {
   /** 完整启动链：数据初始化与网络连接。 */
   private startAppInit(context: common.Context): void {
     this.searchVm.setContext(context);
-    this.syncVm.init(context).then((): void => {
-      this.syncReady = true;
-      this.restartAutoSyncTimer();
-      this.maybeTriggerLaunchSync();
-    });
+    this.syncVm.init(context);
+    // 仓库删除前同步清理该仓库独立的 WebDAV 配置、会话与定时器。
+    this.vm.onBeforeDeleteVault = async (vaultId: number): Promise<void> => {
+      await this.syncVm.deleteVaultConfig(vaultId);
+      if (vaultId === this.vm.currentVault.id) {
+        this.stopAutoSyncTimer();
+      }
+    };
     // 收藏变更后若开启自动同步，自动调度推送 `.onionnote/bookmarks.json`。
     this.vm.onBookmarksChanged = (): void => {
       this.syncNowIfAuto();
     };
-    // 同步拉取了新文件或收藏元数据后做增量索引与收藏刷新，并联动刷新搜索/标签/图谱。
-    this.syncVm.onSyncComplete = (): void => {
+    // 同步拉取了新文件或收藏元数据后做增量索引与收藏刷新（仅刷新仍处于当前视野的仓库）。
+    this.syncVm.onSyncComplete = (vaultId: number): void => {
+      if (vaultId !== this.vm.currentVault.id) {
+        return;
+      }
       this.vm.refreshAfterSyncChanges().then((): void => {
         this.refreshDerivedViews();
       }).catch((error: BusinessError): void => {
         LOG.error(`refresh after sync failed: ${error.message}`);
       });
     };
-    this.syncVm.onNeedsConfirm = (): void => {
+    this.syncVm.onNeedsConfirm = (vaultId: number): void => {
+      if (vaultId !== this.vm.currentVault.id) {
+        return;
+      }
       this.showSyncSafetyConfirmDialog();
     };
-    this.syncVm.onSyncProblem = (message: string): void => {
+    this.syncVm.onSyncProblem = (vaultId: number, message: string): void => {
+      if (vaultId !== this.vm.currentVault.id) {
+        return;
+      }
       this.showSyncProblemDialog(message);
     };
-    this.syncVm.onNewConflicts = (count: number): void => {
+    this.syncVm.onNewConflicts = (vaultId: number, count: number): void => {
+      if (vaultId !== this.vm.currentVault.id) {
+        return;
+      }
       this.showSyncConflictAlertDialog(count);
     };
     this.vm.init(context).then((): void => {
       this.initReady = true;
+      this.lastObservedVaultId = this.vm.currentVault.id;
       this.handleLaunchParams();
       this.consumeShortcutAction();
       this.consumePendingOpenUri();
       this.ensureSplitWorkspace();
-      this.maybeTriggerLaunchSync();
+      this.bindSyncToCurrentVault().catch((error: BusinessError): void => {
+        LOG.error(`bind sync on init failed: ${error.message}`);
+      });
       this.vm.loadVaultGraph().then((): void => {
         this.rebuildGraphLayout();
       }).catch((error: BusinessError): void => {
@@ -482,7 +500,8 @@ struct DesignIndex {
       }
     };
     AbilityContextHolder.onForeground = (): void => {
-      if (this.initReady && this.syncReady) {
+      if (this.initReady && this.syncReady &&
+        this.syncVm.isActiveVaultAutoSyncReady(this.vm.currentVault.id)) {
         this.syncVm.requestPassiveSync(this.vm.currentVault);
       }
     };
@@ -550,6 +569,8 @@ struct DesignIndex {
 
   /** 记录上一次观测的仓库 ID（区分真实切换仓库与同仓库重扫）。 */
   private lastObservedVaultId: number = -1;
+  /** 新建仓库流程内部显式绑定同步配置期间，抑制 Monitor 重复触发 bindSyncToCurrentVault。 */
+  private suppressVaultSyncBind: boolean = false;
 
   /** 切换仓库后清空首页目录穿透路径，同仓库刷新则保留当前浏览位置。 */
   @Monitor('vm.currentVault')
@@ -577,6 +598,12 @@ struct DesignIndex {
       if (this.searchDebounceId >= 0) {
         clearTimeout(this.searchDebounceId);
         this.searchDebounceId = -1;
+      }
+      // 切换仓库时立即切换同步绑定与定时器，杜绝旧仓库定时同步或配置串仓。
+      if (!this.suppressVaultSyncBind) {
+        this.bindSyncToCurrentVault().catch((error: BusinessError): void => {
+          LOG.error(`bind sync on vault switch failed: ${error.message}`);
+        });
       }
     }
     this.lastObservedVaultId = nextId;
@@ -751,17 +778,17 @@ struct DesignIndex {
 
       // ===== 全局浮层（首页 / 引导页 / 工作台共用）=====
 
-      // 新建仓库对话框（含 WebDAV 同步配置）
+      // 新建仓库对话框（含 WebDAV 同步配置；已有其他仓库时不预填其它仓库凭据）
       if (this.showCreateVaultDialog) {
         DialogHost({
           kind: DesignDialogKind.CREATE_VAULT,
           vm: this.vm,
           initialWithSync: this.createVaultInitialWithSync,
-          initialSyncUrl: this.syncVm.serverUrl,
-          initialSyncUser: this.syncVm.username,
-          initialSyncPass: this.syncVm.password,
-          initialSyncRoot: this.syncVm.remoteRoot,
-          initialSkipCert: this.syncVm.skipCertVerify,
+          initialSyncUrl: this.vm.vaults.length === 0 ? this.syncVm.serverUrl : '',
+          initialSyncUser: this.vm.vaults.length === 0 ? this.syncVm.username : '',
+          initialSyncPass: this.vm.vaults.length === 0 ? this.syncVm.password : '',
+          initialSyncRoot: this.vm.vaults.length === 0 ? this.syncVm.remoteRoot : 'onionnote',
+          initialSkipCert: this.vm.vaults.length === 0 ? this.syncVm.skipCertVerify : false,
           onClose: (): void => {
             DesignMotion.animateSheet(this.getUIContext(), () => {
               this.showCreateVaultDialog = false;
@@ -790,6 +817,11 @@ struct DesignIndex {
             this.syncVm.runSync(this.vm.currentVault, false, true);
           },
           onClose: (): void => {
+            if (this.vm.currentVault.id > 0) {
+              this.syncVm.save().then((): void => {
+                this.restartAutoSyncTimer();
+              });
+            }
             DesignMotion.animateSheet(this.getUIContext(), () => {
               this.showSyncPanel = false;
             });
@@ -814,6 +846,7 @@ struct DesignIndex {
       if (this.showVaultManager) {
         VaultManagerSheet({
           vm: this.vm,
+          syncVm: this.syncVm,
           onCreateVault: (): void => {
             DesignMotion.animateSheet(this.getUIContext(), () => {
               this.showVaultManager = false;
@@ -4101,9 +4134,23 @@ struct DesignIndex {
     this.applyKeyboardAvoidMode();
   }
 
+  /** 将同步视图模型绑定到当前仓库，重建定时器并按需触发无感同步。 */
+  private async bindSyncToCurrentVault(): Promise<void> {
+    this.stopAutoSyncTimer();
+    const targetVault: VaultInfo = this.vm.currentVault;
+    await this.syncVm.bindVault(targetVault, this.vm.vaults);
+    if (this.disposed || this.vm.currentVault.id !== targetVault.id) {
+      return;
+    }
+    this.syncReady = true;
+    this.restartAutoSyncTimer();
+    this.maybeTriggerLaunchSync();
+  }
+
   /** 启动后首次同时就绪时触发一次轻量无感同步。 */
   private maybeTriggerLaunchSync(): void {
-    if (!this.initReady || !this.syncReady) {
+    if (!this.initReady || !this.syncReady ||
+      !this.syncVm.isActiveVaultAutoSyncReady(this.vm.currentVault.id)) {
       return;
     }
     this.syncVm.requestPassiveSync(this.vm.currentVault);
@@ -4111,16 +4158,16 @@ struct DesignIndex {
 
   /** 自动同步开启时防抖合并触发同步（保存 / 新建 / 删除后调用，不丢连续编辑）。 */
   private syncNowIfAuto(): void {
-    if (!this.syncVm.autoSync || this.syncVm.serverUrl.length === 0) {
+    if (!this.syncVm.isActiveVaultAutoSyncReady(this.vm.currentVault.id)) {
       return;
     }
     this.syncVm.scheduleAutoSync(this.vm.currentVault);
   }
 
-  /** 依据自动同步开关重建周期同步定时器。 */
+  /** 依据当前仓库自动同步开关重建周期同步定时器。 */
   private restartAutoSyncTimer(): void {
     this.stopAutoSyncTimer();
-    if (!this.syncVm.autoSync || this.syncVm.serverUrl.length === 0) {
+    if (!this.syncVm.isActiveVaultAutoSyncReady(this.vm.currentVault.id)) {
       return;
     }
     this.autoSyncTimer = setInterval((): void => {
@@ -4947,6 +4994,7 @@ struct DesignIndex {
     const editAfterImport: boolean = this.pendingExternalEditAfter;
     this.pendingExternalImport = false;
     this.pendingExternalEditAfter = false;
+    this.suppressVaultSyncBind = true;
     try {
       const hasSync: boolean = request.withSync && request.serverUrl.trim().length > 0;
       await this.vm.createVault(request.name, !hasSync && !shouldImportExternal);
@@ -4960,13 +5008,18 @@ struct DesignIndex {
       const err = error as BusinessError;
       LOG.error(`create vault failed, code=${err.code}, message=${err.message}`);
       this.toast($r('app.string.msg_create_failed'));
+    } finally {
+      this.suppressVaultSyncBind = false;
     }
   }
 
-  /** 新建仓库时同时保存 WebDAV 配置，启用自动同步并触发首次同步。 */
+  /** 新建仓库时先绑定到新仓库，再按需保存 WebDAV 配置、启用自动同步并触发首次同步。 */
   private async applyCreateSyncConfig(request: CreateVaultRequest): Promise<void> {
+    await this.syncVm.bindVault(this.vm.currentVault, this.vm.vaults);
+    this.syncReady = true;
     const url: string = request.serverUrl.trim();
     if (!request.withSync || url.length === 0) {
+      this.restartAutoSyncTimer();
       return;
     }
     this.syncVm.serverUrl = url;

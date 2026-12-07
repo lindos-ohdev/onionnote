@@ -1547,6 +1547,154 @@
     {
       "name": "settings_font_preview_sample",
       "value": "洋葱笔记让每一次记录都清晰、安静而专注。"
+    },
+    {
+      "name": "sync_vault_scope",
+      "value": "当前仓库：%s（配置仅作用于此仓库）"
+    },
+    {
+      "name": "sync_clear_config",
+      "value": "清除当前仓库同步配置"
+    },
+    {
+      "name": "sync_clear_confirm_title",
+      "value": "清除同步配置"
+    },
+    {
+      "name": "sync_clear_confirm_msg",
+      "value": "确定清除仓库「%s」的 WebDAV 服务器、账号密码与自动同步配置吗？本地笔记不会被删除。"
+    },
+    {
+      "name": "msg_sync_config_cleared",
+      "value": "已清除当前仓库同步配置"
+    },
+    {
+      "name": "vault_card_synced",
+      "value": "已同步"
+    },
+    {
+      "name": "toolbar_template",
+      "value": "模板"
+    },
+    {
+      "name": "toolbar_a11y_template",
+      "value": "插入模板"
+    },
+    {
+      "name": "action_insert_template",
+      "value": "插入模板"
+    },
+    {
+      "name": "action_save_as_template",
+      "value": "另存为模板"
+    },
+    {
+      "name": "template_settings_title",
+      "value": "模板设置"
+    },
+    {
+      "name": "template_insert_title",
+      "value": "插入模板"
+    },
+    {
+      "name": "template_new_action",
+      "value": "新建模板"
+    },
+    {
+      "name": "template_new_hint_title",
+      "value": "在当前模板目录创建 Markdown 模板"
+    },
+    {
+      "name": "template_new_name_hint",
+      "value": "输入模板名称（如 读书笔记）"
+    },
+    {
+      "name": "template_create_edit",
+      "value": "创建并编辑"
+    },
+    {
+      "name": "template_empty_title",
+      "value": "模板目录「%s」暂无模板"
+    },
+    {
+      "name": "template_empty_guide",
+      "value": "模板是存放在模板目录中的普通 Markdown 文件，支持 {{title}}、{{date}}、{{time}}、{{cursor}} 等变量；也兼容 Obsidian 的 .obsidian/templates.json 配置。"
+    },
+    {
+      "name": "template_install_presets",
+      "value": "导入预置模板"
+    },
+    {
+      "name": "template_change_folder",
+      "value": "更改模板目录"
+    },
+    {
+      "name": "template_note_title_hint",
+      "value": "新笔记标题（选填，留空按 模板名-日期 命名）"
+    },
+    {
+      "name": "template_search_hint",
+      "value": "搜索模板…"
+    },
+    {
+      "name": "template_folder_badge",
+      "value": "模板目录：%s"
+    },
+    {
+      "name": "template_vars_hint",
+      "value": "支持变量：{{title}} 标题 · {{date}} 日期 · {{date:YYYY/MM/DD}} · {{time}} 时间 · {{week}} 周 · {{cursor}} 光标"
+    },
+    {
+      "name": "template_folder_label",
+      "value": "模板目录路径（相对仓库根目录）"
+    },
+    {
+      "name": "template_date_format_label",
+      "value": "默认日期格式（{{date}}）"
+    },
+    {
+      "name": "template_time_format_label",
+      "value": "默认时间格式（{{time}}）"
+    },
+    {
+      "name": "template_format_hint",
+      "value": "常用格式：YYYY-MM-DD、YYYY年M月D日、HH:mm:ss、ddd（周几）、dddd（星期几）、ww（周数）"
+    },
+    {
+      "name": "template_delete_confirm",
+      "value": "确定将模板「%s」移入回收站吗？"
+    },
+    {
+      "name": "msg_template_created",
+      "value": "模板已创建，开始编辑"
+    },
+    {
+      "name": "msg_template_create_failed",
+      "value": "模板创建失败（名称为空或同名模板已存在）"
+    },
+    {
+      "name": "msg_template_name_empty",
+      "value": "请输入模板名称"
+    },
+    {
+      "name": "msg_presets_installed",
+      "value": "已导入 %d 个预置模板"
+    },
+    {
+      "name": "msg_presets_already_exist",
+      "value": "预置模板已全部存在"
+    },
+    {
+      "name": "msg_template_settings_saved",
+      "value": "模板设置已保存"
+    },
+    {
+      "name": "msg_template_inserted",
+      "value": "已插入模板"
+    },
+    {
+      "name": "msg_saved_as_template",
+      "value": "已另存为模板到「%s」目录"
     }
   ]
 }
