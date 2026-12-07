@@ -137,8 +137,6 @@ export class VaultViewModel {
   @Trace allTagNames: string[] = [];
   /** 局部关系图谱数据（信息面板页签用）。 */
   @Trace graph: GraphData = new GraphData();
-  /** 整库关系图谱数据（首页图谱页用）：仓库内全部笔记为节点、链接为边。 */
-  @Trace vaultGraph: GraphData = new GraphData();
   /** 分屏第二栏的笔记路径（宽屏分屏双开）。 */
   @Trace secondaryPath: string = '';
   @Trace secondaryContent: string = '';
@@ -376,8 +374,6 @@ export class VaultViewModel {
     await this.loadBookmarks();
     this.refreshBackups();
     await this.autoBackupIfNeeded();
-    // 整库图谱随仓库切换刷新（首页图谱页数据源）。
-    await this.loadVaultGraph();
     this.indexRevision++;
   }
 
@@ -2095,59 +2091,6 @@ export class VaultViewModel {
     this.graph = await this.localGraph(this.selectedPath);
   }
 
-  /** 加载整库关系图谱（首页图谱页）。 */
-  public async loadVaultGraph(): Promise<void> {
-    this.vaultGraph = await this.buildVaultGraph();
-  }
-
-  /**
-   * 构建整库关系图谱：仓库内全部笔记为节点，笔记间链接为边。
-   * 孤立笔记（无任何链接）也作为节点呈现；同一对笔记间多条链接只画一条边。
-   */
-  private async buildVaultGraph(): Promise<GraphData> {
-    const context: common.Context | null = this.context;
-    const graph: GraphData = new GraphData();
-    if (context === null) {
-      return graph;
-    }
-    const notes: NoteRow[] = await NoteDao.listByVault(context, this.currentVault.id);
-    const idToPath: Map<number, string> = new Map<number, string>();
-    const nodeMap: Map<string, GraphNode> = new Map<string, GraphNode>();
-    for (const note of notes) {
-      const node: GraphNode = new GraphNode();
-      node.path = note.path;
-      node.title = note.title.length > 0 ? note.title : this.noteDisplayName(note.path);
-      idToPath.set(note.id, note.path);
-      nodeMap.set(note.path, node);
-      graph.nodes.push(node);
-    }
-    const links: LinkRef[] = await LinkDao.listByVault(context, this.currentVault.id);
-    const edgeKeys: Set<string> = new Set<string>();
-    for (const link of links) {
-      if (link.targetPath.length === 0) {
-        continue;
-      }
-      const fromPath: string | undefined = idToPath.get(link.sourceNoteId);
-      if (fromPath === undefined) {
-        continue;
-      }
-      // 目标不在本仓库（跨仓库 / 未解析链接）：不出边，仅保留源节点。
-      if (!nodeMap.has(link.targetPath)) {
-        continue;
-      }
-      const key: string = `${fromPath}\u0001${link.targetPath}`;
-      if (edgeKeys.has(key)) {
-        continue;
-      }
-      edgeKeys.add(key);
-      const edge: GraphEdge = new GraphEdge();
-      edge.from = fromPath;
-      edge.to = link.targetPath;
-      graph.edges.push(edge);
-    }
-    return graph;
-  }
-
   /** 打开分屏第二栏的笔记。 */
   public async openSecondary(path: string): Promise<void> {
     const manager: VaultManager | null = this.manager;
@@ -2689,7 +2632,6 @@ export class VaultViewModel {
     }
     await this.removePathRefs(new Set<string>([path]));
     await this.refreshTree();
-    await this.loadVaultGraph();
     this.indexRevision++;
     return true;
   }
@@ -3240,7 +3182,6 @@ export class VaultViewModel {
           this.templateDateFormat = TemplateEngine.DEFAULT_DATE_FORMAT;
           this.templateTimeFormat = TemplateEngine.DEFAULT_TIME_FORMAT;
           this.dataViewCache.clear();
-          await this.loadVaultGraph();
           this.indexRevision++;
         }
       }
@@ -3278,8 +3219,6 @@ export class VaultViewModel {
     await this.refreshTree();
     await this.refreshOpenNoteFromDisk();
     await this.refreshNoteInfo();
-    // 索引重建后链接关系可能变化，同步刷新整库图谱。
-    await this.loadVaultGraph();
     this.indexRevision++;
   }
 
@@ -3312,7 +3251,6 @@ export class VaultViewModel {
     await this.refreshOpenNoteFromDisk();
     await this.refreshNoteInfo();
     await this.loadRecentNotes();
-    await this.loadVaultGraph();
     this.indexRevision++;
   }
 

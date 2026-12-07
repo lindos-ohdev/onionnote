@@ -92,6 +92,24 @@ devecocli run --skip-build               # 装机运行（必须先 build 成功
 - 动画统一通过 `@ohos/common` `DesignMotion`（设备分级时长 280/320/360ms + 弹簧曲线 `springCurve`，局部手势指示器可用 `curves.springMotion`，禁止新建 `Curve.Friction` 或 0ms 硬切）；`hilog` 记日志（`@kit.PerformanceAnalysisKit`）；`BusinessError` 仅从 `@kit.BasicServicesKit` 导入。
 - 深浅色双模式：颜色一律走 `app.color.*` 资源，禁止硬编码。
 
+## 架构红线与防返工不变量（2026-12-07 复盘沉淀）
+
+基于仓库 118 次提交与 20 天密集返工复盘，新增或修改代码必须遵守以下不变量：
+
+1. **聚合边界与异步并发**：
+   - 严禁把单仓/单文档状态放在全局单例字段；状态归属按 `vaultId` / `docKey` 显式索引，并配清理钩子。
+   - 异步流程（同步、打开、保存、选择器回调）必须在**首个 `await` 之前**同步获取互斥锁并快照请求上下文（`vaultId` / `docKey` / 配置），`await` 返回后必须校验代际令牌与取消标记。
+2. **ArkUI 引擎不变量（勿用 CSS 心智假设）**：
+   - **百分比受限弹窗**：外层带 `maxHeight: '84%'` 类约束时，`Column` 下的 `Scroll().flexShrink(1)` 不会主动扣除固定顶/底栏高度，硬编码 `maxHeight: 280/320` 在软键盘 `RESIZE` 下必溢出。统一在根 `Stack` 用 `.onAreaChange` 实时跟踪 `viewportHeightVp`，给 `Scroll` 设动态 `scrollMaxHeightVp()`；**严禁**在带 `.shadow(...)` 的卡片节点同写 `.clip(true)`。
+   - **单行带操作键顶栏**：标题包入 `Stack.layoutWeight(1).clip(true)`（仅在 2in1 避让时放底层拖拽热区），右侧按钮全部 `.flexShrink(0)` + `.maxLines(1)`；禁止用 `Text.flexShrink(1)` 与 `Blank().layoutWeight(1)` 对顶。
+   - **可变列表 `ForEach` 键**：排序、过滤或移除行时，键禁止裸用 `index`，必须使用「稳定身份 + 版本/变更字段」。
+   - **视觉遮罩穿透**：仅作渐变遮罩的层使用 `HitTestMode.Transparent`（切忌用 `HitTestMode.None` 误吞下层点击）。
+   - **通用图标资源路径**：`app.media.*` 通用图标统一放入 `common/src/main/resources/base/media/`（规避 `devecocli check arkts` 对 `products/default/` 嵌套路径漏扫导致的误报）。
+3. **不可信外部边界消费点强约束**：网络体积熔断、WebDAV XML 响应合法性（`assertMultistatusPayload`）、路径逃逸/隐藏目录检测（`..` 校验必须在 `normalize` 之前）必须在消费边界就地强执行，禁止信任远端 `size` 或前序归一化假设。
+4. **零僵尸代码与提交前自动化门禁**：
+   - 删减或隐藏 UI 入口（页签/浮层/文案）时，必须在同一提交内清理对应的后台查询、定时刷新与孤儿文案；大型功能拆小步提交，避免 >2000 行无单测盲区合入；上架前隐私/能力先查 AGC 官方文档与 FAQ（sideload 行为不代表商店真机）。
+   - 每次准备提交前运行 `powershell -ExecutionPolicy Bypass -File scripts/audit-guard.ps1`，确认全部硬性门禁 `[PASS]` 后再 `git commit`。
+
 ## 编辑文件注意
 
 - **严禁用 PowerShell Set-Content/Out-File 重写含中文的源码/资源文件**（编码会破坏），必须用专用编辑工具。

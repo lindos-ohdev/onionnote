@@ -785,14 +785,6 @@
       "value": "与当前内容的差异"
     },
     {
-      "name": "template_title",
-      "value": "选择模板"
-    },
-    {
-      "name": "template_empty",
-      "value": "仓库 Templates 目录中没有模板"
-    },
-    {
       "name": "share_title",
       "value": "快速闪念"
     },
@@ -855,14 +847,6 @@
     {
       "name": "design_search_hint",
       "value": "搜索正文（空格组合、OR、-排除、#标签）…"
-    },
-    {
-      "name": "design_graph_hint",
-      "value": "点按节点聚焦，再点打开笔记；双指缩放，单指拖动平移"
-    },
-    {
-      "name": "design_graph_stats",
-      "value": "%d 个链接群簇 · %d 篇未链接笔记"
     },
     {
       "name": "design_editor_body_hint",
@@ -969,18 +953,6 @@
       "value": "还没有笔记，点按右下角 + 开始创作"
     },
     {
-      "name": "design_onboard_title",
-      "value": "欢迎使用洋葱笔记"
-    },
-    {
-      "name": "design_onboard_sub",
-      "value": "创建第一个仓库，开始你的笔记之旅"
-    },
-    {
-      "name": "design_onboard_create",
-      "value": "创建仓库"
-    },
-    {
       "name": "design_time_now",
       "value": "刚刚"
     },
@@ -999,18 +971,6 @@
     {
       "name": "design_fab_template",
       "value": "从模板新建"
-    },
-    {
-      "name": "design_graph_source",
-      "value": "关系图谱"
-    },
-    {
-      "name": "design_graph_scope",
-      "value": "%s · %d 篇笔记"
-    },
-    {
-      "name": "design_graph_empty",
-      "value": "当前仓库暂无笔记"
     },
     {
       "name": "design_more_sync_configured",

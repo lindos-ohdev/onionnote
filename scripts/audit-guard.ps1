@@ -1,0 +1,202 @@
+<#
+.SYNOPSIS
+  OnionNote pre-commit & architecture quality guard (Windows PowerShell 5.1 compatible).
+#>
+param(
+  [switch]$StagedOnly
+)
+
+$ErrorActionPreference = 'Stop'
+$script:FailCount = 0
+$script:WarnCount = 0
+
+function Report-Pass([string]$Message) {
+  Write-Output "[PASS] $Message"
+}
+
+function Report-Warn([string]$Message) {
+  $script:WarnCount++
+  Write-Output "[WARN] $Message"
+}
+
+function Report-Fail([string]$Message) {
+  $script:FailCount++
+  Write-Output "[FAIL] $Message"
+}
+
+# 1. Tracked generated BuildProfile.ets must remain clean before commit
+$dirtyBuildProfiles = @(git status --porcelain -- '*/BuildProfile.ets' 2>$null)
+if ($dirtyBuildProfiles.Count -gt 0) {
+  Report-Fail ("Generated BuildProfile.ets files have uncommitted changes: " + ($dirtyBuildProfiles -join '; ') + ". Revert via 'git checkout -- */BuildProfile.ets'.")
+} else {
+  Report-Pass "No dirty BuildProfile.ets files."
+}
+
+# 2. Git noreply author check
+$authorEmail = (git config user.email 2>$null)
+if ([string]::IsNullOrWhiteSpace($authorEmail) -or $authorEmail -notmatch 'users\.noreply\.github\.com') {
+  Report-Warn "git user.email ('$authorEmail') is not a GitHub noreply address."
+} else {
+  Report-Pass "Git commit author uses noreply email ($authorEmail)."
+}
+
+# 3. Validate products/default string.json UTF-8 JSON integrity
+$stringJsonPath = 'products\default\src\main\resources\base\element\string.json'
+if (Test-Path $stringJsonPath) {
+  try {
+    $stringJsonRaw = [System.IO.File]::ReadAllText($stringJsonPath, [System.Text.Encoding]::UTF8)
+    $parsedStrings = $stringJsonRaw | ConvertFrom-Json
+    Report-Pass "string.json is valid UTF-8 JSON ($($parsedStrings.string.Count) entries)."
+  } catch {
+    Report-Fail "string.json failed UTF-8 JSON parse: $($_.Exception.Message)"
+  }
+}
+
+# 4. Sensitive data & local path scan on added lines in staged/working diff
+$diffArgs = if ($StagedOnly) { @('-c', 'core.safecrlf=false', 'diff', '--cached', '--unified=0') } else { @('-c', 'core.safecrlf=false', 'diff', 'HEAD', '--unified=0') }
+$prevErrPref = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+$rawDiffLines = @(git @diffArgs 2>$null | ForEach-Object { $_.ToString() })
+$ErrorActionPreference = $prevErrPref
+$sensitivePatterns = @(
+  'client_secret',
+  'agcgw',
+  'developer_id',
+  'cp_id',
+  'agconnect-services\.json',
+  'C:\\Users\\',
+  'd:\\d\\',
+  '192\.168\.\d+\.\d+',
+  '@(gmail|qq|163)\.com'
+)
+$sensitiveHits = @()
+$currentFile = ''
+foreach ($line in $rawDiffLines) {
+  if ($line -match '^\+\+\+ b/(.+)$') {
+    $currentFile = $Matches[1]
+    continue
+  }
+  if ($line -notmatch '^\+(?!\+\+)') { continue }
+  if ($currentFile -eq 'scripts/audit-guard.ps1' -or $currentFile -eq 'AGENTS.md' -or $currentFile -match '\.agents/skills/') { continue }
+  foreach ($pat in $sensitivePatterns) {
+    if ($line -match $pat) {
+      $sensitiveHits += "${currentFile}: matched '$pat'"
+    }
+  }
+}
+if ($sensitiveHits.Count -gt 0) {
+  Report-Fail ("Sensitive/local-path pattern matched in diff: " + (($sensitiveHits | Select-Object -Unique) -join '; '))
+} else {
+  Report-Pass "Diff scan clean (0 sensitive credentials, personal emails, or local paths in added code)."
+}
+
+# 5. ArkUI modal sheet & header structural checks
+$designDir = 'products\default\src\main\ets\view\design'
+if (Test-Path $designDir) {
+  $sheetFiles = Get-ChildItem -Path $designDir -Filter '*.ets' | Where-Object { $_.Name -match 'Sheet\.ets$|^DialogHost\.ets$' }
+  $sheetIssues = @()
+  $shadowClipIssues = @()
+  foreach ($sf in $sheetFiles) {
+    $text = [System.IO.File]::ReadAllText($sf.FullName, [System.Text.Encoding]::UTF8)
+    if ($text -match "maxHeight:\s*'\d+%'" -and $text -match 'Scroll\(') {
+      $hasAreaBudget = $text -match 'onAreaChange'
+      $hasLayoutWeight = $text -match '\.layoutWeight\(1\)'
+      if (-not $hasAreaBudget -and -not $hasLayoutWeight) {
+        $sheetIssues += $sf.Name
+      }
+    }
+    $lines = $text -split "`r?`n"
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+      if ($lines[$i] -match '\.shadow\(') {
+        $lo = [Math]::Max(0, $i - 5)
+        $hi = [Math]::Min($lines.Count - 1, $i + 5)
+        for ($j = $lo; $j -le $hi; $j++) {
+          if ($lines[$j] -match '\.clip\(true\)') {
+            $shadowClipIssues += "$($sf.Name):$($j + 1)"
+          }
+        }
+      }
+    }
+  }
+  if ($sheetIssues.Count -gt 0) {
+    Report-Warn ("Percentage-capped sheets with Scroll missing onAreaChange/layoutWeight(1): " + ($sheetIssues -join ', '))
+  } else {
+    Report-Pass "All percentage-capped modal sheets declare viewport-aware Scroll bounds or layoutWeight(1)."
+  }
+  if ($shadowClipIssues.Count -gt 0) {
+    Report-Warn ("Possible .clip(true) on .shadow() card container: " + ($shadowClipIssues -join ', '))
+  }
+}
+
+# 6. Orphaned string.json & media resource hygiene (advisory)
+if (Test-Path $stringJsonPath) {
+  $defaultSrcFiles = Get-ChildItem -Path 'products\default\src\main' -Recurse -Include '*.ets','*.json5','*.json' | Where-Object { $_.FullName -ne (Resolve-Path $stringJsonPath).Path }
+  $defaultCorpus = ($defaultSrcFiles | ForEach-Object { [System.IO.File]::ReadAllText($_.FullName, [System.Text.Encoding]::UTF8) }) -join "`n"
+  $orphanStrings = @()
+  foreach ($entry in $parsedStrings.string) {
+    $pEts = 'app\.string\.' + [regex]::Escape($entry.name) + '\b'
+    $pRes = '\$string:' + [regex]::Escape($entry.name) + '\b'
+    if ($defaultCorpus -notmatch $pEts -and $defaultCorpus -notmatch $pRes) {
+      $orphanStrings += $entry.name
+    }
+  }
+  if ($orphanStrings.Count -gt 0) {
+    Report-Warn ("Orphaned string.json keys ($($orphanStrings.Count)): " + ($orphanStrings -join ', '))
+  } else {
+    Report-Pass "Zero orphaned string.json keys."
+  }
+}
+
+$featureMainDirs = @(Get-ChildItem -Path 'features' -Directory | ForEach-Object { Join-Path $_.FullName 'src\main' } | Where-Object { Test-Path $_ })
+$searchRoots = @('products\default\src\main', 'common\src\main', 'AppScope') + $featureMainDirs | Where-Object { Test-Path $_ }
+$allEtsJson5 = Get-ChildItem -Path $searchRoots -Recurse -Include '*.ets','*.json5'
+$mediaCorpus = ($allEtsJson5 | ForEach-Object { [System.IO.File]::ReadAllText($_.FullName, [System.Text.Encoding]::UTF8) }) -join "`n"
+$unusedMedia = @()
+foreach ($mediaDir in @('products\default\src\main\resources\base\media', 'common\src\main\resources\base\media')) {
+  if (-not (Test-Path $mediaDir)) { continue }
+  foreach ($mf in (Get-ChildItem -Path $mediaDir -File)) {
+    $base = [System.IO.Path]::GetFileNameWithoutExtension($mf.Name)
+    if ($mediaCorpus -notmatch ("\b" + [regex]::Escape($base) + "\b")) {
+      $unusedMedia += ($mf.FullName.Replace((Get-Location).Path + '\', ''))
+    }
+  }
+}
+if ($unusedMedia.Count -gt 0) {
+  Report-Warn ("Unused media assets ($($unusedMedia.Count)): " + ($unusedMedia -join ', '))
+} else {
+  Report-Pass "Zero unused media assets."
+}
+
+# 7. Header Blank().layoutWeight(1) + God-file & UI-thread sync I/O growth check (advisory)
+$headerBlankHits = @()
+$srcEts = Get-ChildItem -Path $searchRoots -Recurse -Filter '*.ets'
+$bigFiles = @()
+$uiSyncIoCount = 0
+foreach ($f in $srcEts) {
+  $lineCount = [System.IO.File]::ReadAllLines($f.FullName).Length
+  if ($lineCount -ge 1500) {
+    $bigFiles += "$($f.Name)($lineCount)"
+  }
+  $raw = [System.IO.File]::ReadAllText($f.FullName, [System.Text.Encoding]::UTF8)
+  if ($f.FullName -match '\\(pages|view)\\') {
+    $uiSyncIoCount += ([regex]::Matches($raw, 'fileIo\.\w+Sync\(')).Count
+    if ($raw -match 'Blank\(\)[\s\S]{0,80}\.layoutWeight\(1\)' -and $raw -match '\.flexShrink\(1\)') {
+      $headerBlankHits += $f.Name
+    }
+  }
+}
+if ($headerBlankHits.Count -gt 0) {
+  Report-Warn ("Files combining Blank().layoutWeight(1) with flexShrink(1) (verify header overflow): " + ($headerBlankHits -join ', '))
+}
+if ($bigFiles.Count -gt 0) {
+  Report-Warn ("Large ArkTS files >= 1500 lines: " + ($bigFiles -join ', '))
+}
+if ($uiSyncIoCount -gt 0) {
+  Report-Warn ("UI-layer direct fileIo.*Sync calls in pages/view: $uiSyncIoCount")
+}
+
+Write-Output "--- SUMMARY: FAIL=$($script:FailCount), WARN=$($script:WarnCount) ---"
+if ($script:FailCount -gt 0) {
+  exit 1
+}
+exit 0

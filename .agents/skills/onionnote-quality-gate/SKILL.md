@@ -1,0 +1,64 @@
+---
+name: onionnote-quality-gate
+description: >-
+  Run OnionNote's pre-commit checks, ArkTS build/unit-test verification,
+  multi-emulator layout verification, and regression-prevention checklists
+  before committing changes or preparing releases.
+---
+
+# OnionNote Quality & Verification Gate
+
+Use this skill before committing code, cutting a release, or signing off on changes touching WebDAV sync, ArkUI sheets/headers, Markdown/WYSIWYG editing, or AGC Store compliance in OnionNote.
+
+## 1. Automated Pre-Commit Guard
+
+Run the workspace guard script first (zero external dependencies):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/audit-guard.ps1
+```
+
+For staged-only diff scanning right before `git commit`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/audit-guard.ps1 -StagedOnly
+```
+
+All `[FAIL]` items (dirty `BuildProfile.ets`, sensitive credentials/local paths, broken `string.json`) must be fixed before proceeding. Review `[WARN]` advisories to ensure new changes do not add orphaned strings, unbudgeted modal sheets, or unused media files.
+
+## 2. Static Check, Authoritative Build, and Unit Tests
+
+1. Run static ArkTS check on modified `.ets` files:
+   ```powershell
+   devecocli check arkts <modified .ets files>
+   ```
+   (Treat `Unknown resource name` only on pre-existing `products/default` `startIcon` / `app.string.*` false positives as known warnings; shared `app.media.*` icons belong in `common/src/main/resources/base/media/`.)
+2. Run the authoritative build (must exit `0`):
+   ```powershell
+   devecocli build
+   ```
+3. Run all three unit test suites and verify `Failure: 0, Error: 0` in each `test_result.txt`:
+   ```powershell
+   $env:DEVECO_SDK_HOME="C:\Program Files\Huawei\DevEco Studio\sdk"
+   & "C:\Program Files\Huawei\DevEco Studio\tools\node\node.exe" "C:\Program Files\Huawei\DevEco Studio\tools\hvigor\bin\hvigorw.js" --mode module -p module=vault@default test --no-daemon
+   & "C:\Program Files\Huawei\DevEco Studio\tools\node\node.exe" "C:\Program Files\Huawei\DevEco Studio\tools\hvigor\bin\hvigorw.js" --mode module -p module=default@default test --no-daemon
+   & "C:\Program Files\Huawei\DevEco Studio\tools\node\node.exe" "C:\Program Files\Huawei\DevEco Studio\tools\hvigor\bin\hvigorw.js" --mode module -p module=markdown@default test --no-daemon
+   ```
+4. **Always** revert generated `BuildProfile.ets` changes after building/testing:
+   ```powershell
+   git checkout -- common/BuildProfile.ets features/domain/BuildProfile.ets features/markdown/BuildProfile.ets features/sync/BuildProfile.ets features/vault/BuildProfile.ets
+   ```
+
+## 3. Multi-Emulator Verification Protocol
+
+1. List running emulators (`devecocli emulator list`). Remember serial ports (`5555`/`5557`/`5559`/`5561`) can swap across restarts.
+2. **Verify package freshness before testing UI**: check `hdc -t <dev> shell bm dump -n com.mrsong.onionnote` (`installTime`) and install `products\default\build\default\outputs\default\default-default-signed.hap` with `hdc -t <dev> install -r` so old cached HAPs never cause false A/B results.
+3. Launch with `hdc -t <dev> shell aa start -a DefaultAbility -b com.mrsong.onionnote` (never `EntryAbility`).
+4. For **any modal sheet or text-input UI**: verify on Mate 90 Pro **both without keyboard and with soft keyboard open** (and inline sub-forms expanded) using screenshots + a11y layout bounds to confirm `0px` overflow outside rounded card bounds.
+5. Verify layout geometry across narrow phone, 2in1 immersive free-window (`Split`), and tablet viewports.
+
+## 4. Domain Regression Checklists
+
+- **Sync & Multi-Vault**: Verify per-vault isolation (`vaultId`), synchronous lock + config snapshot before first `await`, `shouldCancel` propagation on switch/delete, and untrusted boundary enforcement (`SyncLimits`, `assertMultistatusPayload`).
+- **ArkUI Modals, Headers & Lists**: Verify `Scroll` inside percentage-capped cards uses `.onAreaChange` `scrollMaxHeightVp()` (never bare `flexShrink(1)` or fixed `maxHeight`), headers wrap titles in `Stack.layoutWeight(1).clip(true)` with `.flexShrink(0)` actions, and mutable `ForEach` keys carry identity + revision.
+- **Dead Code Hygiene**: Removing or hiding a UI feature requires removing its backing background queries, timers, and orphaned strings in the same commit.
