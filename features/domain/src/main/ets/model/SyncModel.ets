@@ -72,6 +72,10 @@ export class SyncStatus {
   safetyReason: string = SyncSafetyReason.NONE;
   /** 本轮同步是否更新了本地收藏元数据（即使无笔记变更也需刷新收藏列表） */
   bookmarksUpdated: boolean = false;
+  /** 本轮同步拉取到的最新 Markdown 笔记相对路径（跨端接续提示用） */
+  latestPulledNotePath: string = '';
+  /** 本轮同步拉取到的最新 Markdown 笔记修改时间（毫秒） */
+  latestPulledNoteMtime: number = 0;
 }
 
 /** 同步计划预览：执行远端写入/移动前的干跑统计。 */

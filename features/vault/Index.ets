@@ -1,7 +1,7 @@
 export { DbHelper } from './src/main/ets/db/DbHelper';
 export { VaultDao } from './src/main/ets/db/VaultDao';
 export { NoteDao } from './src/main/ets/db/NoteDao';
-export { BlockDao } from './src/main/ets/db/BlockDao';
+export { BlockDao, FormTaskItem } from './src/main/ets/db/BlockDao';
 export { LinkDao } from './src/main/ets/db/LinkDao';
 export { TagDao } from './src/main/ets/db/TagDao';
 export { PropDao } from './src/main/ets/db/PropDao';
@@ -19,6 +19,7 @@ export { TemplateEngine, TemplatePreset, TemplateRenderResult } from './src/main
 export { TemplateSettings, TemplateStorage } from './src/main/ets/manager/TemplateStorage';
 export { FileHistory, HistorySnapshot, DiffLine } from './src/main/ets/manager/FileHistory';
 export { FuzzyMatcher } from './src/main/ets/manager/FuzzyMatcher';
+export { ExtensionBridge, ShareNotifyPayload } from './src/main/ets/manager/ExtensionBridge';
 
 export { IndexPipeline } from './src/main/ets/indexer/IndexPipeline';
 export { Tokenizer } from './src/main/ets/indexer/Tokenizer';

@@ -2,8 +2,10 @@ import { ShareExtensionAbility as BaseShareExtensionAbility, UIExtensionContentS
   from '@kit.AbilityKit';
 import { systemShare } from '@kit.ShareKit';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { MdDocument, NoteRow, VaultInfo } from '@ohos/domain';
 import { Logger } from '@ohos/common';
-import { VaultManager } from '@ohos/vault';
+import { MarkdownParser } from '@ohos/markdown';
+import { ExtensionBridge, IndexPipeline, VaultManager } from '@ohos/vault';
 
 const LOG: Logger = new Logger('OnionNoteShare');
 
@@ -115,12 +117,12 @@ export default class ShareExtensionAbility extends BaseShareExtensionAbility {
     }
     try {
       const manager: VaultManager = await VaultManager.create(context);
-      const vaults = await manager.listVaults();
-      if (vaults.length === 0) {
+      const vaults: VaultInfo[] = await manager.listVaults();
+      const vault: VaultInfo | null = await ExtensionBridge.resolveActiveVault(context, vaults);
+      if (vault === null) {
         LOG.warn('no vault available for share');
         return;
       }
-      const vault = vaults[0];
       const now: Date = new Date();
       const pad = (value: number): string => value < 10 ? `0${value}` : `${value}`;
       const stamp: string = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}` +
@@ -132,8 +134,13 @@ export default class ShareExtensionAbility extends BaseShareExtensionAbility {
       const hasDocHeader: boolean = trimmedText.startsWith('---') || trimmedText.startsWith('# ');
       const content: string = hasDocHeader ? text : `# ${name}\n\n${text}\n`;
       await manager.writeNote(vault, path, content);
-      await manager.refreshNote(vault, path);
-      LOG.info(`shared content saved: ${path}`);
+      const refreshedRow: NoteRow | null = await manager.refreshNote(vault, path);
+      if (refreshedRow !== null) {
+        const doc: MdDocument = MarkdownParser.parse(content);
+        await IndexPipeline.indexNote(context, refreshedRow, doc);
+      }
+      await ExtensionBridge.markShareSaved(context, vault.id, path);
+      LOG.info(`shared content saved: vaultId=${vault.id}, path=${path}`);
     } catch (error) {
       const err = error as BusinessError;
       LOG.error(`save shared note failed, code=${err.code}, message=${err.message}`);

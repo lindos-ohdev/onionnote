@@ -1659,6 +1659,46 @@
     {
       "name": "msg_saved_as_template",
       "value": "已另存为模板到「%s」目录"
+    },
+    {
+      "name": "msg_external_link_blocked",
+      "value": "出于安全限制，仅允许打开 http / https / mailto 外部链接"
+    },
+    {
+      "name": "msg_external_link_failed",
+      "value": "未能找到可打开该外部链接的系统应用"
+    },
+    {
+      "name": "msg_ext_share_synced",
+      "value": "已同步来自系统分享或卡片的新变更"
+    },
+    {
+      "name": "backup_restore_cred_hint",
+      "value": "已从系统备份恢复，请重新填写 WebDAV 同步密码"
+    },
+    {
+      "name": "backup_restore_cred_action",
+      "value": "去设置"
+    },
+    {
+      "name": "split_switch_note",
+      "value": "切换参考笔记"
+    },
+    {
+      "name": "split_swap_primary",
+      "value": "移至主栏编辑"
+    },
+    {
+      "name": "split_close",
+      "value": "关闭分屏"
+    },
+    {
+      "name": "handoff_banner_title",
+      "value": "云端刚更新《%s》"
+    },
+    {
+      "name": "handoff_banner_action",
+      "value": "继续编辑"
     }
   ]
 }

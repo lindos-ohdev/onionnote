@@ -37,12 +37,14 @@ export struct EditorPane {
   @Param contentWidth: number = 0;
   /** 2in1 沉浸态右上角三键水平避让宽度（vp，仅最右编辑器顶栏非 0）。 */
   @Param headerDecorAvoidVp: number = 0;
+  @Param splitActive: boolean = false;
   @Param docController: MdDocumentViewController = new MdDocumentViewController();
   @Event onStartWindowMove: () => void = (): void => {};
   @Event onEditorKeyboardMode: (active: boolean) => void = (_active: boolean): void => {};
   @Event onRequestExit: () => void = (): void => {};
   @Event onToggleSidebar: () => void = (): void => {};
   @Event onToggleInfoPanel: () => void = (): void => {};
+  @Event onToggleSplit: () => void = (): void => {};
   @Event onDismissOverlays: () => void = (): void => {};
   @Event onContentSwipe: (offsetX: number) => void = (offsetX: number): void => {};
   @Event onOpenTag: (tag: string) => void = (tag: string): void => {};
@@ -803,6 +805,29 @@ export struct EditorPane {
               });
             });
           })
+          if (this.isWide && !this.vm.isExternalMode) {
+            Stack() {
+              SymbolGlyph($r('sys.symbol.doc_text_on_doc_text'))
+                .fontSize(19)
+                .fontColor([this.splitActive ?
+                  $r('app.color.design_accent') : $r('app.color.design_text_primary')])
+                .width(21)
+                .height(21)
+            }
+            .width(40)
+            .height(40)
+            .borderRadius(20)
+            .margin({ left: 2 })
+            .flexShrink(0)
+            .backgroundColor(this.splitActive ? $r('app.color.design_accent_weak') : Color.Transparent)
+            .alignContent(Alignment.Center)
+            .hoverEffect(HoverEffect.Highlight)
+            .accessibilityText($r('app.string.action_split'))
+            .keyboardShortcut('\\', [ModifierKey.CTRL])
+            .onClick(() => {
+              this.onToggleSplit();
+            })
+          }
         }
         Stack() {
           SymbolGlyph(this.isWide ? $r('sys.symbol.rectangle_grid_1x2') : $r('sys.symbol.info_circle'))
@@ -840,7 +865,10 @@ export struct EditorPane {
     }
     .width('100%')
     .height(48)
-    .padding({ left: this.isWide ? 20 : 16, right: (this.isWide ? 12 : 10) + this.headerDecorAvoidVp })
+    .padding({
+      left: this.isWide ? 20 : 16,
+      right: (this.isWide ? 12 : 10) + (this.splitActive ? 0 : this.headerDecorAvoidVp)
+    })
     .alignItems(VerticalAlign.Center)
     .border({ width: { bottom: 0.5 }, color: $r('app.color.design_divider') })
   }

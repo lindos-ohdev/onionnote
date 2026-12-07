@@ -14,7 +14,9 @@ export class DbHelper {
   private static ftsReady: boolean = false;
   /** 标签语义升级（v7）后待执行的一次性全量重索引标记 */
   private static pendingFullReindex: boolean = false;
-  private static readonly CURRENT_VERSION: number = 7;
+  private static readonly CURRENT_VERSION: number = 8;
+  private static readonly APP_STATE_DDL: string =
+    'CREATE TABLE IF NOT EXISTS app_state (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)';
 
   private static readonly SCHEMA_V1: string[] = [
     'CREATE TABLE IF NOT EXISTS vault (' +
@@ -38,6 +40,7 @@ export class DbHelper {
     'CREATE TABLE IF NOT EXISTS tag (note_id INTEGER, tag TEXT, PRIMARY KEY(note_id, tag))',
     'CREATE TABLE IF NOT EXISTS prop (' +
     'note_id INTEGER, prop_key TEXT, prop_value TEXT, vtype TEXT, PRIMARY KEY(note_id, prop_key))',
+    'CREATE TABLE IF NOT EXISTS app_state (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)',
     'CREATE TABLE IF NOT EXISTS sync_state (' +
     'vault_id INTEGER NOT NULL, path TEXT NOT NULL, file_hash TEXT, mtime INTEGER, remote_etag TEXT,' +
     "server_tag TEXT, last_sync_at INTEGER, state TEXT, size INTEGER DEFAULT 0, target_key TEXT DEFAULT '', PRIMARY KEY(vault_id, path))"
@@ -70,6 +73,18 @@ export class DbHelper {
   }
 
   /** 平台是否支持 FTS5 虚表。 */
+  public static async checkpoint(context: common.Context): Promise<void> {
+    await DbHelper.init(context);
+    const store: relationalStore.RdbStore = await DbHelper.getStore();
+    try {
+      const result = await store.querySql('PRAGMA wal_checkpoint(TRUNCATE)');
+      result.close();
+      LOG.info('rdb wal_checkpoint completed');
+    } catch (error) {
+      LOG.warn('rdb wal_checkpoint failed');
+    }
+  }
+
   public static isFtsReady(): boolean {
     return DbHelper.ftsReady;
   }
@@ -145,6 +160,7 @@ export class DbHelper {
       LOG.warn('fts5 not available, search falls back to LIKE scan');
     }
     if (version < DbHelper.CURRENT_VERSION) {
+      await store.executeSql(DbHelper.APP_STATE_DDL);
       await store.executeSql(`PRAGMA user_version = ${DbHelper.CURRENT_VERSION}`);
       LOG.info(`schema migrated to ${DbHelper.CURRENT_VERSION}`);
     }

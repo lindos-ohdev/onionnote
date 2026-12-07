@@ -1,4 +1,4 @@
-import { common, ConfigurationConstant, Want, wantConstant } from '@kit.AbilityKit';
+import { common, ConfigurationConstant, OpenLinkOptions, Want, wantConstant } from '@kit.AbilityKit';
 import { UIContext } from '@kit.ArkUI';
 import { preferences } from '@kit.ArkData';
 import { systemShare } from '@kit.ShareKit';
@@ -10,12 +10,13 @@ import { BacklinkItem, BookmarkCodec, BookmarkDocument, CalendarDay, DataViewEnt
   TagRef, UnlinkedMention, VaultInfo } from '@ohos/domain';
 import { DesignMotion, Logger } from '@ohos/common';
 import { DataViewQuery, FrontmatterSerializer, MarkdownParser, TaskMetadata } from '@ohos/markdown';
-import { AttachmentResolver, BlockDao, BookmarkStorage, DbHelper, DiffLine, FileHistory, FileStatInfo,
-  HistorySnapshot, IndexPipeline, LinkDao, LinkRewriter, NoteDao, NoteResolver, PropDao, TagDao,
-  TemplateEngine, TemplateRenderResult, TemplateSettings, TemplateStorage, TrashFolderResult,
-  VaultBackupInfo, VaultManager, VaultPath }
+import { AttachmentResolver, BlockDao, BookmarkStorage, DbHelper, DiffLine, ExtensionBridge,
+  FileHistory, FileStatInfo, HistorySnapshot, IndexPipeline, LinkDao, LinkRewriter, NoteDao,
+  NoteResolver, PropDao, TagDao, TemplateEngine, TemplateRenderResult, TemplateSettings,
+  TemplateStorage, TrashFolderResult, VaultBackupInfo, VaultManager, VaultPath }
   from '@ohos/vault';
 import { AbilityContextHolder } from '../defaultability/AbilityContextHolder';
+import { ExternalLinkGuard, ExternalLinkValidation } from './ExternalLinkGuard';
 
 const LOG: Logger = new Logger('OnionNoteVM');
 const PREFERENCE_STORE: string = 'onionnote_preferences';
@@ -363,6 +364,9 @@ export class VaultViewModel {
     this.closeNote();
     this.clearNavigationState();
     this.writePref('lastVaultId', vault.id);
+    if (this.context !== null) {
+      ExtensionBridge.saveActiveVaultId(this.context, vault.id);
+    }
     this.loadTemplateSettings(vault);
     await this.refreshTree();
     try {
@@ -560,6 +564,7 @@ export class VaultViewModel {
     await manager.refreshNote(this.currentVault, this.selectedPath);
     await this.reindexCurrentNote();
     await this.refreshNoteInfo();
+    await this.refreshSecondaryIfOpen();
   }
 
   /** 标签列表是否包含指定标签（大小写不敏感，含子标签：搜 #项目 命中 #项目/进行中）。 */
@@ -876,6 +881,7 @@ export class VaultViewModel {
     await manager.writeNote(this.currentVault, task.path, nextContent);
     this.dataViewCache.clear();
     await manager.refreshNote(this.currentVault, task.path);
+    await this.refreshSecondaryIfOpen();
   }
 
   private noteDisplayName(path: string): string {
@@ -1503,10 +1509,12 @@ export class VaultViewModel {
     return path;
   }
 
-  /** 用系统默认应用打开外部链接。 */
+  /** 用系统默认应用打开外部链接（严格协议白名单校验 + openLink 优先，失败安全回退浏览器）。 */
   public openExternalLink(url: string): void {
-    const trimmed: string = url.trim();
-    if (trimmed.length === 0) {
+    const check: ExternalLinkValidation = ExternalLinkGuard.validate(url);
+    if (!check.allowed) {
+      LOG.warn(`blocked external link (${check.reason})`);
+      this.showToast($r('app.string.msg_external_link_blocked'));
       return;
     }
     const abilityContext: common.UIAbilityContext | undefined = AbilityContextHolder.context;
@@ -1514,12 +1522,36 @@ export class VaultViewModel {
       LOG.error('ability context is unavailable, cannot open external link');
       return;
     }
-    const want: Want = { uri: trimmed };
-    abilityContext.startAbility(want).then((): void => {
-      LOG.info(`opened external link: ${trimmed}`);
+    const options: OpenLinkOptions = { appLinkingOnly: false };
+    abilityContext.openLink(check.normalizedUrl, options).then((): void => {
+      LOG.info(`opened external link: ${check.normalizedUrl}`);
     }).catch((error: BusinessError): void => {
-      LOG.error(`open external link failed, code=${error.code}, message=${error.message}`);
+      LOG.warn(`openLink failed, code=${error.code}, message=${error.message}`);
+      if (check.scheme === 'http' || check.scheme === 'https') {
+        const fallbackWant: Want = {
+          action: 'ohos.want.action.viewData',
+          entities: ['entity.system.browsable'],
+          uri: check.normalizedUrl
+        };
+        abilityContext.startAbility(fallbackWant).catch((fallbackErr: BusinessError): void => {
+          LOG.error(`open external link fallback failed, code=${fallbackErr.code}`);
+          this.showToast($r('app.string.msg_external_link_failed'));
+        });
+      } else {
+        this.showToast($r('app.string.msg_external_link_failed'));
+      }
     });
+  }
+
+  private showToast(message: ResourceStr): void {
+    const ui: UIContext | null = this.uiContext;
+    if (ui === null) {
+      return;
+    }
+    try {
+      ui.getPromptAction().showToast({ message });
+    } catch (_error) {
+    }
   }
 
   /** 删除笔记：移入回收站（.trash），并清理导航历史/书签/最近访问记录。 */
@@ -2110,6 +2142,100 @@ export class VaultViewModel {
     this.secondaryDocument = new MdDocument();
   }
 
+  /** 交换主编辑栏与分屏参考栏（先静默保存编辑草稿，避免内容丢失）。 */
+  public async swapPrimaryAndSecondary(): Promise<void> {
+    const prevPrimary: string = this.selectedPath;
+    const prevSecondary: string = this.secondaryPath;
+    if (prevPrimary.length === 0 || prevSecondary.length === 0) {
+      return;
+    }
+    if (prevPrimary === prevSecondary) {
+      this.closeSecondary();
+      return;
+    }
+    if (this.editMode) {
+      await this.flushDirtyDraftSilent();
+      this.editMode = false;
+      this.draftBuffer = '';
+    }
+    await this.openNote(prevSecondary);
+    await this.openSecondary(prevPrimary);
+  }
+
+  /** 若分屏参考栏已打开，从磁盘刷新其渲染内容与任务状态。 */
+  public async refreshSecondaryIfOpen(): Promise<void> {
+    const manager: VaultManager | null = this.manager;
+    const context: common.Context | null = this.context;
+    if (manager === null || context === null || this.secondaryPath.length === 0) {
+      return;
+    }
+    const row: NoteRow | null = await NoteDao.findByPath(context, this.currentVault.id,
+      this.secondaryPath);
+    if (row === null) {
+      this.closeSecondary();
+      return;
+    }
+    const content: string = await manager.readNote(this.currentVault, this.secondaryPath);
+    this.secondaryContent = content;
+    this.secondaryDocument = MarkdownParser.parse(content);
+  }
+
+  /** 切换分屏参考栏中的任务勾选状态并回写源笔记。 */
+  public async toggleSecondaryTask(rawLine: string, lineNumber: number,
+    checked: boolean): Promise<void> {
+    const manager: VaultManager | null = this.manager;
+    const context: common.Context | null = this.context;
+    const targetPath: string = this.secondaryPath;
+    if (manager === null || context === null || targetPath.length === 0) {
+      return;
+    }
+    if (targetPath === this.selectedPath) {
+      await this.toggleTask(rawLine, lineNumber, checked);
+      return;
+    }
+    const nextLine: string = TaskMetadata.toggle(rawLine, checked);
+    if (nextLine === rawLine) {
+      return;
+    }
+    const nextContent: string =
+      VaultViewModel.replaceTaskLine(this.secondaryContent, rawLine, nextLine, lineNumber);
+    await manager.writeNote(this.currentVault, targetPath, nextContent);
+    this.secondaryContent = nextContent;
+    this.secondaryDocument = MarkdownParser.parse(nextContent);
+    this.dataViewCache.clear();
+    await manager.refreshNote(this.currentVault, targetPath);
+    const note: NoteRow | null = await NoteDao.findByPath(context, this.currentVault.id, targetPath);
+    if (note !== null) {
+      await IndexPipeline.indexNote(context, note, this.secondaryDocument);
+    }
+  }
+
+  /** 处理分屏参考栏中的链接点击：站内双链直接在参考栏导航，外链走安全校验跳转。 */
+  public async openSecondaryLink(target: string, kind: string): Promise<void> {
+    if (kind === 'url') {
+      this.openExternalLink(target);
+      return;
+    }
+    const context: common.Context | null = this.context;
+    if (context === null) {
+      return;
+    }
+    const hash: number = target.indexOf('#');
+    const noteTarget: string = (hash >= 0 ? target.substring(0, hash) : target).trim();
+    if (noteTarget.length === 0) {
+      return;
+    }
+    const note: NoteRow | null = await NoteResolver.resolve(context, this.currentVault.id, noteTarget);
+    if (note !== null) {
+      await this.openSecondary(note.path);
+      return;
+    }
+    const attachRel: string = AttachmentResolver.resolve(noteTarget, this.secondaryPath, this.vaultFiles);
+    if (attachRel.length > 0 && !SyncFileFilter.isMarkdown(attachRel)) {
+      this.openAttachmentFile(attachRel);
+    }
+  }
+
   /** 重建文件树并刷新附件文件列表。 */
   private async refreshTree(): Promise<void> {
     const manager: VaultManager | null = this.manager;
@@ -2423,6 +2549,7 @@ export class VaultViewModel {
     await this.refreshNoteMeta();
     await this.reindexCurrentNote();
     await this.refreshNoteInfo();
+    await this.refreshSecondaryIfOpen();
   }
 
   /**
@@ -2852,6 +2979,7 @@ export class VaultViewModel {
     await manager.refreshNote(this.currentVault, this.selectedPath);
     await this.reindexCurrentNote();
     await this.refreshNoteInfo();
+    await this.refreshSecondaryIfOpen();
   }
 
   /** 把未链接提及转为双链：把正文中的首次出现替换为 [[标题]]。 */
@@ -3249,6 +3377,7 @@ export class VaultViewModel {
     await this.syncIndex(this.currentVault);
     await this.loadBookmarks();
     await this.refreshOpenNoteFromDisk();
+    await this.refreshSecondaryIfOpen();
     await this.refreshNoteInfo();
     await this.loadRecentNotes();
     this.indexRevision++;

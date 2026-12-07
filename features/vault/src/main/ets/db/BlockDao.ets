@@ -3,6 +3,13 @@ import { common } from '@kit.AbilityKit';
 import { MdBlock, MdBlockType, MdInline, MdListItem, OutlineEntry } from '@ohos/domain';
 import { DbHelper } from './DbHelper';
 
+/** 桌面卡片/速览待办条目（源自 RDB 块索引）。 */
+export class FormTaskItem {
+  path: string = '';
+  rawLine: string = '';
+  text: string = '';
+}
+
 /** 块级索引数据访问（大纲来源于此）。 */
 export class BlockDao {
   /** 覆盖写入一篇笔记的块索引。 */
@@ -140,6 +147,52 @@ export class BlockDao {
     }
     result.close();
     return map;
+  }
+
+  /**
+   * 直接从 RDB 块索引查询未完成待办任务（按笔记 mtime 倒序），
+   * 避免桌面卡片刷新时全仓 O(N) 磁盘扫盘。
+   */
+  public static async findUncompletedTasks(context: common.Context, vaultId: number,
+    limit: number = 5): Promise<FormTaskItem[]> {
+    const items: FormTaskItem[] = [];
+    if (vaultId <= 0 || limit <= 0) {
+      return items;
+    }
+    const store = await DbHelper.getStore();
+    const fetchLimit: number = Math.max(limit * 8, 40);
+    const args: Array<relationalStore.ValueType> = [vaultId, MdBlockType.LIST, '%[ ] %', fetchLimit];
+    const result = await store.querySql(
+      'SELECT n.path, b.block_text FROM block b JOIN note n ON n.id = b.note_id ' +
+      'WHERE n.vault_id = ? AND b.type = ? AND b.block_text LIKE ? ' +
+      'ORDER BY n.mtime DESC, b.ordinal ASC LIMIT ?', args);
+    const taskPattern: RegExp = /^\s*[-*+]\s+\[ \]\s/;
+    if (result.goToFirstRow()) {
+      do {
+        const notePath: string = result.getString(0);
+        const blockText: string = result.getString(1);
+        const lines: string[] = blockText.split('\n');
+        for (const raw of lines) {
+          const cleanLine: string = raw.endsWith('\r') ? raw.substring(0, raw.length - 1) : raw;
+          if (!taskPattern.test(cleanLine)) {
+            continue;
+          }
+          const entry: FormTaskItem = new FormTaskItem();
+          entry.path = notePath;
+          entry.rawLine = cleanLine;
+          entry.text = cleanLine.trim().replace(/^[-*+]\s+\[ \]\s*/, '');
+          items.push(entry);
+          if (items.length >= limit) {
+            break;
+          }
+        }
+        if (items.length >= limit) {
+          break;
+        }
+      } while (result.goToNextRow());
+    }
+    result.close();
+    return items;
   }
 
   /** 提取块内纯文本（含列表块的所有列表项源码行）。 */

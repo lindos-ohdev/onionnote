@@ -1,6 +1,7 @@
 import { picker } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { MdBlock, MdBlockType, OutlineEntry, VaultInfo } from '@ohos/domain';
+import { VaultPath } from '@ohos/vault';
 import { DesignMotion, FileTreeView, Logger } from '@ohos/common';
 import { MdDocumentView, MdDocumentViewController, MdInlineFlattener } from '@ohos/markdown';
 import { AppCommand } from '../../viewmodel/AppCommand';
@@ -443,26 +444,35 @@ export struct WorkspaceView {
   splitWorkspaceLayout() {
     Stack({ alignContent: Alignment.BottomEnd }) {
       Row() {
-        Column() {
-          this.workspaceEditorPane(true, this.vm.secondaryPath.length > 0 ? 0 : this.decorAvoidWidthVp)
+        Stack({ alignContent: Alignment.BottomEnd }) {
+          Column() {
+            this.workspaceEditorPane(true, this.vm.secondaryPath.length > 0 ? 0 : this.decorAvoidWidthVp)
+          }
+          .width('100%')
+          .height('100%')
+          .backgroundColor($r('app.color.design_surface_solid'))
+          .borderRadius(this.decorAvoidWidthVp > 0 ? 0 : 18)
+          .border(this.decorAvoidWidthVp > 0 ? {
+            width: { left: 1 },
+            color: $r('app.color.design_divider')
+          } : {
+            width: 1,
+            color: $r('app.color.design_stroke')
+          })
+          .margin(this.decorAvoidWidthVp > 0 ? { top: 0, bottom: 0, right: 0 } : {
+            top: 12,
+            bottom: 12,
+            right: this.vm.secondaryPath.length > 0 ? 0 : 12
+          })
+          .clip(true)
+
+          // 主编辑 FAB 始终锚定在主编辑栏右下角，分屏时不漂浮到右侧只读参考栏上。
+          if (!this.vm.editMode && this.vm.selectedPath.length > 0 && !this.vm.isExternalMode) {
+            this.editFab(24)
+          }
         }
         .layoutWeight(1)
         .height('100%')
-        .backgroundColor($r('app.color.design_surface_solid'))
-        .borderRadius(this.decorAvoidWidthVp > 0 ? 0 : 18)
-        .border(this.decorAvoidWidthVp > 0 ? {
-          width: { left: 1 },
-          color: $r('app.color.design_divider')
-        } : {
-          width: 1,
-          color: $r('app.color.design_stroke')
-        })
-        .margin(this.decorAvoidWidthVp > 0 ? { top: 0, bottom: 0, right: 0 } : {
-          top: 12,
-          bottom: 12,
-          right: this.vm.secondaryPath.length > 0 ? 0 : 12
-        })
-        .clip(true)
 
         if (this.vm.secondaryPath.length > 0) {
           Column() {
@@ -489,10 +499,6 @@ export struct WorkspaceView {
       }
       .width('100%')
       .height('100%')
-
-      if (!this.vm.editMode && this.vm.selectedPath.length > 0 && !this.vm.isExternalMode) {
-        this.editFab(24)
-      }
 
       // 浮动信息面板（宽屏唯一信息面板形态；2in1 沉浸态遮罩全宽覆盖，仅面板头部避让顶栏三键）
       if (this.showInfo) {
@@ -609,6 +615,7 @@ export struct WorkspaceView {
       keyboardHeight: this.keyboardHeight,
       contentWidth: this.contentWidth,
       headerDecorAvoidVp: headerDecorAvoidVp,
+      splitActive: this.vm.secondaryPath.length > 0,
       docController: this.docController,
       onStartWindowMove: (): void => {
         this.onStartWindowMove();
@@ -635,6 +642,13 @@ export struct WorkspaceView {
         this.animAssign((): void => {
           this.showInfo = !this.showInfo;
         });
+      },
+      onToggleSplit: (): void => {
+        if (this.vm.secondaryPath.length > 0) {
+          this.vm.closeSecondary();
+        } else {
+          this.openSplitPicker();
+        }
       },
       onRequestRename: (): void => {
         this.openRenameDialog();
@@ -996,7 +1010,7 @@ export struct WorkspaceView {
                 }
               })
           }
-          Text(this.vm.secondaryPath)
+          Text(VaultPath.basenameWithoutExt(this.vm.secondaryPath))
             .fontSize(15)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.design_text_primary'))
@@ -1010,20 +1024,62 @@ export struct WorkspaceView {
         .clip(true)
 
         Stack() {
+          SymbolGlyph($r('sys.symbol.doc_text_on_doc_text'))
+            .fontSize(15)
+            .fontColor([$r('app.color.design_text_secondary')])
+            .width(18)
+            .height(18)
+        }
+        .width(34)
+        .height(34)
+        .borderRadius(17)
+        .margin({ right: 6 })
+        .flexShrink(0)
+        .backgroundColor($r('app.color.design_elevated'))
+        .alignContent(Alignment.Center)
+        .hoverEffect(HoverEffect.Highlight)
+        .accessibilityText($r('app.string.split_switch_note'))
+        .onClick(() => {
+          this.openSplitPicker();
+        })
+
+        Stack() {
+          SymbolGlyph($r('sys.symbol.square_and_pencil'))
+            .fontSize(15)
+            .fontColor([$r('app.color.design_accent')])
+            .width(18)
+            .height(18)
+        }
+        .width(34)
+        .height(34)
+        .borderRadius(17)
+        .margin({ right: 6 })
+        .flexShrink(0)
+        .backgroundColor($r('app.color.design_accent_weak'))
+        .alignContent(Alignment.Center)
+        .hoverEffect(HoverEffect.Highlight)
+        .accessibilityText($r('app.string.split_swap_primary'))
+        .onClick(() => {
+          this.vm.swapPrimaryAndSecondary().catch((error: BusinessError): void => {
+            LOG.error(`swap split failed, code=${error.code}, message=${error.message}`);
+          });
+        })
+
+        Stack() {
           SymbolGlyph($r('sys.symbol.xmark'))
             .fontSize(15)
             .fontColor([$r('app.color.design_text_secondary')])
             .width(18)
             .height(18)
         }
-        .width(36)
-        .height(36)
-        .borderRadius(18)
+        .width(34)
+        .height(34)
+        .borderRadius(17)
         .flexShrink(0)
         .backgroundColor($r('app.color.design_elevated'))
         .alignContent(Alignment.Center)
         .hoverEffect(HoverEffect.Highlight)
-        .accessibilityText($r('app.string.action_cancel'))
+        .accessibilityText($r('app.string.split_close'))
         .onClick(() => {
           this.vm.closeSecondary();
         })
@@ -1032,6 +1088,7 @@ export struct WorkspaceView {
       .height(48)
       .padding({ left: 16, right: 12 + this.decorAvoidWidthVp })
       .alignItems(VerticalAlign.Center)
+      .border({ width: { bottom: 0.5 }, color: $r('app.color.design_divider') })
 
       MdDocumentView({
         document: this.vm.secondaryDocument,
@@ -1039,7 +1096,20 @@ export struct WorkspaceView {
         fontSize: this.vm.fontSize,
         controller: this.secondaryDocController,
         onOpenLink: (target: string, kind: string): void => {
-          this.vm.openLink(target, kind);
+          this.vm.openSecondaryLink(target, kind);
+        },
+        onToggleTask: (rawLine: string, lineNumber: number, checked: boolean): void => {
+          this.vm.toggleSecondaryTask(rawLine, lineNumber, checked).then((): void => {
+            this.onNoteMutated();
+          });
+        },
+        onLoadEmbed: (target: string, onResult: (text: string) => void): void => {
+          this.vm.loadEmbed(target).then((text: string): void => {
+            onResult(text);
+          });
+        },
+        onResolveAsset: (target: string, onResult: (uri: string) => void): void => {
+          onResult(this.vm.resolveAsset(target));
         },
         onPreviewImage: (uri: string): void => {
           this.animAssign((): void => {
@@ -1375,6 +1445,7 @@ export struct WorkspaceView {
   /** 打开分屏选择：复用快速切换器选择第二栏笔记。 */
   private openSplitPicker(): void {
     this.splitPickMode = true;
+    this.showInfo = false;
     this.searchVm.loadNotes(this.vm.currentVault.id);
     this.animAssign((): void => {
       this.showQuickSwitcher = true;

@@ -3,6 +3,7 @@ import findReplaceTest from './FindReplace.test';
 import syncEngineTest from './SyncEngine.test';
 import codeHighlighterTest from './CodeHighlighter.test';
 import externalOpenTest from './ExternalOpen.test';
+import abilityHardeningTest from './AbilityHardening.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -10,4 +11,5 @@ export default function testsuite() {
   syncEngineTest();
   codeHighlighterTest();
   externalOpenTest();
+  abilityHardeningTest();
 }

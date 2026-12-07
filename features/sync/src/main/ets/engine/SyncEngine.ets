@@ -1392,6 +1392,14 @@ export class SyncEngine {
     try {
       await this.pullEntry(provider, vault, remote, context);
       this.status.pendingDownloads++;
+      if (SyncFileFilter.isMarkdown(remote.path)) {
+        const mtimeMs: number = remote.mtime > 100000000000 ? remote.mtime :
+          (remote.mtime > 0 ? remote.mtime * 1000 : Date.now());
+        if (mtimeMs >= this.status.latestPulledNoteMtime) {
+          this.status.latestPulledNoteMtime = mtimeMs;
+          this.status.latestPulledNotePath = remote.path;
+        }
+      }
       outcome.ok = true;
       return outcome;
     } catch (error) {

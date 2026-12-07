@@ -3,7 +3,7 @@ import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { picker } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { SyncState, TagRef, VaultInfo } from '@ohos/domain';
-import { TemplateRenderResult } from '@ohos/vault';
+import { ExtensionBridge, ShareNotifyPayload, TemplateRenderResult } from '@ohos/vault';
 import { DesignMotion, Logger, MoreDotsIcon } from '@ohos/common';
 import { HighlightSegment, SearchTextParser } from '@ohos/markdown';
 import { SettingsSheet, SettingsSheetMode } from '../view/design/SettingsSheet';
@@ -37,6 +37,7 @@ import { OnboardView } from '../view/design/OnboardView';
 import { CreateVaultRequest, DesignDialogKind, DialogHost } from '../view/design/DialogHost';
 import { SearchViewModel, TagSortMode } from '../viewmodel/SearchViewModel';
 import { SyncViewModel } from '../viewmodel/SyncViewModel';
+import { SyncHandoffHint } from '../viewmodel/SyncHandoffHelper';
 import { DrawerFolderItem, RecentNoteItem, VaultAttachmentItem, VaultViewModel } from '../viewmodel/VaultViewModel';
 import { AbilityContextHolder } from '../defaultability/AbilityContextHolder';
 import { ImmersiveWindow } from '../defaultability/ImmersiveWindow';
@@ -208,6 +209,7 @@ struct DesignIndex {
   @Local fabLongPressConsumed: boolean = false; // 长按已消费标志（防误触发 click）
   private fabLongPressTimer: number = -1;      // FAB 防误触标志的延时清除定时器
   @Local showSyncPanel: boolean = false;   // 同步设置浮层（全局，首页/工作台共用）
+  @Local dismissedMissingCredVaultIds: number[] = []; // 本会话内手动关闭「密码缺失提示条」的仓库 ID 集合
   @Local settingsSheetMode: number = SettingsSheetMode.NONE; // 外观与维护浮层模式（-1 关闭 / 0 外观与阅读 / 1 备份与维护）
 
   @Local showVaultManager: boolean = false; // 仓库管理浮层（全局，首页/工作台共用）
@@ -385,6 +387,7 @@ struct DesignIndex {
       }
       this.vm.refreshAfterSyncChanges().then((): void => {
         this.refreshDerivedViews();
+        this.syncVm.refreshHandoffHint(vaultId, this.vm.selectedPath, this.vm.editMode);
       }).catch((error: BusinessError): void => {
         LOG.error(`refresh after sync failed: ${error.message}`);
       });
@@ -414,7 +417,9 @@ struct DesignIndex {
       this.consumeShortcutAction();
       this.consumePendingOpenUri();
       this.ensureSplitWorkspace();
-      this.bindSyncToCurrentVault().catch((error: BusinessError): void => {
+      this.bindSyncToCurrentVault().then((): void => {
+        this.handlePostInitExtensionHooks(context);
+      }).catch((error: BusinessError): void => {
         LOG.error(`bind sync on init failed: ${error.message}`);
       });
     });
@@ -429,6 +434,9 @@ struct DesignIndex {
       }
     };
     AbilityContextHolder.onForeground = (): void => {
+      if (this.initReady) {
+        this.checkExternalExtensionChanges();
+      }
       if (this.initReady && this.syncReady &&
         this.syncVm.isActiveVaultAutoSyncReady(this.vm.currentVault.id)) {
         this.syncVm.requestPassiveSync(this.vm.currentVault);
@@ -457,6 +465,7 @@ struct DesignIndex {
     if (this.initReady) {
       this.consumeShortcutAction();
       this.consumePendingOpenUri();
+      this.checkExternalExtensionChanges();
     }
   }
 
@@ -2143,6 +2152,7 @@ struct DesignIndex {
         .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP })
       } else if (this.filesViewMode === 2) {
         this.filesToolbarRow()
+        this.homeNoticeBanners()
         if (this.scopedAttachments.length > 0) {
           List({ space: 8 }) {
             ForEach(this.scopedAttachments, (att: VaultAttachmentItem) => {
@@ -2160,6 +2170,7 @@ struct DesignIndex {
         this.bookshelfGridView(this.currentFolderPath.length === 0, false)
       } else {
         this.filesToolbarRow()
+        this.homeNoticeBanners()
         List({ space: 10, scroller: this.filesScroller }) {
           Repeat<RecentNoteItem>(this.scopedNotes)
             .virtualScroll({ totalCount: this.scopedNotes.length })
@@ -3678,6 +3689,7 @@ struct DesignIndex {
     const openPathRaw: Object | undefined = params['openPath'];
     const openPath: string = typeof openPathRaw === 'string' ? openPathRaw : '';
     if (openPath.length > 0) {
+      this.syncVm.dismissHandoffHint();
       this.vm.openNote(openPath);
     }
     if (this.navPathStack.size() === 0) {
@@ -3963,6 +3975,177 @@ struct DesignIndex {
     this.syncReady = true;
     this.restartAutoSyncTimer();
     this.maybeTriggerLaunchSync();
+    this.checkExternalExtensionChanges();
+  }
+
+  /** 启动后检查备份恢复标记与分享/卡片扩展落盘通知。 */
+  private handlePostInitExtensionHooks(context: common.Context): void {
+    ExtensionBridge.consumeBackupRestored(context).then(async (restored: boolean): Promise<void> => {
+      if (this.disposed) {
+        return;
+      }
+      if (restored) {
+        await this.vm.refreshAfterSyncChanges();
+        this.refreshDerivedViews();
+        await this.syncVm.auditRestoredCredentials(this.vm.vaults);
+      }
+      this.checkExternalExtensionChanges();
+    }).catch((_error: BusinessError): void => {
+      this.checkExternalExtensionChanges();
+    });
+  }
+
+  /** 检查并消费 ShareExtensionAbility / FormExtensionAbility 写入当前仓库的变更（按 vaultId 隔离消费）。 */
+  private checkExternalExtensionChanges(): void {
+    const context = this.getUIContext().getHostContext();
+    const vaultId: number = this.vm.currentVault.id;
+    if (context === undefined || this.disposed || vaultId <= 0) {
+      return;
+    }
+    ExtensionBridge.consumeShareSavedForVault(context, vaultId)
+      .then((payload: ShareNotifyPayload | null): void => {
+        if (payload === null || this.disposed || vaultId !== this.vm.currentVault.id) {
+          return;
+        }
+        this.vm.refreshAfterSyncChanges().then((): void => {
+          if (this.disposed) {
+            return;
+          }
+          this.refreshDerivedViews();
+          this.syncNowIfAuto();
+          this.toast($r('app.string.msg_ext_share_synced'));
+        }).catch((error: BusinessError): void => {
+          LOG.warn(`refresh after extension save failed: ${error.message}`);
+        });
+      }).catch((_error: BusinessError): void => {
+      });
+  }
+
+  private shouldShowMissingCredBanner(): boolean {
+    return this.syncVm.activeVaultMissingCredential &&
+      this.vm.currentVault.id > 0 &&
+      !this.dismissedMissingCredVaultIds.includes(this.vm.currentVault.id);
+  }
+
+  /** 首页通知条区域：WebDAV 凭据缺失提醒（响应式不变量驱动）+ 跨端同步接续编辑条。 */
+  @Builder
+  homeNoticeBanners() {
+    if (this.shouldShowMissingCredBanner() || (this.syncVm.handoffHint !== null &&
+      this.syncVm.handoffHint.vaultId === this.vm.currentVault.id)) {
+      Column({ space: 8 }) {
+        if (this.shouldShowMissingCredBanner()) {
+          Row({ space: 10 }) {
+            SymbolGlyph($r('sys.symbol.info_circle'))
+              .fontSize(16)
+              .fontColor([$r('app.color.design_tint_ochre_fg')])
+              .width(18)
+              .height(18)
+              .flexShrink(0)
+            Text($r('app.string.backup_restore_cred_hint'))
+              .fontSize(12)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.design_text_primary'))
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .layoutWeight(1)
+            Text($r('app.string.backup_restore_cred_action'))
+              .fontSize(12)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.design_accent'))
+              .maxLines(1)
+              .padding({ left: 10, right: 10, top: 4, bottom: 4 })
+              .borderRadius(12)
+              .backgroundColor($r('app.color.design_accent_weak'))
+              .flexShrink(0)
+              .onClick(() => {
+                this.showSyncPanel = true;
+              })
+            Stack() {
+              SymbolGlyph($r('sys.symbol.xmark'))
+                .fontSize(12)
+                .fontColor([$r('app.color.design_text_secondary')])
+                .width(14)
+                .height(14)
+            }
+            .width(24)
+            .height(24)
+            .borderRadius(12)
+            .flexShrink(0)
+            .alignContent(Alignment.Center)
+            .onClick(() => {
+              const vid: number = this.vm.currentVault.id;
+              if (vid > 0 && !this.dismissedMissingCredVaultIds.includes(vid)) {
+                this.dismissedMissingCredVaultIds = [...this.dismissedMissingCredVaultIds, vid];
+              }
+            })
+          }
+          .width('100%')
+          .padding({ left: 12, right: 10, top: 8, bottom: 8 })
+          .borderRadius(14)
+          .backgroundColor($r('app.color.design_tint_ochre_bg'))
+          .border({ width: 1, color: $r('app.color.design_stroke') })
+          .alignItems(VerticalAlign.Center)
+        }
+
+        if (this.syncVm.handoffHint !== null &&
+          this.syncVm.handoffHint.vaultId === this.vm.currentVault.id) {
+          Row({ space: 10 }) {
+            SymbolGlyph($r('sys.symbol.clock'))
+              .fontSize(16)
+              .fontColor([$r('app.color.design_accent')])
+              .width(18)
+              .height(18)
+              .flexShrink(0)
+            Text($r('app.string.handoff_banner_title', this.syncVm.handoffHint.title))
+              .fontSize(12)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.design_text_primary'))
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .layoutWeight(1)
+            Text($r('app.string.handoff_banner_action'))
+              .fontSize(12)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.design_on_accent'))
+              .maxLines(1)
+              .padding({ left: 10, right: 10, top: 4, bottom: 4 })
+              .borderRadius(12)
+              .backgroundColor($r('app.color.design_accent'))
+              .flexShrink(0)
+              .onClick(() => {
+                const hint: SyncHandoffHint | null = this.syncVm.handoffHint;
+                this.syncVm.dismissHandoffHint();
+                if (hint !== null) {
+                  this.openWorkspace({ 'openPath': hint.path });
+                }
+              })
+            Stack() {
+              SymbolGlyph($r('sys.symbol.xmark'))
+                .fontSize(12)
+                .fontColor([$r('app.color.design_text_secondary')])
+                .width(14)
+                .height(14)
+            }
+            .width(24)
+            .height(24)
+            .borderRadius(12)
+            .flexShrink(0)
+            .alignContent(Alignment.Center)
+            .onClick(() => {
+              this.syncVm.dismissHandoffHint();
+            })
+          }
+          .width('100%')
+          .padding({ left: 12, right: 10, top: 8, bottom: 8 })
+          .borderRadius(14)
+          .backgroundColor($r('app.color.design_tint_violet_bg'))
+          .border({ width: 1, color: $r('app.color.design_stroke') })
+          .alignItems(VerticalAlign.Center)
+        }
+      }
+      .width('100%')
+      .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP, bottom: 8 })
+    }
   }
 
   /** 启动后首次同时就绪时触发一次轻量无感同步。 */

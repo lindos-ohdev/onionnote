@@ -6,6 +6,7 @@ import { SyncConflict, SyncConfig, SyncPlanSummary, SyncSafetyReason, SyncState,
 import { Logger, SecretStore } from '@ohos/common';
 import { DiffLine, FileHistory, SyncStateDao } from '@ohos/vault';
 import { SyncEngine } from '@ohos/sync';
+import { SyncHandoffHelper, SyncHandoffHint } from './SyncHandoffHelper';
 
 const LOG: Logger = new Logger('OnionNoteSyncVM');
 
@@ -70,6 +71,9 @@ export class SyncViewModel {
   @Trace syncing: boolean = false;
   @Trace pendingPlan: SyncPlanSummary = new SyncPlanSummary();
   @Trace awaitingConfirmation: boolean = false;
+  @Trace handoffHint: SyncHandoffHint | null = null;
+  @Trace missingCredentialVaultCount: number = 0;
+  @Trace activeVaultMissingCredential: boolean = false;
 
   private context: common.Context | null = null;
   private activeConfigLoaded: boolean = false;
@@ -132,6 +136,8 @@ export class SyncViewModel {
     const seq: number = ++this.bindSeq;
     this.activeVaultId = vault.id;
     this.activeConfigLoaded = false;
+    this.handoffHint = null;
+    this.activeVaultMissingCredential = false;
     this.recordKnownVaultIds(vault, allVaults);
     this.resetConfigFields();
     this.syncUiFromSession(vault.id);
@@ -153,6 +159,12 @@ export class SyncViewModel {
       }
       this.applyStoredConfigToUi(loaded);
       this.activeConfigLoaded = true;
+      const missingCred: boolean = SyncViewModel.isMissingRestoredCredential(
+        loaded.serverUrl, loaded.username, loaded.password);
+      this.activeVaultMissingCredential = missingCred;
+      if (missingCred) {
+        this.sessionOf(vault.id).lastAuthFailAt = Date.now();
+      }
       this.syncUiFromSession(vault.id);
     } catch (error) {
       LOG.error(`bind vault sync config failed: vaultId=${vault.id}`);
@@ -193,6 +205,10 @@ export class SyncViewModel {
       await this.refreshConfiguredVaultIds(store);
       if (this.activeVaultId === targetVaultId) {
         this.configured = snapshot.serverUrl.trim().length > 0;
+        if (snapshot.password.length > 0) {
+          this.activeVaultMissingCredential = false;
+          this.sessionOf(targetVaultId).lastAuthFailAt = 0;
+        }
       }
     } catch (error) {
       LOG.error(`save sync config failed: vaultId=${targetVaultId}`);
@@ -235,6 +251,8 @@ export class SyncViewModel {
       }
     }
     if (this.activeVaultId === vaultId) {
+      this.handoffHint = null;
+      this.activeVaultMissingCredential = false;
       this.resetConfigFields();
       this.syncUiFromSession(vaultId);
       this.activeConfigLoaded = true;
@@ -429,6 +447,78 @@ export class SyncViewModel {
         this.scheduleAutoSync(pending, 600);
       }
     }
+  }
+
+  /** 关闭跨端接续编辑提示条。 */
+  public dismissHandoffHint(): void {
+    this.handoffHint = null;
+  }
+
+  /** 根据本轮同步拉取结果，计算是否展示「跨端最近编辑接续条」。 */
+  public refreshHandoffHint(vaultId: number, selectedPath: string, isEditing: boolean): void {
+    if (vaultId <= 0 || vaultId !== this.activeVaultId) {
+      return;
+    }
+    const session: VaultSyncSession | undefined = this.sessions.get(vaultId);
+    if (session === undefined) {
+      return;
+    }
+    const candidate: SyncHandoffHint | null = SyncHandoffHelper.pickHandoffCandidate(
+      vaultId, session.status, selectedPath, isEditing, Date.now());
+    if (candidate !== null) {
+      this.handoffHint = candidate;
+    }
+  }
+
+  /** 判断已配置账号的仓库是否处于「密码凭据缺失」状态（如系统克隆/升级后 AssetStore 未迁移）。 */
+  public static isMissingRestoredCredential(serverUrl: string, username: string,
+    password: string): boolean {
+    return serverUrl.trim().length > 0 && username.trim().length > 0 && password.length === 0;
+  }
+
+  /**
+   * 备份恢复后审计各已配置仓库的 AssetStore 凭据是否缺失：
+   * 缺失密码的仓库暂停自动同步冷却，防止后台死循环 401，并统计总数供 UI 提示重填。
+   */
+  public async auditRestoredCredentials(vaults: VaultInfo[]): Promise<number> {
+    const context: common.Context | null = this.context;
+    if (context === null || vaults.length === 0) {
+      this.missingCredentialVaultCount = 0;
+      this.activeVaultMissingCredential = false;
+      return 0;
+    }
+    let missingCount: number = 0;
+    let activeMissing: boolean = false;
+    try {
+      const store: preferences.Preferences = await preferences.getPreferences(context, SyncViewModel.STORE);
+      for (const vault of vaults) {
+        if (vault.id <= 0) {
+          continue;
+        }
+        const url: preferences.ValueType = await store.get(SyncViewModel.vaultKey(vault.id, 'serverUrl'), '');
+        const user: preferences.ValueType = await store.get(SyncViewModel.vaultKey(vault.id, 'username'), '');
+        if (typeof url !== 'string' || url.trim().length === 0 ||
+          typeof user !== 'string' || user.trim().length === 0) {
+          continue;
+        }
+        const alias: string = SyncViewModel.passwordAlias(vault.id);
+        const secret: string | null = await SecretStore.get(alias);
+        const legacyPass: preferences.ValueType = await store.get(SyncViewModel.vaultKey(vault.id, 'password'), '');
+        const hasFallback: boolean = typeof legacyPass === 'string' && legacyPass.length > 0;
+        if ((secret === null || secret.length === 0) && !hasFallback) {
+          missingCount++;
+          this.sessionOf(vault.id).lastAuthFailAt = Date.now();
+          if (vault.id === this.activeVaultId) {
+            activeMissing = true;
+          }
+        }
+      }
+    } catch (error) {
+      LOG.warn('audit restored credentials failed');
+    }
+    this.missingCredentialVaultCount = missingCount;
+    this.activeVaultMissingCredential = activeMissing;
+    return missingCount;
   }
 
   private consumeQueuedVault(session: VaultSyncSession): VaultInfo | null {
