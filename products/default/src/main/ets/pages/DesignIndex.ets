@@ -1,5 +1,5 @@
 import { curves, KeyboardAvoidMode, mediaquery, window } from '@kit.ArkUI';
-import { common, ConfigurationConstant } from '@kit.AbilityKit';
+import { bundleManager, common, ConfigurationConstant } from '@kit.AbilityKit';
 import { picker } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { SyncState, TagRef, VaultInfo } from '@ohos/domain';
@@ -210,7 +210,8 @@ struct DesignIndex {
   private fabLongPressTimer: number = -1;      // FAB 防误触标志的延时清除定时器
   @Local showSyncPanel: boolean = false;   // 同步设置浮层（全局，首页/工作台共用）
   @Local dismissedMissingCredVaultIds: number[] = []; // 本会话内手动关闭「密码缺失提示条」的仓库 ID 集合
-  @Local settingsSheetMode: number = SettingsSheetMode.NONE; // 外观与维护浮层模式（-1 关闭 / 0 外观与阅读 / 1 备份与维护）
+  @Local settingsSheetMode: number = SettingsSheetMode.NONE; // 外观与维护浮层模式（-1 关闭 / 0 外观与阅读 / 1 备份与维护 / 2 关于 / 3 编辑与新建）
+  @Local appVersionName: string = '';      // 当前应用版本号（供更多页「关于」摘要展示）
 
   @Local showVaultManager: boolean = false; // 仓库管理浮层（全局，首页/工作台共用）
   @Local homeMenuPath: string = '';        // 首页长按/更多操作菜单目标路径
@@ -359,6 +360,13 @@ struct DesignIndex {
     }
     this.loadWindowInsets();
     this.vm.attachUi(this.getUIContext());
+    try {
+      const info: bundleManager.BundleInfo = bundleManager.getBundleInfoForSelfSync(
+        bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT);
+      this.appVersionName = info.versionName;
+    } catch (_error) {
+      this.appVersionName = '';
+    }
     AppStorage.setOrCreate('currentBreakpoint', this.widthBp);
     // 隐私同意由应用市场协议中心托管的系统标准弹窗负责；应用内自建首启同意弹窗会与系统弹窗
     // 叠加成双弹窗（官方 FAQ：审核将被驳回），故此处直接进入启动链。
@@ -3203,14 +3211,24 @@ struct DesignIndex {
     Stack({ alignContent: Alignment.Top }) {
       // 底层滚动内容区：向上滚动时穿过顶栏毛玻璃按钮下方
       Scroll(this.moreScroller) {
-        Column({ space: 14 }) {
-          // 1. 笔记快捷工具分组白卡（今日日记 / 模板库）
+        Column() {
+          // 1. 快捷创作分组（今日日记 / 模板库）
+          this.moreSectionLabel($r('app.string.design_more_section_create'), true)
           this.moreToolsGroupCard()
 
-          // 2. 设置与数据管理分组白卡（仓库管理 / WebDAV 同步 / 外观与阅读 / 备份与维护）
-          this.moreSettingsGroupCard()
+          // 2. 当前仓库与数据管理分组（仓库管理 / WebDAV 同步 / 备份与维护 / 最近删除）
+          this.moreSectionLabel($r('app.string.design_more_section_vault', this.vm.currentVault.name), false)
+          this.moreVaultGroupCard()
+
+          // 3. 阅读与编辑偏好分组（外观与阅读 / 编辑与新建）
+          this.moreSectionLabel($r('app.string.design_more_section_prefs'), false)
+          this.morePrefsGroupCard()
+
+          // 4. 独立收尾卡片：关于
+          this.moreAboutGroupCard()
         }
         .width('100%')
+        .alignItems(HorizontalAlign.Start)
         // 宽 navBar 下内容限宽居中（与 searchPage 一致），玻璃顶栏保持通栏
         .constraintSize({ maxWidth: WIDE_CONTENT_MAX_VP })
         .padding({
@@ -3261,7 +3279,21 @@ struct DesignIndex {
     .height('100%')
   }
 
-  /** 更多页卡片 1：笔记工具分组白卡（今日日记 / 模板库）。 */
+  /** 更多页分组小标题。 */
+  @Builder
+  moreSectionLabel(label: ResourceStr, isFirst: boolean) {
+    Text(label)
+      .fontSize(12)
+      .fontWeight(FontWeight.Medium)
+      .fontColor($r('app.color.design_text_secondary'))
+      .width('100%')
+      .maxLines(1)
+      .textOverflow({ overflow: TextOverflow.Ellipsis })
+      .padding({ left: 8, right: 8 })
+      .margin({ top: isFirst ? 0 : 18, bottom: 8 })
+  }
+
+  /** 更多页卡片 1：快捷创作分组白卡（今日日记 / 模板库）。 */
   @Builder
   moreToolsGroupCard() {
     Column() {
@@ -3284,7 +3316,7 @@ struct DesignIndex {
     .clip(true)
   }
 
-  /** 笔记快捷工具入口（今日日记 / 模板库）。 */
+  /** 快捷创作入口（今日日记 / 模板库）。 */
   @Computed
   get moreTools(): DesignMoreEntry[] {
     return [
@@ -3295,11 +3327,11 @@ struct DesignIndex {
     ];
   }
 
-  /** 更多页卡片 4：设置与数据管理分组白卡（仓库 / 同步 / 外观 / 备份，单一入口互不重复）。 */
+  /** 更多页卡片 2：当前仓库与数据管理分组白卡（仓库管理 / WebDAV 同步 / 备份与维护 / 最近删除）。 */
   @Builder
-  moreSettingsGroupCard() {
+  moreVaultGroupCard() {
     Column() {
-      ForEach(this.moreSettings, (entry: DesignMoreEntry, index: number) => {
+      ForEach(this.moreVaultEntries, (entry: DesignMoreEntry, index: number) => {
         Column() {
           if (index > 0) {
             Divider()
@@ -3310,7 +3342,7 @@ struct DesignIndex {
         }
         .width('100%')
       }, (entry: DesignMoreEntry) =>
-        `${entry.keyId}_${this.vm.currentVault.name}_${this.syncVm.configured}_${this.syncVm.syncing}_${this.syncVm.awaitingConfirmation}_${this.syncVm.status.state}_${this.syncVm.conflicts.length}_${this.syncVm.autoSync}_${this.vm.fontSize}_${this.vm.themeMode}_${this.vm.backups.length}`)
+        `${entry.keyId}_${this.vm.currentVault.name}_${this.vm.vaults.length}_${this.syncVm.configured}_${this.syncVm.syncing}_${this.syncVm.awaitingConfirmation}_${this.syncVm.status.state}_${this.syncVm.conflicts.length}_${this.syncVm.autoSync}_${this.vm.backups.length}`)
     }
     .width('100%')
     .borderRadius(20)
@@ -3319,21 +3351,69 @@ struct DesignIndex {
     .clip(true)
   }
 
-  /** 设置与数据管理入口：仓库、WebDAV 同步、外观与阅读、备份与维护。 */
+  /** 当前仓库与数据管理入口。 */
   @Computed
-  get moreSettings(): DesignMoreEntry[] {
+  get moreVaultEntries(): DesignMoreEntry[] {
     return [
       new DesignMoreEntry('m_vaults', $r('app.string.more_service_vaults'),
-        $r('app.string.more_vault_current', this.vm.currentVault.name), $r('sys.symbol.folder')),
+        $r('app.string.design_more_vaults_sub', this.vm.vaults.length), $r('sys.symbol.folder')),
       new DesignMoreEntry('m_sync', $r('app.string.design_more_sync'),
         this.syncSummaryResource(), $r('sys.symbol.arrow_clockwise')),
-      new DesignMoreEntry('m_appearance', $r('app.string.design_more_appearance'),
-        this.appearanceSummaryLabel(), $r('sys.symbol.paintpalette')),
       new DesignMoreEntry('m_backup', $r('app.string.design_more_backup'),
         $r('app.string.design_more_backup_sub', this.vm.backups.length), $r('sys.symbol.doc_zipper')),
-      new DesignMoreEntry('m_about', $r('app.string.design_more_about'),
-        $r('app.string.design_more_about_sub'), $r('sys.symbol.info_circle'))
+      new DesignMoreEntry('m_trash', $r('app.string.drawer_trash'),
+        $r('app.string.design_more_trash_sub'), $r('sys.symbol.trash'))
     ];
+  }
+
+  /** 更多页卡片 3：阅读与编辑偏好分组白卡（外观与阅读 / 编辑与新建）。 */
+  @Builder
+  morePrefsGroupCard() {
+    Column() {
+      ForEach(this.morePrefEntries, (entry: DesignMoreEntry, index: number) => {
+        Column() {
+          if (index > 0) {
+            Divider()
+              .color($r('app.color.design_divider'))
+              .margin({ left: 64, right: 16 })
+          }
+          this.moreListRow(entry)
+        }
+        .width('100%')
+      }, (entry: DesignMoreEntry) =>
+        `${entry.keyId}_${this.vm.fontSize}_${this.vm.themeMode}_${this.vm.newNoteLocationMode}_${this.vm.newNoteFolder}_${this.vm.doubleTapToEdit}`)
+    }
+    .width('100%')
+    .borderRadius(20)
+    .backgroundColor($r('app.color.design_surface_solid'))
+    .border({ width: 1, color: $r('app.color.design_stroke') })
+    .clip(true)
+  }
+
+  /** 阅读与编辑偏好入口。 */
+  @Computed
+  get morePrefEntries(): DesignMoreEntry[] {
+    return [
+      new DesignMoreEntry('m_appearance', $r('app.string.design_more_appearance'),
+        this.appearanceSummaryLabel(), $r('sys.symbol.paintpalette')),
+      new DesignMoreEntry('m_editor', $r('app.string.settings_editor_section'),
+        this.editorSummaryLabel(), $r('sys.symbol.square_and_pencil'))
+    ];
+  }
+
+  /** 更多页卡片 4：独立收尾「关于」白卡。 */
+  @Builder
+  moreAboutGroupCard() {
+    Column() {
+      this.moreListRow(new DesignMoreEntry('m_about', $r('app.string.design_more_about'),
+        this.aboutSummaryLabel(), $r('sys.symbol.info_circle')))
+    }
+    .width('100%')
+    .margin({ top: 18 })
+    .borderRadius(20)
+    .backgroundColor($r('app.color.design_surface_solid'))
+    .border({ width: 1, color: $r('app.color.design_stroke') })
+    .clip(true)
   }
 
   /** 生成「更多 -> WebDAV 同步」卡片的实时状态副标题。 */
@@ -3370,6 +3450,29 @@ struct DesignIndex {
     return $r('app.string.design_more_appearance_value_system', this.vm.fontSize);
   }
 
+  /** 生成「编辑与新建」列表项的当前配置摘要。 */
+  private editorSummaryLabel(): Resource {
+    const tapOn: boolean = this.vm.doubleTapToEdit;
+    if (this.vm.newNoteLocationMode === 'current') {
+      return tapOn ? $r('app.string.design_more_editor_sub_current_on') :
+        $r('app.string.design_more_editor_sub_current_off');
+    }
+    if (this.vm.newNoteLocationMode === 'folder' && this.vm.newNoteFolder.length > 0) {
+      return tapOn ? $r('app.string.design_more_editor_sub_folder_on', this.vm.newNoteFolder) :
+        $r('app.string.design_more_editor_sub_folder_off', this.vm.newNoteFolder);
+    }
+    return tapOn ? $r('app.string.design_more_editor_sub_root_on') :
+      $r('app.string.design_more_editor_sub_root_off');
+  }
+
+  /** 生成「关于」列表项的版本号摘要。 */
+  private aboutSummaryLabel(): Resource {
+    if (this.appVersionName.length > 0) {
+      return $r('app.string.design_more_about_version_sub', this.appVersionName);
+    }
+    return $r('app.string.design_more_about_sub');
+  }
+
   @Builder
   moreListRow(entry: DesignMoreEntry) {
     Row({ space: 12 }) {
@@ -3390,9 +3493,13 @@ struct DesignIndex {
           .fontSize(15)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.design_text_primary'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
         Text(entry.sub)
           .fontSize(12)
           .fontColor($r('app.color.design_text_secondary'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
@@ -4270,12 +4377,22 @@ struct DesignIndex {
       });
       return;
     }
+    if (keyId === 'm_backup') {
+      this.openSettingsSheet(SettingsSheetMode.MAINTENANCE);
+      return;
+    }
+    if (keyId === 'm_trash') {
+      DesignMotion.animateSheet(this.getUIContext(), () => {
+        this.showHomeTrashSheet = true;
+      });
+      return;
+    }
     if (keyId === 'm_appearance') {
       this.openSettingsSheet(SettingsSheetMode.APPEARANCE);
       return;
     }
-    if (keyId === 'm_backup') {
-      this.openSettingsSheet(SettingsSheetMode.MAINTENANCE);
+    if (keyId === 'm_editor') {
+      this.openSettingsSheet(SettingsSheetMode.EDITOR);
       return;
     }
     if (keyId === 'm_about') {

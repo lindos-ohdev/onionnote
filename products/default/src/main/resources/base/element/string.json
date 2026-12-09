@@ -82,7 +82,7 @@
     },
     {
       "name": "about_copyright",
-      "value": "© 2026 3586135 · MIT License"
+      "value": "© 2026 lindos-ohdev · MIT License"
     },
     {
       "name": "sync_title",
@@ -1077,10 +1077,6 @@
       "value": "当前文件夹暂无子目录或笔记"
     },
     {
-      "name": "more_vault_current",
-      "value": "当前仓库：%s · 切换与导入导出"
-    },
-    {
       "name": "timeline_month_fmt",
       "value": "%d月"
     },
@@ -1743,6 +1739,62 @@
     {
       "name": "settings_double_tap_edit_desc",
       "value": "阅读态双击正文区域直接进入编辑模式"
+    },
+    {
+      "name": "design_more_section_create",
+      "value": "快捷创作"
+    },
+    {
+      "name": "design_more_section_vault",
+      "value": "当前仓库 · %s"
+    },
+    {
+      "name": "design_more_section_prefs",
+      "value": "阅读与编辑"
+    },
+    {
+      "name": "design_more_vaults_sub",
+      "value": "共 %d 个仓库 · 切换或新建"
+    },
+    {
+      "name": "design_more_trash_sub",
+      "value": "查看、恢复或清空已删笔记"
+    },
+    {
+      "name": "design_more_editor_sub_root_on",
+      "value": "新建至根目录 · 双击编辑已开启"
+    },
+    {
+      "name": "design_more_editor_sub_root_off",
+      "value": "新建至根目录 · 双击编辑未开启"
+    },
+    {
+      "name": "design_more_editor_sub_current_on",
+      "value": "新建至当前目录 · 双击编辑已开启"
+    },
+    {
+      "name": "design_more_editor_sub_current_off",
+      "value": "新建至当前目录 · 双击编辑未开启"
+    },
+    {
+      "name": "design_more_editor_sub_folder_on",
+      "value": "新建至 %s · 双击编辑已开启"
+    },
+    {
+      "name": "design_more_editor_sub_folder_off",
+      "value": "新建至 %s · 双击编辑未开启"
+    },
+    {
+      "name": "design_more_about_version_sub",
+      "value": "v%s · 开源与隐私"
+    },
+    {
+      "name": "settings_editor_vault_section",
+      "value": "新建笔记 · %s"
+    },
+    {
+      "name": "settings_editor_interaction_section",
+      "value": "阅读与编辑交互"
     }
   ]
 }

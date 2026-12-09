@@ -7,13 +7,14 @@ export enum SettingsSheetMode {
   NONE = -1,
   APPEARANCE = 0,
   MAINTENANCE = 1,
-  ABOUT = 2
+  ABOUT = 2,
+  EDITOR = 3
 }
 
 /**
  * Material 3 偏好与维护浮层（融合鸿蒙原生分组白底卡片 + 内缩分割线设计）：
- * 按 mode 单一职责呈现「外观与阅读」（字号 / 主题 / 关于）或「备份与维护」（重建索引 / 本地快照），
- * 不再重复堆叠仓库管理与同步设置，避免嵌套弹窗。
+ * 按 mode 单一职责呈现「外观与阅读」（字号 / 主题）、「编辑与新建」（默认新建位置 / 双击编辑）、
+ * 「备份与维护」（重建索引 / 本地快照）或「关于」，避免嵌套弹窗与职责膨胀。
  */
 @ComponentV2
 export struct SettingsSheet {
@@ -63,9 +64,7 @@ export struct SettingsSheet {
 
       Column() {
         Row() {
-          Text(this.mode === SettingsSheetMode.MAINTENANCE ?
-            $r('app.string.design_more_backup') : (this.mode === SettingsSheetMode.ABOUT ?
-              $r('app.string.design_more_about') : $r('app.string.design_more_appearance')))
+          Text(this.sheetTitle())
             .fontSize(20)
             .fontWeight(FontWeight.Bold)
             .fontColor($r('app.color.design_text_primary'))
@@ -161,7 +160,7 @@ export struct SettingsSheet {
                     this.themeChip($r('app.string.settings_theme_dark'),
                       ConfigurationConstant.ColorMode.COLOR_MODE_DARK)
                   }
-                }
+              }
               .width('100%')
               .alignItems(VerticalAlign.Center)
             }
@@ -170,8 +169,8 @@ export struct SettingsSheet {
             .borderRadius(20)
             .backgroundColor($r('app.color.design_surface_solid'))
             .border({ width: 1, color: $r('app.color.design_stroke') })
-
-            this.sectionLabel($r('app.string.settings_editor_section'))
+          } else if (this.mode === SettingsSheetMode.EDITOR) {
+            this.sectionLabel($r('app.string.settings_editor_vault_section', this.vm.currentVault.name))
 
             Column() {
               Text($r('app.string.settings_new_note_location'))
@@ -248,11 +247,16 @@ export struct SettingsSheet {
                   .margin({ top: 4 })
                 }
               }
+            }
+            .width('100%')
+            .padding(16)
+            .borderRadius(20)
+            .backgroundColor($r('app.color.design_surface_solid'))
+            .border({ width: 1, color: $r('app.color.design_stroke') })
 
-              Divider()
-                .color($r('app.color.design_divider'))
-                .margin({ top: 12, bottom: 12 })
+            this.sectionLabel($r('app.string.settings_editor_interaction_section'))
 
+            Column() {
               Row({ space: 10 }) {
                 Column({ space: 3 }) {
                   Text($r('app.string.settings_double_tap_edit'))
@@ -484,6 +488,19 @@ export struct SettingsSheet {
       .onClick(() => {
         this.vm.setThemeMode(mode);
       })
+  }
+
+  private sheetTitle(): Resource {
+    if (this.mode === SettingsSheetMode.MAINTENANCE) {
+      return $r('app.string.design_more_backup');
+    }
+    if (this.mode === SettingsSheetMode.ABOUT) {
+      return $r('app.string.design_more_about');
+    }
+    if (this.mode === SettingsSheetMode.EDITOR) {
+      return $r('app.string.settings_editor_section');
+    }
+    return $r('app.string.design_more_appearance');
   }
 
   /** 分组标题。 */
