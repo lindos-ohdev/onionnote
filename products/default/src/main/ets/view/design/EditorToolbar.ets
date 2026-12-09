@@ -49,6 +49,8 @@ const TOOLBAR_CHIPS: ToolbarChipSpec[] = [
   new ToolbarChipSpec(ChipKind.FORMAT, 'bullet', '-', $r('app.string.toolbar_a11y_bullet'), '- ', 13),
   new ToolbarChipSpec(ChipKind.FORMAT, 'ordered', '1.', $r('app.string.toolbar_a11y_ordered'), '1. ', 12),
   new ToolbarChipSpec(ChipKind.FORMAT, 'task', $r('app.string.toolbar_task'), $r('app.string.toolbar_a11y_task'), '- [ ] ', 11),
+  new ToolbarChipSpec(ChipKind.FORMAT, 'indent', 'Tab', $r('app.string.toolbar_a11y_indent'), 'indent', 11),
+  new ToolbarChipSpec(ChipKind.FORMAT, 'outdent', '⇧Tab', $r('app.string.toolbar_a11y_outdent'), 'outdent', 11),
   new ToolbarChipSpec(ChipKind.FORMAT, 'hr', '—', $r('app.string.toolbar_a11y_hr'), '---\n', 13),
   new ToolbarChipSpec(ChipKind.DIVIDER, 'div_block', '', $r('app.string.toolbar_a11y_bold'), '', 12),
   new ToolbarChipSpec(ChipKind.UNDO, 'undo', '↶', $r('app.string.toolbar_a11y_undo'), '', 14),

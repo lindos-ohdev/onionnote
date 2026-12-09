@@ -375,6 +375,21 @@ export struct EditorPane {
                     this.lastSourceCaret = start;
                   }
                 })
+                .onKeyPreIme((event: KeyEvent): boolean => {
+                  if (event.keyCode === 2049) {
+                    if (event.type === KeyType.Down) {
+                      let shift: boolean = false;
+                      try {
+                        shift = event.getModifierKeyState !== undefined && event.getModifierKeyState(['Shift']);
+                      } catch (_err) {
+                        shift = false;
+                      }
+                      this.insertFormat(shift ? 'outdent' : 'indent');
+                    }
+                    return true;
+                  }
+                  return false;
+                })
                 .transition(DesignMotion.contentSlideTransition())
             } else {
               WysiwygEditor({
@@ -542,6 +557,15 @@ export struct EditorPane {
           .onTouch((event: TouchEvent) => {
             this.onContentTouch(event);
           })
+          .parallelGesture(
+            TapGesture({ count: 2 })
+              .onAction((): void => {
+                if (this.vm.doubleTapToEdit && !this.vm.editMode && !this.vm.isExternalMode &&
+                  this.vm.selectedPath.length > 0 && !this.readingSelecting) {
+                  this.vm.startEdit();
+                }
+              })
+          )
           .transition(DesignMotion.contentSlideTransition())
         }
       }
@@ -1133,6 +1157,17 @@ export struct EditorPane {
       this.replaceEditorText(edit.text, edit.selEnd);
       return;
     }
+    if (syntax === 'indent' || syntax === 'outdent') {
+      const selStart: number = this.sourceSelEnd > this.sourceSelStart ? this.sourceSelStart : caret;
+      const selEnd: number = this.sourceSelEnd > this.sourceSelStart ? this.sourceSelEnd : caret;
+      const edit: SourceTextEdit = SourceFormatActions.indentSelection(
+        this.vm.draftBuffer, selStart, selEnd, syntax === 'indent' ? 1 : -1);
+      if (edit.text !== this.vm.draftBuffer) {
+        this.pushToolbarUndoSnapshot();
+        this.replaceEditorText(edit.text, edit.selStart, edit.selEnd);
+      }
+      return;
+    }
     if (SourceFormatActions.isInlineMark(syntax)) {
       const edit: SourceTextEdit | null = this.sourceSelEnd > this.sourceSelStart
         ? SourceFormatActions.wrapInlineSelection(this.vm.draftBuffer, this.sourceSelStart,
@@ -1226,7 +1261,7 @@ export struct EditorPane {
   }
 
   /** 用控制器整体替换编辑器内容，并同步草稿缓冲区。 */
-  private replaceEditorText(text: string, caret: number): void {
+  private replaceEditorText(text: string, caret: number, selEnd?: number): void {
     const current: string = this.vm.draftBuffer;
     this.expectedText = text;
     // 程序化写入期间屏蔽 onChange：delete + add 会产生中间空串回调，
@@ -1238,7 +1273,7 @@ export struct EditorPane {
     if (text.length > 0) {
       this.textEditorController.addText(text, { offset: 0 });
     }
-    this.textEditorController.setTextSelection(caret, caret);
+    this.textEditorController.setTextSelection(caret, selEnd !== undefined ? selEnd : caret);
     this.vm.updateDraft(text);
     this.programmaticEdit = false;
   }

@@ -788,7 +788,7 @@ export class WysiwygCodec {
     const trimmed: string = indentMatch !== null ? indentMatch[2].trimEnd() : raw.trim();
     const indent: number = Math.min(4, Math.floor(spaces / 2));
 
-    const taskMatch: RegExpExecArray | null = /^([-*+])\s+\[([ xX])\](?:\s+(.*))?$/.exec(trimmed);
+    const taskMatch: RegExpExecArray | null = /^([-*+])\s+\[([ xX])\](?:[ \t](.*))?$/.exec(trimmed);
     if (taskMatch !== null) {
       const p: WysiwygParagraph = new WysiwygParagraph();
       p.kind = WysiwygBlockKind.TASK;
@@ -800,17 +800,18 @@ export class WysiwygCodec {
       return p;
     }
 
-    const ulMatch: RegExpExecArray | null = /^([-*+])\s+(.*)$/.exec(trimmed);
+    const ulMatch: RegExpExecArray | null = /^([-*+])(?:[ \t](.*))?$/.exec(trimmed);
     if (ulMatch !== null) {
       const p: WysiwygParagraph = new WysiwygParagraph();
       p.kind = WysiwygBlockKind.BULLET;
       p.indent = indent;
       p.bulletChar = ulMatch[1];
-      p.inlines = WysiwygCodec.parseInlines(ulMatch[2]);
+      const ulBody: string = ulMatch[2] !== undefined ? ulMatch[2] : '';
+      p.inlines = WysiwygCodec.parseInlines(ulBody);
       return p;
     }
 
-    const olMatch: RegExpExecArray | null = /^(\d+)([.)])\s+(.*)$/.exec(trimmed);
+    const olMatch: RegExpExecArray | null = /^(\d+)([.)])(?:[ \t](.*))?$/.exec(trimmed);
     if (olMatch !== null) {
       const p: WysiwygParagraph = new WysiwygParagraph();
       p.kind = WysiwygBlockKind.ORDERED;
@@ -818,7 +819,8 @@ export class WysiwygCodec {
       const ord: number = Number(olMatch[1]);
       p.ordinal = Number.isNaN(ord) ? 1 : ord;
       p.orderedDelimiter = olMatch[2];
-      p.inlines = WysiwygCodec.parseInlines(olMatch[3]);
+      const olBody: string = olMatch[3] !== undefined ? olMatch[3] : '';
+      p.inlines = WysiwygCodec.parseInlines(olBody);
       return p;
     }
     return null;

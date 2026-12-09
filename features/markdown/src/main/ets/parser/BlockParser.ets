@@ -171,7 +171,8 @@ export class BlockParser {
       if (!trimmed.startsWith('>')) {
         break;
       }
-      body.push(trimmed.substring(1).trim());
+      const afterQuote: string = trimmed.substring(1);
+      body.push((afterQuote.startsWith(' ') ? afterQuote.substring(1) : afterQuote).trimEnd());
       index++;
     }
     let content: string = body.join('\n');
@@ -223,7 +224,8 @@ export class BlockParser {
         }
         break;
       }
-      const match: RegExpExecArray | null = /^([-*+]|\d+[.)])\s+(.*)$/.exec(trimmed);
+      const lineNoEnd: string = raw.trimStart().trimEnd();
+      const match: RegExpExecArray | null = /^([-*+]|\d+[.)])(?:[ \t](.*))?$/.exec(lineNoEnd);
       if (match === null) {
         // 软换行懒续行：非空、非新块起始、非表格行的普通文本并入上一项
         // （修复前会在此断开列表，把列表项的后半段渲染成独立段落）。
@@ -268,7 +270,7 @@ export class BlockParser {
       }
       item.lineNumber = this.lineOffset + index;
       item.rawLine = raw;
-      let content: string = match[2];
+      let content: string = match[2] !== undefined ? match[2] : '';
       if (content.startsWith('[ ] ') || content.startsWith('[x] ') || content.startsWith('[X] ') ||
         content === '[ ]' || content === '[x]' || content === '[X]') {
         item.isTask = true;
@@ -389,7 +391,7 @@ export class BlockParser {
       if (body.length > 0 && this.isBlockStart(trimmed)) {
         break;
       }
-      body.push(trimmed);
+      body.push(lines[index].trimEnd());
       index++;
     }
     block.type = MdBlockType.PARAGRAPH;
@@ -506,7 +508,7 @@ export class BlockParser {
   }
 
   private isListItem(trimmed: string): boolean {
-    return /^([-*+]|\d+[.)])\s+/.test(trimmed);
+    return /^([-*+]|\d+[.)])(?:\s+|$)/.test(trimmed);
   }
 
   private isTableDelimiter(trimmed: string): boolean {

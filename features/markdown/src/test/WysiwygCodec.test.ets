@@ -414,5 +414,21 @@ export default function wysiwygCodecTest() {
       const out: string = WysiwygCodec.serialize(WysiwygCodec.parse(md));
       expect(out).assertEqual(md);
     });
+
+    it('roundTripsEmptyListItemsAndExtraSpaces', 0, () => {
+      const emptyListMd: string = '- \n1. ';
+      const doc: WysiwygDocument = WysiwygCodec.parse(emptyListMd);
+      expect(doc.paragraphs.length).assertEqual(2);
+      expect(doc.paragraphs[0].kind).assertEqual(WysiwygBlockKind.BULLET);
+      expect(doc.paragraphs[1].kind).assertEqual(WysiwygBlockKind.ORDERED);
+      expect(WysiwygCodec.serialize(doc)).assertEqual(emptyListMd);
+
+      const spacedMd: string = '  保留前导与  双空格\n\n-   保留列表后空格';
+      const spacedDoc: WysiwygDocument = WysiwygCodec.parse(spacedMd);
+      expect(spacedDoc.paragraphs[0].inlines[0].text).assertEqual('  保留前导与  双空格');
+      expect(spacedDoc.paragraphs[1].kind).assertEqual(WysiwygBlockKind.BULLET);
+      expect(spacedDoc.paragraphs[1].inlines[0].text).assertEqual('  保留列表后空格');
+      expect(WysiwygCodec.serialize(spacedDoc)).assertEqual(spacedMd);
+    });
   });
 }

@@ -297,8 +297,16 @@ export struct WysiwygEditor {
           })
           .onKeyPreIme((event: KeyEvent): boolean => {
             if (event.keyCode === 2049) {
-              if (event.type === KeyType.Down && this.engine.handleTabKey()) {
-                this.dispatchCompletion(null);
+              if (event.type === KeyType.Down) {
+                let shift: boolean = false;
+                try {
+                  shift = event.getModifierKeyState !== undefined && event.getModifierKeyState(['Shift']);
+                } catch (_err) {
+                  shift = false;
+                }
+                if (this.engine.handleTabKey(shift)) {
+                  this.dispatchCompletion(null);
+                }
               }
               return true;
             }

@@ -416,16 +416,20 @@ export class WysiwygEditorEngine {
     }
   }
 
-  /** Tab 键快捷键处理：处于未闭合/编辑态 [[...]] 中时立刻收尾转为可点双链。 */
-  public handleTabKey(): boolean {
+  /** Tab / Shift+Tab 键快捷键处理：无 Shift 时优先收尾 [[...]] 双链，其余执行缩进/反缩进。 */
+  public handleTabKey(shiftPressed: boolean = false): boolean {
     if (!this.ready) {
       return false;
     }
     const caret: number = this.safeCaret();
-    if (this.tryFinalizeWikiAround(caret, true)) {
+    if (!shiftPressed && this.tryFinalizeWikiAround(caret, true)) {
       return true;
     }
-    return false;
+    this.pushUndoNow();
+    if (this.indentActiveLines(shiftPressed ? -1 : 1)) {
+      this.emitImmediateChange();
+    }
+    return true;
   }
 
   /** 输入前关键路径：零全篇扫描！处理分割线拦截、Tab 收尾、右中括号越过与快速撤销快照。 */
@@ -1008,6 +1012,18 @@ export class WysiwygEditorEngine {
     if (action === 'task' || action === '- [ ] ') {
       this.toggleBlockKind(WysiwygBlockKind.TASK);
       this.emitImmediateChange();
+      return;
+    }
+    if (action === 'indent') {
+      if (this.indentActiveLines(1)) {
+        this.emitImmediateChange();
+      }
+      return;
+    }
+    if (action === 'outdent') {
+      if (this.indentActiveLines(-1)) {
+        this.emitImmediateChange();
+      }
       return;
     }
     if (action === 'quote' || action === '> ') {
@@ -2372,6 +2388,128 @@ export class WysiwygEditorEngine {
     this.applyTypingStyleForCaret(startIdx, selStart, text);
     this.emitActiveKind();
     this.emitFormatStateAtCaret(selStart, text);
+  }
+
+  /** 对当前选区或光标所在行执行缩进/反缩进（列表调整层级，普通段/代码块调整行首/光标空格）。 */
+  public indentActiveLines(delta: number): boolean {
+    if (!this.ready) {
+      return false;
+    }
+    const text: string = this.prevPlainText;
+    this.syncMetaCountToPlainText(text);
+    const sel: RichEditorSelection = this.richController.getSelection();
+    const rawStart: number = sel.selection[0] >= 0 ? sel.selection[0] : this.safeCaret();
+    const rawEnd: number = sel.selection[1] >= 0 ? sel.selection[1] : rawStart;
+    const selStart: number = Math.max(0, Math.min(text.length, rawStart));
+    const selEnd: number = Math.max(selStart, Math.min(text.length, rawEnd));
+    const startIdx: number = WysiwygTriggers.countNewlines(text, 0, selStart);
+    const endProbe: number = selEnd > selStart && text.charAt(selEnd - 1) === '\n' ? selEnd - 1 : selEnd;
+    const endIdx: number = WysiwygTriggers.countNewlines(text, 0, endProbe);
+
+    const colors: WysiwygThemeColors = WysiwygStyleHelper.resolveThemeColors(this.resMgr);
+    if (delta > 0 && selStart === selEnd && startIdx >= 0 && startIdx < this.metas.length) {
+      const single: WysiwygParagraph = this.metas[startIdx];
+      const range: [number, number] = WysiwygTriggers.lineRange(text, startIdx);
+      if ((single.kind === WysiwygBlockKind.PARAGRAPH || single.kind === WysiwygBlockKind.CODE) &&
+        selStart > range[0]) {
+        const style: RichEditorTextStyle = WysiwygStyleHelper.buildDefaultTextStyle(
+          single, this.fontSize, colors);
+        const nextText: string = `${text.substring(0, selStart)}  ${text.substring(selStart)}`;
+        this.expectedProgrammaticText = nextText;
+        this.richController.addTextSpan('  ', { offset: selStart, style: style });
+        this.prevPlainText = nextText;
+        const nextCaret: number = selStart + 2;
+        this.lastCaretOffset = nextCaret;
+        this.richController.setCaretOffset(nextCaret);
+        return true;
+      }
+    }
+
+    let working: string = text;
+    let nextStart: number = selStart;
+    let nextEnd: number = selEnd;
+    let changed: boolean = false;
+    const listTouched: number[] = [];
+
+    for (let i: number = endIdx; i >= startIdx; i--) {
+      if (i < 0 || i >= this.metas.length) {
+        continue;
+      }
+      const m: WysiwygParagraph = this.metas[i];
+      if (m.kind === WysiwygBlockKind.TABLE || m.kind === WysiwygBlockKind.IMAGE ||
+        m.kind === WysiwygBlockKind.HR) {
+        continue;
+      }
+      if (m.kind === WysiwygBlockKind.BULLET || m.kind === WysiwygBlockKind.ORDERED ||
+        m.kind === WysiwygBlockKind.TASK) {
+        const nextIndent: number = Math.max(0, Math.min(4, m.indent + delta));
+        if (nextIndent !== m.indent) {
+          m.indent = nextIndent;
+          listTouched.push(i);
+          changed = true;
+        }
+        continue;
+      }
+      if (m.kind === WysiwygBlockKind.PARAGRAPH || m.kind === WysiwygBlockKind.CODE) {
+        const range: [number, number] = WysiwygTriggers.lineRange(working, i);
+        if (delta > 0) {
+          const style: RichEditorTextStyle = WysiwygStyleHelper.buildDefaultTextStyle(
+            m, this.fontSize, colors);
+          working = `${working.substring(0, range[0])}  ${working.substring(range[0])}`;
+          this.expectedProgrammaticText = working;
+          this.richController.addTextSpan('  ', { offset: range[0], style: style });
+          if (i === startIdx && nextStart >= range[0]) {
+            nextStart += 2;
+          }
+          if (nextEnd >= range[0]) {
+            nextEnd += 2;
+          }
+          changed = true;
+        } else {
+          const lineText: string = working.substring(range[0], range[1]);
+          let removeLen: number = 0;
+          if (lineText.startsWith('\t')) {
+            removeLen = 1;
+          } else {
+            while (removeLen < 2 && removeLen < lineText.length && lineText.charAt(removeLen) === ' ') {
+              removeLen++;
+            }
+          }
+          if (removeLen > 0) {
+            working = `${working.substring(0, range[0])}${working.substring(range[0] + removeLen)}`;
+            this.expectedProgrammaticText = working;
+            this.richController.deleteSpans({ start: range[0], end: range[0] + removeLen });
+            if (i === startIdx && nextStart > range[0]) {
+              nextStart = Math.max(range[0], nextStart - Math.min(removeLen, nextStart - range[0]));
+            }
+            if (nextEnd > range[0]) {
+              nextEnd = Math.max(range[0], nextEnd - Math.min(removeLen, nextEnd - range[0]));
+            }
+            changed = true;
+          }
+        }
+      }
+    }
+
+    this.prevPlainText = working;
+    for (let k: number = listTouched.length - 1; k >= 0; k--) {
+      const idx: number = listTouched[k];
+      this.applyParagraphVisualStyle(idx, working);
+      if (this.metas[idx].kind === WysiwygBlockKind.ORDERED) {
+        this.renumberOrderedFrom(idx, working);
+      }
+    }
+    if (changed) {
+      if (selStart === selEnd) {
+        this.lastCaretOffset = nextStart;
+        this.richController.setCaretOffset(nextStart);
+      } else {
+        this.richController.setSelection(nextStart, nextEnd);
+      }
+      this.emitActiveKind();
+      this.emitFormatStateAtCaret(nextStart, working);
+    }
+    return changed;
   }
 
   private toggleHeadingLevel(targetLevel: number): void {

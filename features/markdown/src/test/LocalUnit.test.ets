@@ -773,5 +773,24 @@ export default function markdownParserTest() {
       expect(MdBlockSpacing.topGap(doc.blocks[0], doc.blocks[1], 16)).assertEqual(0);
       expect(MdBlockSpacing.topGap(doc.blocks[1], doc.blocks[2], 16)).assertEqual(0);
     });
+
+    it('parsesEmptyListItemsAndPreservesSpaces', 0, () => {
+      // 空列表项 `- ` / `-` / `1. ` 必须解析为 LIST，不得退化为字面 `-` 段落。
+      const emptyBullets = MarkdownParser.parse('- \n-\n\n正文\n\n1. ');
+      expect(emptyBullets.blocks.length).assertEqual(3);
+      expect(emptyBullets.blocks[0].type).assertEqual(MdBlockType.LIST);
+      expect(emptyBullets.blocks[0].items.length).assertEqual(2);
+      expect(emptyBullets.blocks[1].type).assertEqual(MdBlockType.PARAGRAPH);
+      expect(emptyBullets.blocks[2].type).assertEqual(MdBlockType.LIST);
+      expect(emptyBullets.blocks[2].ordered).assertTrue();
+      expect(emptyBullets.blocks[2].items.length).assertEqual(1);
+
+      // 段落行首/行内空格与列表/引用引导空格之后的多余空格必须保留。
+      const spaced = MarkdownParser.parse('  前导空格  中间空格\n\n-   多项空格\n\n>   引用多空格');
+      expect(spaced.blocks.length).assertEqual(3);
+      expect(spaced.blocks[0].inlines[0].text).assertEqual('  前导空格  中间空格');
+      expect(spaced.blocks[1].items[0].inlines[0].text).assertEqual('  多项空格');
+      expect(spaced.blocks[2].inlines[0].text).assertEqual('  引用多空格');
+    });
   });
 }

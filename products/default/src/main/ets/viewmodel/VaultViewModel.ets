@@ -131,6 +131,11 @@ export class VaultViewModel {
   @Trace templateFolder: string = TemplateEngine.TEMPLATES_DIR;
   @Trace templateDateFormat: string = TemplateEngine.DEFAULT_DATE_FORMAT;
   @Trace templateTimeFormat: string = TemplateEngine.DEFAULT_TIME_FORMAT;
+  /** 新建笔记默认位置模式（root / current / folder）与指定子目录（按仓库隔离）。 */
+  @Trace newNoteLocationMode: string = 'root';
+  @Trace newNoteFolder: string = '';
+  /** 阅读态双击正文快速进入编辑模式开关。 */
+  @Trace doubleTapToEdit: boolean = false;
 
   /** 反向链接面板增强：未链接提及。 */
   @Trace unlinked: UnlinkedMention[] = [];
@@ -305,6 +310,115 @@ export class VaultViewModel {
     await this.writePref('themeMode', mode);
   }
 
+  /** 更新阅读态双击正文快速编辑开关并持久化。 */
+  public async setDoubleTapToEdit(enabled: boolean): Promise<void> {
+    this.doubleTapToEdit = enabled;
+    await this.writePref('doubleTapToEdit', enabled);
+  }
+
+  /** 净化新建笔记目录相对路径（先于 normalize 校验 `..` 逃逸与隐藏目录）。 */
+  public static sanitizeRelativeFolder(folder: string): string {
+    const rawSlash: string = folder.trim().replace(/\\/g, '/');
+    if (rawSlash.length === 0) {
+      return '';
+    }
+    const rawSegments: string[] = rawSlash.split('/');
+    for (const seg of rawSegments) {
+      if (seg === '..') {
+        return '';
+      }
+    }
+    let cleaned: string = VaultPath.normalize(rawSlash);
+    while (cleaned.endsWith('/')) {
+      cleaned = cleaned.substring(0, cleaned.length - 1);
+    }
+    if (cleaned.length === 0 || cleaned === '.') {
+      return '';
+    }
+    const segments: string[] = cleaned.split('/');
+    if (segments[0] === 'conflicts') {
+      return '';
+    }
+    for (const seg of segments) {
+      if (seg.length === 0 || seg.startsWith('.')) {
+        return '';
+      }
+    }
+    return cleaned;
+  }
+
+  /** 加载指定仓库的新建笔记默认位置设置（异步返回前校验当前仓库未切换）。 */
+  private async loadNewNoteSettings(vault: VaultInfo): Promise<void> {
+    const targetVaultId: number = vault.id;
+    const context: common.Context | null = this.context;
+    if (context === null || targetVaultId < 0) {
+      this.newNoteLocationMode = 'root';
+      this.newNoteFolder = '';
+      return;
+    }
+    const rawMode: string = await this.readStringPref(
+      context, `newNoteLocationMode_${targetVaultId}`, 'root');
+    const rawFolder: string = await this.readStringPref(
+      context, `newNoteFolder_${targetVaultId}`, '');
+    if (this.currentVault.id !== targetVaultId) {
+      return;
+    }
+    this.newNoteLocationMode = (rawMode === 'current' || rawMode === 'folder') ? rawMode : 'root';
+    this.newNoteFolder = VaultViewModel.sanitizeRelativeFolder(rawFolder);
+  }
+
+  /** 更新当前仓库新建笔记默认位置设置并按仓库隔离持久化。 */
+  public async setNewNoteLocation(mode: string, folder?: string): Promise<void> {
+    const nextMode: string = (mode === 'current' || mode === 'folder') ? mode : 'root';
+    const nextFolder: string = folder !== undefined
+      ? VaultViewModel.sanitizeRelativeFolder(folder)
+      : this.newNoteFolder;
+    this.newNoteLocationMode = nextMode;
+    this.newNoteFolder = nextFolder;
+    const vaultId: number = this.currentVault.id;
+    if (vaultId < 0) {
+      return;
+    }
+    await this.writePref(`newNoteLocationMode_${vaultId}`, nextMode);
+    await this.writePref(`newNoteFolder_${vaultId}`, nextFolder);
+  }
+
+  /** 解析当前生效的新建笔记目录：显式指定优先，否则按仓库默认位置规则解析。 */
+  public resolveNewNoteFolder(explicitFolder: string = ''): string {
+    if (explicitFolder.length > 0) {
+      return explicitFolder;
+    }
+    if (this.newNoteLocationMode === 'current' && this.selectedPath.length > 0) {
+      return VaultPath.dirname(this.selectedPath);
+    }
+    if (this.newNoteLocationMode === 'folder') {
+      return VaultViewModel.sanitizeRelativeFolder(this.newNoteFolder);
+    }
+    return '';
+  }
+
+  /** 列出当前仓库所有可见子目录相对路径（供设置页快捷选择）。 */
+  public listAllFolders(): string[] {
+    const folders: string[] = [];
+    this.collectFoldersFromNodes(this.tree, folders);
+    folders.sort();
+    return folders;
+  }
+
+  private collectFoldersFromNodes(nodes: FileNode[], out: string[]): void {
+    for (const node of nodes) {
+      if (!node.isDir || node.name.startsWith('.') || node.path === 'conflicts') {
+        continue;
+      }
+      if (!out.includes(node.path)) {
+        out.push(node.path);
+      }
+      if (node.children.length > 0) {
+        this.collectFoldersFromNodes(node.children, out);
+      }
+    }
+  }
+
   private applyThemeMode(mode: number): void {
     const context: common.Context | null = this.context;
     if (context === null) {
@@ -337,6 +451,10 @@ export class VaultViewModel {
         this.themeMode = theme;
         this.applyThemeMode(theme);
       }
+      const dblTap: preferences.ValueType = await store.get('doubleTapToEdit', false);
+      if (typeof dblTap === 'boolean') {
+        this.doubleTapToEdit = dblTap;
+      }
     } catch (error) {
       LOG.error('load preferences failed');
     }
@@ -368,6 +486,7 @@ export class VaultViewModel {
       ExtensionBridge.saveActiveVaultId(this.context, vault.id);
     }
     this.loadTemplateSettings(vault);
+    await this.loadNewNoteSettings(vault);
     await this.refreshTree();
     try {
       await this.ensureIndexed(vault);
@@ -1497,7 +1616,14 @@ export class VaultViewModel {
       names.push(safe);
     }
     const joined: string = names.join('/');
-    const path: string = joined.endsWith('.md') ? joined : `${joined}.md`;
+    const basePath: string = joined.endsWith('.md') ? joined : `${joined}.md`;
+    let path: string = basePath;
+    if (!title.includes('/')) {
+      const defaultFolder: string = this.resolveNewNoteFolder('');
+      if (defaultFolder.length > 0) {
+        path = `${defaultFolder}/${basePath}`;
+      }
+    }
     // 已存在同名笔记：直接打开，绝不覆盖用户已有内容。
     const existing: NoteRow | null = await NoteDao.findByPath(context, this.currentVault.id, path);
     if (existing !== null) {
@@ -2618,17 +2744,19 @@ export class VaultViewModel {
     const stamp: string = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}` +
       `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
     const title: string = `未命名-${stamp}`;
+    const targetFolder: string = this.resolveNewNoteFolder(folder);
     if (folder.length === 0) {
-      // 根目录存在默认模板时套用模板。
+      // 未显式指定目录时若存在默认模板则套用模板，落到解析后的默认位置。
       const template: string = await this.findTemplate(['默认', 'default', 'Default', '笔记']);
       if (template.length > 0) {
-        await this.createNoteWithTemplate(template, title);
+        await this.createNoteWithTemplate(template, title, targetFolder);
         return;
       }
-    } else if (!this.expandedPaths.includes(folder)) {
-      this.expandedPaths.push(folder);
     }
-    const path: string = folder.length > 0 ? `${folder}/${title}.md` : `${title}.md`;
+    if (targetFolder.length > 0 && !this.expandedPaths.includes(targetFolder)) {
+      this.expandedPaths.push(targetFolder);
+    }
+    const path: string = targetFolder.length > 0 ? `${targetFolder}/${title}.md` : `${title}.md`;
     await manager.writeNote(this.currentVault, path, '');
     await manager.refreshNote(this.currentVault, path);
     await this.refreshTree();
@@ -2785,7 +2913,8 @@ export class VaultViewModel {
     const rawTitle: string = title.trim().length > 0
       ? title.trim()
       : `${VaultPath.basenameWithoutExt(templatePath)}-${TemplateEngine.formatDate(now, 'YYYY-MM-DD')}`;
-    const path: string = manager.uniqueNotePath(this.currentVault, rawTitle, folder);
+    const targetFolder: string = this.resolveNewNoteFolder(folder);
+    const path: string = manager.uniqueNotePath(this.currentVault, rawTitle, targetFolder);
     const finalTitle: string = VaultPath.basenameWithoutExt(path);
     const template: string = await manager.readTemplate(this.currentVault, templatePath);
     const rendered: TemplateRenderResult = TemplateEngine.render(

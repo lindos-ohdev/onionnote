@@ -3,6 +3,7 @@ import { TagRef } from '@ohos/domain';
 import { CompletionCandidate, EditorTextUtils, ListContinuation } from '../main/ets/viewmodel/EditorTextUtils';
 import { SearchViewModel, TagSortMode } from '../main/ets/viewmodel/SearchViewModel';
 import { noteTitleFromPath } from '../main/ets/view/design/NoteActionHelper';
+import { SourceFormatActions, SourceTextEdit } from '../main/ets/viewmodel/SourceFormatActions';
 
 export default function editorTextUtilsTest() {
   describe('EditorTextUtilsTest', () => {
@@ -159,6 +160,31 @@ export default function editorTextUtilsTest() {
       expect(byName[1].tag).assertEqual('beta');
       expect(byName[2].tag).assertEqual('delta');
       expect(byName[3].tag).assertEqual('gamma');
+    });
+
+    it('indentsAndOutdentsSelectionInSourceMode', 0, () => {
+      // 列表行行中按 Tab 在行首增加 2 空格，Shift+Tab 减回去。
+      const listIn: SourceTextEdit = SourceFormatActions.indentSelection('- item', 4, 4, 1);
+      expect(listIn.text).assertEqual('  - item');
+      expect(listIn.selStart).assertEqual(6);
+      const listOut: SourceTextEdit = SourceFormatActions.indentSelection(listIn.text, 6, 6, -1);
+      expect(listOut.text).assertEqual('- item');
+      expect(listOut.selStart).assertEqual(4);
+
+      // 多行选区整体缩进与反缩进（含 \t 与无缩进边界）。
+      const multiIn: SourceTextEdit = SourceFormatActions.indentSelection('alpha\nbeta', 1, 8, 1);
+      expect(multiIn.text).assertEqual('  alpha\n  beta');
+      expect(multiIn.selStart).assertEqual(3);
+      expect(multiIn.selEnd).assertEqual(12);
+      const multiOut: SourceTextEdit = SourceFormatActions.indentSelection('\talpha\nbeta', 2, 10, -1);
+      expect(multiOut.text).assertEqual('alpha\nbeta');
+      expect(multiOut.selStart).assertEqual(1);
+      expect(multiOut.selEnd).assertEqual(9);
+
+      // 普通行行中按 Tab 在光标处插入 2 空格。
+      const midLine: SourceTextEdit = SourceFormatActions.indentSelection('hello world', 5, 5, 1);
+      expect(midLine.text).assertEqual('hello   world');
+      expect(midLine.selStart).assertEqual(7);
     });
   });
 }

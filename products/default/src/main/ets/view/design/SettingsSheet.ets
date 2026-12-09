@@ -28,6 +28,7 @@ export struct SettingsSheet {
   @Event onClose: () => void = (): void => {};
   @Local versionName: string = '';
   @Local viewportHeightVp: number = 0;
+  @Local newNoteFolderInput: string = '';
 
   private scrollMaxHeightVp(): number {
     if (this.viewportHeightVp <= 0) {
@@ -37,6 +38,7 @@ export struct SettingsSheet {
   }
 
   aboutToAppear(): void {
+    this.newNoteFolderInput = this.vm.newNoteFolder;
     try {
       const info: bundleManager.BundleInfo = bundleManager.getBundleInfoForSelfSync(
         bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT);
@@ -160,6 +162,116 @@ export struct SettingsSheet {
                       ConfigurationConstant.ColorMode.COLOR_MODE_DARK)
                   }
                 }
+              .width('100%')
+              .alignItems(VerticalAlign.Center)
+            }
+            .width('100%')
+            .padding(16)
+            .borderRadius(20)
+            .backgroundColor($r('app.color.design_surface_solid'))
+            .border({ width: 1, color: $r('app.color.design_stroke') })
+
+            this.sectionLabel($r('app.string.settings_editor_section'))
+
+            Column() {
+              Text($r('app.string.settings_new_note_location'))
+                .fontSize(15)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.design_text_primary'))
+                .width('100%')
+
+              Row({ space: 6 }) {
+                this.newNoteModeChip($r('app.string.settings_new_note_root'), 'root')
+                this.newNoteModeChip($r('app.string.settings_new_note_current'), 'current')
+                this.newNoteModeChip($r('app.string.settings_new_note_folder'), 'folder')
+              }
+              .width('100%')
+              .margin({ top: 10 })
+
+              if (this.vm.newNoteLocationMode === 'folder') {
+                Row({ space: 8 }) {
+                  TextInput({
+                    placeholder: $r('app.string.settings_new_note_folder_placeholder'),
+                    text: this.newNoteFolderInput
+                  })
+                    .layoutWeight(1)
+                    .height(36)
+                    .fontSize(13)
+                    .padding({ left: 12, right: 12 })
+                    .borderRadius(12)
+                    .backgroundColor($r('app.color.design_elevated'))
+                    .fontColor($r('app.color.design_text_primary'))
+                    .placeholderColor($r('app.color.design_text_secondary'))
+                    .caretColor($r('app.color.design_accent'))
+                    .onChange((val: string): void => {
+                      this.newNoteFolderInput = val;
+                    })
+                    .onSubmit(() => {
+                      this.applyNewNoteFolderInput();
+                    })
+
+                  Text($r('app.string.props_save'))
+                    .fontSize(12)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor($r('app.color.design_on_accent'))
+                    .padding({ left: 14, right: 14, top: 9, bottom: 9 })
+                    .borderRadius(12)
+                    .backgroundColor($r('app.color.design_accent'))
+                    .flexShrink(0)
+                    .onClick(() => {
+                      this.applyNewNoteFolderInput();
+                    })
+                }
+                .width('100%')
+                .margin({ top: 10 })
+
+                if (this.quickFolderChoices().length > 0) {
+                  Flex({ wrap: FlexWrap.Wrap }) {
+                    ForEach(this.quickFolderChoices(), (folderPath: string) => {
+                      Text(folderPath)
+                        .fontSize(11)
+                        .fontColor(this.vm.newNoteFolder === folderPath
+                          ? $r('app.color.design_accent') : $r('app.color.design_text_secondary'))
+                        .padding({ left: 9, right: 9, top: 4, bottom: 4 })
+                        .borderRadius(10)
+                        .backgroundColor(this.vm.newNoteFolder === folderPath
+                          ? $r('app.color.design_accent_weak') : $r('app.color.design_elevated'))
+                        .margin({ right: 6, top: 6 })
+                        .onClick(() => {
+                          this.newNoteFolderInput = folderPath;
+                          this.vm.setNewNoteLocation('folder', folderPath);
+                          this.toast($r('app.string.settings_new_note_folder_saved'));
+                        })
+                    }, (folderPath: string): string => folderPath)
+                  }
+                  .width('100%')
+                  .margin({ top: 4 })
+                }
+              }
+
+              Divider()
+                .color($r('app.color.design_divider'))
+                .margin({ top: 12, bottom: 12 })
+
+              Row({ space: 10 }) {
+                Column({ space: 3 }) {
+                  Text($r('app.string.settings_double_tap_edit'))
+                    .fontSize(15)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor($r('app.color.design_text_primary'))
+                  Text($r('app.string.settings_double_tap_edit_desc'))
+                    .fontSize(12)
+                    .fontColor($r('app.color.design_text_secondary'))
+                }
+                .alignItems(HorizontalAlign.Start)
+                .layoutWeight(1)
+
+                Toggle({ type: ToggleType.Switch, isOn: this.vm.doubleTapToEdit })
+                  .selectedColor($r('app.color.design_accent'))
+                  .onChange((isOn: boolean): void => {
+                    this.vm.setDoubleTapToEdit(isOn);
+                  })
+              }
               .width('100%')
               .alignItems(VerticalAlign.Center)
             }
@@ -323,6 +435,37 @@ export struct SettingsSheet {
         .margin({ top: 18 })
     }
     .width('100%')
+  }
+
+  /** 新建笔记默认位置单选胶囊。 */
+  @Builder
+  newNoteModeChip(label: ResourceStr, mode: string) {
+    Text(label)
+      .fontSize(12)
+      .fontWeight(this.vm.newNoteLocationMode === mode ? FontWeight.Medium : FontWeight.Normal)
+      .fontColor(this.vm.newNoteLocationMode === mode ? $r('app.color.design_surface_solid') :
+        $r('app.color.design_text_secondary'))
+      .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+      .borderRadius(14)
+      .backgroundColor(this.vm.newNoteLocationMode === mode ? $r('app.color.design_text_primary') :
+        $r('app.color.design_elevated'))
+      .hoverEffect(HoverEffect.Highlight)
+      .onClick(() => {
+        this.vm.setNewNoteLocation(mode,
+          mode === 'folder' ? this.newNoteFolderInput : undefined);
+      })
+  }
+
+  private applyNewNoteFolderInput(): void {
+    const clean: string = VaultViewModel.sanitizeRelativeFolder(this.newNoteFolderInput);
+    this.newNoteFolderInput = clean;
+    this.vm.setNewNoteLocation('folder', clean);
+    this.toast($r('app.string.settings_new_note_folder_saved'));
+  }
+
+  private quickFolderChoices(): string[] {
+    const all: string[] = this.vm.listAllFolders();
+    return all.length > 12 ? all.slice(0, 12) : all;
   }
 
   /** 主题模式单选胶囊。 */

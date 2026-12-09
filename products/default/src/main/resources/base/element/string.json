@@ -1699,6 +1699,50 @@
     {
       "name": "handoff_banner_action",
       "value": "继续编辑"
+    },
+    {
+      "name": "toolbar_a11y_indent",
+      "value": "增加缩进（Tab）"
+    },
+    {
+      "name": "toolbar_a11y_outdent",
+      "value": "减少缩进（Shift+Tab）"
+    },
+    {
+      "name": "settings_editor_section",
+      "value": "编辑与新建"
+    },
+    {
+      "name": "settings_new_note_location",
+      "value": "新建笔记默认位置"
+    },
+    {
+      "name": "settings_new_note_root",
+      "value": "根目录"
+    },
+    {
+      "name": "settings_new_note_current",
+      "value": "当前目录"
+    },
+    {
+      "name": "settings_new_note_folder",
+      "value": "指定目录"
+    },
+    {
+      "name": "settings_new_note_folder_placeholder",
+      "value": "输入目录路径，如 Inbox 或 待整理"
+    },
+    {
+      "name": "settings_new_note_folder_saved",
+      "value": "默认新建目录已更新"
+    },
+    {
+      "name": "settings_double_tap_edit",
+      "value": "双击正文快速编辑"
+    },
+    {
+      "name": "settings_double_tap_edit_desc",
+      "value": "阅读态双击正文区域直接进入编辑模式"
     }
   ]
 }
