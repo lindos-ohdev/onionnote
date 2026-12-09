@@ -1,6 +1,6 @@
 # 开发状态与设计决策
 
-> 最后更新：2026-12-06。本文档记录各里程碑的功能实现、关键设计决策、验证状态与已知问题，供后续开发（含 AI 协作）快速接续。
+> 最后更新：2026-12-09。本文档记录各里程碑的功能实现、关键设计决策、验证状态与已知问题，供后续开发（含 AI 协作）快速接续。
 
 ## 里程碑历史（git 提交）
 
@@ -17,6 +17,27 @@
 | v0.5.0 | **安全、性能与生产力增强**：Asset Store 密码硬件级加密、DB v4 同步哈希缓存、冲突处理中心、FTS5 自愈 + BM25 排序、未链接提及 RDB 化、页内查找替换、文件树节点操作菜单、图片全屏缩放预览、应用内主题切换 |
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
+
+## 近期变更（2026-12-09，华为 HDS 官方组件化 P0/P1：沉浸光感顶栏 + 搜索页/工作台统一）
+
+### 已完成
+- **笔记/搜索/更多**三页顶栏统一为官方 `HdsNavigation`（`MINI` + `ScrollEffectType.IMMERSIVE_GRADIENT_BLUR` + `hdsMaterial.ADAPTIVE`），分段控件用 `TabSegmentButtonV2`（`module.json5` 已启用 `ohos.arkui.UIMaterial.state`）。
+- 要点（均为实测坑）：
+  - `originalStyle`/`scrollEffectStyle` 必须显式设文字/图标色，否则静止态默认白字；`blurRadius` 只放 `scrollEffectStyle`，放进 `originalStyle` 会让静止态首行内容发糊（见 `createImmersiveTitleBarStyle(scrolled)`）。
+  - `titleBar` 需 `avoidLayoutSafeArea: true` 才避让状态栏；`menu.value` 内联写、带 `isEnabled: true`、图标直接 `$r('sys.symbol.*')`（`@Computed` + `SymbolGlyphModifier` 实测不渲染）；`subTitle` 用字符串（`subTitleBuilder` 仅 MODAL 生效）。
+  - 列表/宫格的工具行放进 `List`/`Grid` 首个 Item 并配 `contentStartOffset`，内容才能滚入顶栏下方。
+- 搜索页：原生 `Search` + `TabSegmentButtonV2`，删除手写模式药丸/拖拽热区/玻璃渐变状态。
+- 底部胶囊：选中态改品牌紫（与宽屏 `railBar` 统一）、`design_glass_pill` 提亮、`BlurStyle.COMPONENT_REGULAR`；抽屉收起钮图标居中。
+- 工作台（`EditorPane`/`WorkspaceView`/`MdDocumentView`）：顶栏统一 56vp，圆形毛玻璃操作钮；阅读态顶栏浮于正文之上，静止透明、滚动后毛玻璃（`MdDocumentView` 新增 `topOffsetVp`/`onScrollOffset`）；2in1 桌面端顶栏出现「编辑」主按钮并隐藏右下 FAB（触控平板/折叠屏保留 FAB）；Split 左右栏去掉悬浮卡片边距，改细分隔线。
+- 注意：工作台目的地必须保持 `NavDestination`（外层是 `Navigation`；`HdsNavDestination` 会触发静态检查 `nav-destination-root-node`）。
+
+### 下一步（P2，待做，建议逐个浮层迁移并逐个在模拟器验证）
+1. **半模态浮层 → 官方 `.bindSheet()`**：`SettingsSheet`（最简单，先做）、`VaultManagerSheet`、`TemplateSheet`、`TrashSheet`、`SyncSettingsSheet`、`HistorySheet`。现为手写全屏 `Stack` + `design_dim` 遮罩 + 手算 `scrollMaxHeightVp()`；迁移后可删这些样板，并获得下拉关闭、系统毛玻璃、键盘/安全区避让。需改造：各浮层的 `@Local show*` 状态改为 `bindSheet` 的 `isShow` 绑定，保持关闭时的状态清理与 `onBackPress` 链（`dismissTopGlobalOverlay`）。
+2. **菜单 → `.bindMenu()` / `.bindContextMenu()`**：`TreeItemMenuSheet`（长按/三点菜单）与 FAB 气泡菜单（`fabMenuOverlay`）；2in1 上获得右键菜单与 Esc 关闭。
+3. **对话框**：`DialogHost` 评估迁到 `promptAction.openCustomDialog` / `CustomDialog`；删除撤销等轻提示可用 `HdsSnackBar`。
+4. **残余黑色实心小块**：`SettingsSheet.themeChip` 等改 `SegmentButtonV2` 或 `design_accent_weak` + `design_accent`。
+5. **可选**：底部悬浮栏评估升级官方 `HdsTabs`（`barFloatingStyle`，6.1.0(23)+）；笔记列表项评估 `HdsListItemCard` + 侧滑（`HdsSwipeActionOptions`）。
+6. **补验证**：阅读页向下滚动时顶栏由透明变毛玻璃（P1 验证时测试笔记过短未滚动）；5557 Mate 90 Pro 未复测。
 
 ## 近期变更（2026-12-06，Issue #1 PC 沉浸式适配 M4.5：Navigation Split 化 + 官方断点体系 + 宽分栏内容限宽）
 

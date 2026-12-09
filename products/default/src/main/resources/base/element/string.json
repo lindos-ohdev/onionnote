@@ -850,7 +850,7 @@
     },
     {
       "name": "design_search_hint",
-      "value": "搜索正文（空格组合、OR、-排除、#标签）…"
+      "value": "搜索笔记、#标签或属性"
     },
     {
       "name": "design_editor_body_hint",

@@ -18,6 +18,7 @@ export struct MdDocumentView {
   @Param document: MdDocument = new MdDocument();
   @Param docKey: string = '';
   @Param fontSize: number = 16;
+  @Param topOffsetVp: number = 12;
   @Param controller: MdDocumentViewController = new MdDocumentViewController();
   @Event onOpenLink: (target: string, kind: string) => void =
     (target: string, kind: string): void => {};
@@ -40,6 +41,8 @@ export struct MdDocumentView {
   @Event onOpenAttachment: (target: string) => void = (_target: string): void => {};
   /** 阅读态正文是否处于长按划词选中状态（用于避免父容器抢占拖动手势）。 */
   @Event onSelectionChange: (active: boolean) => void = (_active: boolean): void => {};
+  /** 正文列表滚动纵偏移回调（vp，供上层标题栏决定静止透明/滚动毛玻璃）。 */
+  @Event onScrollOffset: (yOffset: number) => void = (_yOffset: number): void => {};
   private scroller: Scroller = new Scroller();
 
   aboutToAppear(): void {
@@ -111,8 +114,11 @@ export struct MdDocumentView {
     .width('100%')
     .height('100%')
     .scrollBar(BarState.Auto)
-    .contentStartOffset(12)
+    .contentStartOffset(this.topOffsetVp)
     .contentEndOffset(96)
+    .onDidScroll((_scrollOffset: number, _scrollState: ScrollState) => {
+      this.onScrollOffset(this.scroller.currentOffset().yOffset);
+    })
   }
 
   private blockTopGap(index: number): number {

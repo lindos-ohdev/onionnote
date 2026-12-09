@@ -105,6 +105,8 @@ export struct EditorPane {
   private editorStackHeight: number = 0;
   /** 编辑器面板自身实际宽度（vp），用于超宽屏缩进居中排版。 */
   @Local paneWidthVp: number = 0;
+  /** 阅读态正文是否已离开顶部（用于驱动浮动顶栏从透明转为毛玻璃）。 */
+  @Local readingScrolled: boolean = false;
 
   /** 宽屏缩进排版水平内边距：超过 READING_MAX_WIDTH + 40vp 时对称留白保持最佳阅读行宽，窄/默认窗口保持 20vp。 */
   @Computed
@@ -206,6 +208,7 @@ export struct EditorPane {
     this.completionItems = [];
     this.wysiwygCompletion = null;
     this.readingSelecting = false;
+    this.readingScrolled = false;
     this.sourceMode = false;
     this.clearFormatState();
     this.wysiwygInitialCaret = 0;
@@ -278,13 +281,25 @@ export struct EditorPane {
             Row() {
             }
             .width('100%')
-            .height(48)
+            .height(56)
             .onTouch((event: TouchEvent) => {
               if (event.type === TouchType.Down) {
                 this.onStartWindowMove();
               }
             })
           }
+        }
+        .width('100%')
+        .height('100%')
+      } else if (!this.vm.editMode && !this.vm.isExternalMode) {
+        Stack({ alignContent: Alignment.Top }) {
+          Column() {
+            this.readingDocumentBody(64)
+          }
+          .width('100%')
+          .height('100%')
+
+          this.editorHeader()
         }
         .width('100%')
         .height('100%')
@@ -500,73 +515,11 @@ export struct EditorPane {
             })
           }
         } else {
-          MdDocumentView({
-            document: this.vm.document,
-            docKey: this.vm.selectedPath.length > 0 ? this.vm.selectedPath : this.vm.externalUri,
-            fontSize: this.vm.fontSize,
-            controller: this.docController,
-            onOpenLink: (target: string, kind: string): void => {
-              this.vm.openLink(target, kind);
-            },
-            onOpenTag: (tag: string): void => {
-              this.onOpenTag(tag);
-            },
-            onToggleTask: (rawLine: string, lineNumber: number, checked: boolean): void => {
-              this.vm.toggleTask(rawLine, lineNumber, checked).then((): void => {
-                this.onNoteMutated();
-              });
-            },
-            onLoadDataView: (query: string,
-              onResult: (result: DataViewResult) => void): void => {
-              this.vm.runDataViewQuery(query).then((result: DataViewResult): void => {
-                onResult(result);
-              });
-            },
-            onToggleDataViewTask: (task: DataViewTask, checked: boolean): void => {
-              this.vm.toggleTaskInNote(task, checked).then((): void => {
-                this.onNoteMutated();
-              });
-            },
-            onLoadEmbed: (target: string, onResult: (text: string) => void): void => {
-              this.vm.loadEmbed(target).then((text: string): void => {
-                onResult(text);
-              });
-            },
-            onResolveAsset: (target: string, onResult: (uri: string) => void): void => {
-              onResult(this.vm.resolveAsset(target));
-            },
-            onPreviewImage: (uri: string): void => {
-              this.onPreviewImage(uri);
-            },
-            onOpenAttachment: (target: string): void => {
-              this.vm.openAttachmentByTarget(target);
-            },
-            onSelectionChange: (active: boolean): void => {
-              this.readingSelecting = active;
-            }
-          })
+          Column() {
+            this.readingDocumentBody(12)
+          }
+          .width('100%')
           .layoutWeight(1)
-          .padding({ left: this.bodyHorizontalPadVp, right: this.bodyHorizontalPadVp })
-          .gesture(this.contentPanGesture())
-          .onGestureJudgeBegin((gestureInfo: GestureInfo, _event: BaseGestureEvent): GestureJudgeResult => {
-            if (gestureInfo.tag === 'reading_pan' && this.readingSelecting) {
-              return GestureJudgeResult.REJECT;
-            }
-            return GestureJudgeResult.CONTINUE;
-          })
-          .onTouch((event: TouchEvent) => {
-            this.onContentTouch(event);
-          })
-          .parallelGesture(
-            TapGesture({ count: 2 })
-              .onAction((): void => {
-                if (this.vm.doubleTapToEdit && !this.vm.editMode && !this.vm.isExternalMode &&
-                  this.vm.selectedPath.length > 0 && !this.readingSelecting) {
-                  this.vm.startEdit();
-                }
-              })
-          )
-          .transition(DesignMotion.contentSlideTransition())
         }
       }
     }
@@ -603,40 +556,125 @@ export struct EditorPane {
 
   // ==================== 标题栏 ====================
 
+  /** 阅读态正文滚动视图（供纯阅读滚动穿透层与外部预览共用）。 */
+  @Builder
+  readingDocumentBody(topOffsetVp: number) {
+    MdDocumentView({
+      document: this.vm.document,
+      docKey: this.vm.selectedPath.length > 0 ? this.vm.selectedPath : this.vm.externalUri,
+      fontSize: this.vm.fontSize,
+      topOffsetVp: topOffsetVp,
+      controller: this.docController,
+      onOpenLink: (target: string, kind: string): void => {
+        this.vm.openLink(target, kind);
+      },
+      onOpenTag: (tag: string): void => {
+        this.onOpenTag(tag);
+      },
+      onToggleTask: (rawLine: string, lineNumber: number, checked: boolean): void => {
+        this.vm.toggleTask(rawLine, lineNumber, checked).then((): void => {
+          this.onNoteMutated();
+        });
+      },
+      onLoadDataView: (query: string,
+        onResult: (result: DataViewResult) => void): void => {
+        this.vm.runDataViewQuery(query).then((result: DataViewResult): void => {
+          onResult(result);
+        });
+      },
+      onToggleDataViewTask: (task: DataViewTask, checked: boolean): void => {
+        this.vm.toggleTaskInNote(task, checked).then((): void => {
+          this.onNoteMutated();
+        });
+      },
+      onLoadEmbed: (target: string, onResult: (text: string) => void): void => {
+        this.vm.loadEmbed(target).then((text: string): void => {
+          onResult(text);
+        });
+      },
+      onResolveAsset: (target: string, onResult: (uri: string) => void): void => {
+        onResult(this.vm.resolveAsset(target));
+      },
+      onPreviewImage: (uri: string): void => {
+        this.onPreviewImage(uri);
+      },
+      onOpenAttachment: (target: string): void => {
+        this.vm.openAttachmentByTarget(target);
+      },
+      onSelectionChange: (active: boolean): void => {
+        this.readingSelecting = active;
+      },
+      onScrollOffset: (yOffset: number): void => {
+        const next: boolean = yOffset > 6;
+        if (next !== this.readingScrolled) {
+          this.readingScrolled = next;
+        }
+      }
+    })
+    .width('100%')
+    .height('100%')
+    .padding({ left: this.bodyHorizontalPadVp, right: this.bodyHorizontalPadVp })
+    .gesture(this.contentPanGesture())
+    .onGestureJudgeBegin((gestureInfo: GestureInfo, _event: BaseGestureEvent): GestureJudgeResult => {
+      if (gestureInfo.tag === 'reading_pan' && this.readingSelecting) {
+        return GestureJudgeResult.REJECT;
+      }
+      return GestureJudgeResult.CONTINUE;
+    })
+    .onTouch((event: TouchEvent) => {
+      this.onContentTouch(event);
+    })
+    .parallelGesture(
+      TapGesture({ count: 2 })
+        .onAction((): void => {
+          if (this.vm.doubleTapToEdit && !this.vm.editMode && !this.vm.isExternalMode &&
+            this.vm.selectedPath.length > 0 && !this.readingSelecting) {
+            this.vm.startEdit();
+          }
+        })
+    )
+    .transition(DesignMotion.contentSlideTransition())
+  }
+
   /** 窄屏顶栏左侧返回与文件侧栏按钮（编辑器标题栏与窄屏空态兜底顶栏共用）。 */
   @Builder
   narrowNavButtons() {
-    Stack() {
+    Row() {
       SymbolGlyph($r('sys.symbol.chevron_left'))
-        .fontSize(20)
+        .fontSize(18)
         .fontColor([$r('app.color.design_text_primary')])
-        .width(22)
-        .height(22)
     }
     .width(36)
-    .height(40)
+    .height(36)
     .borderRadius(18)
-    .margin({ left: -6 })
+    .margin({ right: 8 })
     .flexShrink(0)
-    .alignContent(Alignment.Center)
+    .justifyContent(FlexAlign.Center)
+    .alignItems(VerticalAlign.Center)
+    .backgroundColor($r('app.color.design_glass_bg'))
+    .backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR)
+    .border({ width: 1, color: $r('app.color.design_glass_stroke') })
     .hoverEffect(HoverEffect.Highlight)
     .accessibilityText($r('app.string.action_back'))
     .onClick(() => {
       this.onRequestExit();
     })
     if (this.vm.vaults.length > 0) {
-      Stack() {
+      Row() {
         SymbolGlyph($r('sys.symbol.rectangle_lefthalf_inset_filled'))
-          .fontSize(20)
-          .fontColor([$r('app.color.design_text_secondary')])
-          .width(22)
-          .height(22)
+          .fontSize(18)
+          .fontColor([$r('app.color.design_text_primary')])
       }
       .width(36)
-      .height(40)
+      .height(36)
       .borderRadius(18)
+      .margin({ right: 8 })
       .flexShrink(0)
-      .alignContent(Alignment.Center)
+      .justifyContent(FlexAlign.Center)
+      .alignItems(VerticalAlign.Center)
+      .backgroundColor($r('app.color.design_glass_bg'))
+      .backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR)
+      .border({ width: 1, color: $r('app.color.design_glass_stroke') })
       .hoverEffect(HoverEffect.Highlight)
       .accessibilityText($r('app.string.design_tab_files'))
       .onClick(() => {
@@ -661,12 +699,12 @@ export struct EditorPane {
         })
     }
     .width('100%')
-    .height(48)
-    .padding({ left: 16, right: 10 + this.headerDecorAvoidVp })
+    .height(56)
+    .padding({ left: 16, right: 16 + this.headerDecorAvoidVp })
     .alignItems(VerticalAlign.Center)
   }
 
-  /** 编辑器标题栏：返回 / 笔记标题 + 2in1 空白拖动热区 + 右侧 40vp 触控操作区（水平避让窗口三键）。 */
+  /** 编辑器标题栏（56vp 对齐官方 HdsNavigation MINI 高度）：圆形毛玻璃操作钮 + 2in1 桌面主编辑胶囊 + 滚动浮现毛玻璃。 */
   @Builder
   editorHeader() {
     Row() {
@@ -725,18 +763,21 @@ export struct EditorPane {
           .onClick(() => {
             this.toggleEditModeStyle();
           })
-        Stack() {
+        Row() {
           SymbolGlyph($r('sys.symbol.magnifyingglass'))
-            .fontSize(20)
+            .fontSize(18)
             .fontColor([$r('app.color.design_text_primary')])
-            .width(22)
-            .height(22)
         }
-        .width(this.isWide ? 40 : 36)
-        .height(40)
-        .borderRadius(20)
+        .width(36)
+        .height(36)
+        .borderRadius(18)
+        .margin({ left: 4 })
         .flexShrink(0)
-        .alignContent(Alignment.Center)
+        .justifyContent(FlexAlign.Center)
+        .alignItems(VerticalAlign.Center)
+        .backgroundColor($r('app.color.design_glass_bg'))
+        .backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR)
+        .border({ width: 1, color: $r('app.color.design_glass_stroke') })
         .hoverEffect(HoverEffect.Highlight)
         .accessibilityText($r('app.string.find_open'))
         .keyboardShortcut('f', [ModifierKey.CTRL])
@@ -804,21 +845,23 @@ export struct EditorPane {
           })
       } else {
         if (this.vm.selectedPath.length > 0) {
-          Stack() {
+          Row() {
             SymbolGlyph(this.vm.isBookmarked(this.vm.selectedPath) ?
               $r('sys.symbol.star_fill') : $r('sys.symbol.star'))
-              .fontSize(20)
+              .fontSize(18)
               .fontColor([this.vm.isBookmarked(this.vm.selectedPath) ?
                 $r('app.color.design_accent') : $r('app.color.design_text_primary')])
-              .width(22)
-              .height(22)
           }
-          .width(40)
-          .height(40)
-          .borderRadius(20)
-          .margin({ left: 2 })
+          .width(36)
+          .height(36)
+          .borderRadius(18)
+          .margin({ left: 6 })
           .flexShrink(0)
-          .alignContent(Alignment.Center)
+          .justifyContent(FlexAlign.Center)
+          .alignItems(VerticalAlign.Center)
+          .backgroundColor($r('app.color.design_glass_bg'))
+          .backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR)
+          .border({ width: 1, color: $r('app.color.design_glass_stroke') })
           .hoverEffect(HoverEffect.Highlight)
           .accessibilityText(this.vm.isBookmarked(this.vm.selectedPath) ?
             $r('app.string.bookmark_remove') : $r('app.string.bookmark_add'))
@@ -830,21 +873,22 @@ export struct EditorPane {
             });
           })
           if (this.isWide && !this.vm.isExternalMode) {
-            Stack() {
+            Row() {
               SymbolGlyph($r('sys.symbol.doc_text_on_doc_text'))
-                .fontSize(19)
+                .fontSize(17)
                 .fontColor([this.splitActive ?
                   $r('app.color.design_accent') : $r('app.color.design_text_primary')])
-                .width(21)
-                .height(21)
             }
-            .width(40)
-            .height(40)
-            .borderRadius(20)
-            .margin({ left: 2 })
+            .width(36)
+            .height(36)
+            .borderRadius(18)
+            .margin({ left: 6 })
             .flexShrink(0)
-            .backgroundColor(this.splitActive ? $r('app.color.design_accent_weak') : Color.Transparent)
-            .alignContent(Alignment.Center)
+            .justifyContent(FlexAlign.Center)
+            .alignItems(VerticalAlign.Center)
+            .backgroundColor(this.splitActive ? $r('app.color.design_accent_weak') : $r('app.color.design_glass_bg'))
+            .backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR)
+            .border({ width: 1, color: $r('app.color.design_glass_stroke') })
             .hoverEffect(HoverEffect.Highlight)
             .accessibilityText($r('app.string.action_split'))
             .keyboardShortcut('\\', [ModifierKey.CTRL])
@@ -853,48 +897,89 @@ export struct EditorPane {
             })
           }
         }
-        Stack() {
+        Row() {
           SymbolGlyph(this.isWide ? $r('sys.symbol.rectangle_grid_1x2') : $r('sys.symbol.info_circle'))
-            .fontSize(20)
+            .fontSize(18)
             .fontColor([$r('app.color.design_text_primary')])
-            .width(22)
-            .height(22)
         }
-        .width(40)
-        .height(40)
-        .borderRadius(20)
-        .margin({ left: 2 })
+        .width(36)
+        .height(36)
+        .borderRadius(18)
+        .margin({ left: 6 })
         .flexShrink(0)
-        .alignContent(Alignment.Center)
+        .justifyContent(FlexAlign.Center)
+        .alignItems(VerticalAlign.Center)
+        .backgroundColor($r('app.color.design_glass_bg'))
+        .backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR)
+        .border({ width: 1, color: $r('app.color.design_glass_stroke') })
         .hoverEffect(HoverEffect.Highlight)
         .accessibilityText($r('app.string.action_info'))
         .onClick(() => {
           this.onToggleInfoPanel();
         })
         if (this.vm.selectedPath.length > 0) {
-          Stack() {
-            ThreeDotsIcon(3.5, 3, $r('app.color.design_text_primary'), 0.9)
+          Row() {
+            ThreeDotsIcon(3.2, 2.8, $r('app.color.design_text_primary'), 0.9)
           }
-          .width(40)
-          .height(40)
-          .borderRadius(20)
-          .margin({ left: 2 })
+          .width(36)
+          .height(36)
+          .borderRadius(18)
+          .margin({ left: 6 })
           .flexShrink(0)
-          .alignContent(Alignment.Center)
+          .justifyContent(FlexAlign.Center)
+          .alignItems(VerticalAlign.Center)
+          .backgroundColor($r('app.color.design_glass_bg'))
+          .backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR)
+          .border({ width: 1, color: $r('app.color.design_glass_stroke') })
           .hoverEffect(HoverEffect.Highlight)
           .accessibilityText($r('app.string.note_more_actions'))
           .bindMenu(this.noteActionsMenuBuilder)
         }
+        if (this.isWide && this.headerDecorAvoidVp > 0 && !this.vm.isExternalMode &&
+          this.vm.selectedPath.length > 0) {
+          Row({ space: 4 }) {
+            SymbolGlyph($r('sys.symbol.square_and_pencil'))
+              .fontSize(14)
+              .fontColor([$r('app.color.design_on_accent')])
+            Text($r('app.string.action_edit'))
+              .fontSize(13)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.design_on_accent'))
+              .maxLines(1)
+          }
+          .height(34)
+          .padding({ left: 12, right: 12 })
+          .borderRadius(17)
+          .margin({ left: 8 })
+          .flexShrink(0)
+          .justifyContent(FlexAlign.Center)
+          .alignItems(VerticalAlign.Center)
+          .backgroundColor($r('app.color.design_accent'))
+          .hoverEffect(HoverEffect.Highlight)
+          .accessibilityText($r('app.string.action_edit'))
+          .keyboardShortcut('e', [ModifierKey.CTRL])
+          .onClick(() => {
+            this.vm.startEdit();
+          })
+        }
       }
     }
     .width('100%')
-    .height(48)
+    .height(56)
     .padding({
       left: this.isWide ? 20 : 16,
-      right: (this.isWide ? 12 : 10) + (this.splitActive ? 0 : this.headerDecorAvoidVp)
+      right: 16 + (this.splitActive ? 0 : this.headerDecorAvoidVp)
     })
     .alignItems(VerticalAlign.Center)
-    .border({ width: { bottom: 0.5 }, color: $r('app.color.design_divider') })
+    .backgroundColor((this.vm.editMode || this.vm.isExternalMode || this.readingScrolled) ?
+      $r('app.color.design_glass_bg') : Color.Transparent)
+    .backgroundBlurStyle((this.vm.editMode || this.vm.isExternalMode || this.readingScrolled) ?
+      BlurStyle.COMPONENT_REGULAR : BlurStyle.NONE)
+    .border({
+      width: { bottom: 0.5 },
+      color: (this.vm.editMode || this.vm.isExternalMode || this.readingScrolled) ?
+        $r('app.color.design_glass_stroke') : Color.Transparent
+    })
   }
 
   /** 外部 Markdown 只读预览提示条：明确提示未写入同步仓库，支持一键导入或关闭。 */

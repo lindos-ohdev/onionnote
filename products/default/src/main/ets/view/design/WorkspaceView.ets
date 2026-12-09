@@ -437,9 +437,7 @@ export struct WorkspaceView {
 
   // ==================== 宽屏分栏布局（Navigation Split 右栏目的地） ====================
 
-  /** 宽屏 Split 布局：编辑器卡片为主（可选分屏副栏），浮动信息面板与 FAB 按需叠加。
-   *  2in1 沉浸态（decorAvoidWidthVp > 0）：编辑画布通栏铺满右侧分栏，仅最右栏顶栏水平避让三键，
-   *  消除整条右侧空白带，FAB 真正悬浮于正文右下角之上（符合鸿蒙多设备与自由窗口设计规范）。 */
+  /** 宽屏 Split 布局：右栏与左栏首页无缝贴合对齐（0.5vp 竖向分隔线 + 同步 56vp 顶栏高度），触控平板/折叠屏保留右下角编辑 FAB，2in1 由顶栏编辑胶囊承载。 */
   @Builder
   splitWorkspaceLayout() {
     Stack({ alignContent: Alignment.BottomEnd }) {
@@ -451,23 +449,17 @@ export struct WorkspaceView {
           .width('100%')
           .height('100%')
           .backgroundColor($r('app.color.design_surface_solid'))
-          .borderRadius(this.decorAvoidWidthVp > 0 ? 0 : 18)
-          .border(this.decorAvoidWidthVp > 0 ? {
-            width: { left: 1 },
-            color: $r('app.color.design_divider')
-          } : {
-            width: 1,
+          .borderRadius(0)
+          .border({
+            width: { left: 0.5 },
             color: $r('app.color.design_stroke')
           })
-          .margin(this.decorAvoidWidthVp > 0 ? { top: 0, bottom: 0, right: 0 } : {
-            top: 12,
-            bottom: 12,
-            right: this.vm.secondaryPath.length > 0 ? 0 : 12
-          })
+          .margin(0)
           .clip(true)
 
-          // 主编辑 FAB 始终锚定在主编辑栏右下角，分屏时不漂浮到右侧只读参考栏上。
-          if (!this.vm.editMode && this.vm.selectedPath.length > 0 && !this.vm.isExternalMode) {
+          // 主编辑 FAB 仅在触控平板/折叠屏显示；2in1 桌面端已收进顶栏「编辑」主胶囊按钮。
+          if (!this.vm.editMode && this.vm.selectedPath.length > 0 && !this.vm.isExternalMode &&
+            this.decorAvoidWidthVp === 0) {
             this.editFab(24)
           }
         }
@@ -481,19 +473,12 @@ export struct WorkspaceView {
           .layoutWeight(1)
           .height('100%')
           .backgroundColor($r('app.color.design_surface_solid'))
-          .borderRadius(this.decorAvoidWidthVp > 0 ? 0 : 18)
-          .border(this.decorAvoidWidthVp > 0 ? {
-            width: { left: 1 },
-            color: $r('app.color.design_divider')
-          } : {
-            width: 1,
+          .borderRadius(0)
+          .border({
+            width: { left: 0.5 },
             color: $r('app.color.design_stroke')
           })
-          .margin(this.decorAvoidWidthVp > 0 ? { top: 0, bottom: 0, right: 0 } : {
-            top: 12,
-            bottom: 12,
-            right: 12
-          })
+          .margin(0)
           .clip(true)
         }
       }
@@ -1085,7 +1070,7 @@ export struct WorkspaceView {
         })
       }
       .width('100%')
-      .height(48)
+      .height(56)
       .padding({ left: 16, right: 12 + this.decorAvoidWidthVp })
       .alignItems(VerticalAlign.Center)
       .border({ width: { bottom: 0.5 }, color: $r('app.color.design_divider') })

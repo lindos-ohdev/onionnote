@@ -1,4 +1,22 @@
-import { curves, KeyboardAvoidMode, mediaquery, window } from '@kit.ArkUI';
+import {
+  curves,
+  KeyboardAvoidMode,
+  LengthMetrics,
+  mediaquery,
+  SegmentButtonV2ItemOptions,
+  SegmentButtonV2Items,
+  TabSegmentButtonV2,
+  window
+} from '@kit.ArkUI';
+import {
+  BottomBuilderShowType,
+  DividerShowType,
+  hdsMaterial,
+  HdsNavigation,
+  HdsNavigationTitleBarStyle,
+  HdsNavigationTitleMode,
+  ScrollEffectType
+} from '@kit.UIDesignKit';
 import { bundleManager, common, ConfigurationConstant } from '@kit.AbilityKit';
 import { picker } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
@@ -55,7 +73,7 @@ const SLIDER_HEIGHT_VP: number = 54;          // 滑块指示器高度
 const SLIDER_RADIUS_VP: number = 27;          // 滑块指示器圆角
 const RAIL_WIDTH_VP: number = 80;             // 宽屏 navigation rail 宽度
 const RAIL_ITEM_VP: number = 56;              // rail 页签单元边长
-const RAIL_FAB_VP: number = 56;               // rail 底部 FAB 边长
+const RAIL_FAB_VP: number = 48;               // rail 底部 FAB 边长（收敛尺寸不抢居中页签重心）
 const DECOR_AVOID_GAP_VP: number = 8;         // PC 三键区避让额外安全间距
 const WIDE_CONTENT_MAX_VP: number = 420;     // 宽 navBar 下 search/more 内容限宽（超出部分水平居中）
 const SEARCH_DEBOUNCE_MS: number = 250;       // 搜索防抖时长
@@ -70,19 +88,6 @@ class DesignTabDef {
     this.keyId = keyId;
     this.label = label;
     this.symbol = symbol;
-  }
-}
-
-// ===== 搜索页：模式 chips（0 全文 / 1 标签 / 2 属性） =====
-class DesignModeChip {
-  keyId: string;
-  label: Resource;
-  mode: number;
-
-  constructor(keyId: string, label: Resource, mode: number) {
-    this.keyId = keyId;
-    this.label = label;
-    this.mode = mode;
   }
 }
 
@@ -184,11 +189,6 @@ struct DesignIndex {
   @Local leftInset: number = 0;            // 左侧避让宽度（横屏摄像头挖孔等，vp）
   @Local rightInset: number = 0;           // 右侧避让宽度（横屏摄像头挖孔等，vp）
   @Local decorAvoidWidthVp: number = 0;    // PC 三键区避让宽度（vp，0=无装饰窗口无需避让）
-  @Local filesGlassOn: boolean = false;    // 笔记页顶栏玻璃浮现（主列表滚离首项后开启）
-  @Local moreGlassOn: boolean = false;     // 更多页顶栏玻璃浮现（滚动离开顶部后开启）
-  @Local filesTopBarHeightVp: number = 0;  // 笔记页顶栏高度（拖拽热区同步，onAreaChange 回填）
-  @Local searchTopBarHeightVp: number = 0; // 搜索页顶栏高度（拖拽热区同步）
-  @Local moreTopBarHeightVp: number = 0;   // 更多页顶栏高度（拖拽热区同步）
   @Local filesCollapsed: boolean = false;  // 文件页：目录区收起
   @Local filesSegment: number = 0;         // 文件页子页签：0 笔记 / 1 收藏
   @Local currentFolderPath: string = '';   // 文件页：当前抽屉选中的文件夹路径（'' 为全部笔记）
@@ -200,9 +200,6 @@ struct DesignIndex {
   @Local expandedDrawerDirs: string[] = [];// 左侧抽屉内展开的子目录路径列表
   @Local showHomeTrashSheet: boolean = false; // 抽屉打开的回收站浮层
   @Local templateSheetMode: string = ''; // 模板中心浮层模式（'' 关闭 / 'create' 新建 / 'insert' 光标插入）
-  @Local subSwipeOffsetVp: number = 0;     // 顶部子页签 Swiper 手势偏移（vp）
-  @Local subSwiperWidthVp: number = 0;     // 顶部子页签 Swiper 宽度（vp）
-  @Local segBarWidthVp: number = 0;        // 顶部子页签胶囊容器宽度（vp）
   @Local searchKeyword: string = '';       // 搜索页：关键词
   @Local searchRows: DesignSearchRow[] = [];// 搜索页：命中结果（含高亮分段）
   @Local showFabMenu: boolean = false;     // FAB 长按气泡菜单
@@ -226,6 +223,7 @@ struct DesignIndex {
   private pendingExternalEditAfter: boolean = false; // 导入后是否立即进入编辑态
   @Local keyboardHeight: number = 0;       // 键盘高度（vp，NONE 避让下让位）
   @Local editorKeyboardMode: boolean = false; // 编辑区键盘交互态（切换 NONE 避让）
+  @Local isDarkMode: boolean = false;    // 深色模式标志（供 HdsNavigation.systemBarStyle 同步状态栏前景色）
 
   // ===== 控制器与画布上下文 =====
   private swiperController: SwiperController = new SwiperController();
@@ -235,7 +233,10 @@ struct DesignIndex {
   private homeInitialSubTab: number = 0;
   private filesScroller: Scroller = new Scroller();
   private bookmarksScroller: Scroller = new Scroller();
-  private moreScroller: Scroller = new Scroller(); // 更多页内容滚动（顶栏玻璃渐变判定基准）
+  private notesGridScroller: Scroller = new Scroller();
+  private bookmarksGridScroller: Scroller = new Scroller();
+  private searchScroller: Scroller = new Scroller(); // 搜索页内容滚动（顶栏玻璃渐变判定基准）
+  private moreScroller: Scroller = new Scroller(); // 更多页内容滚动（绑定 HdsNavigation 渐进模糊）
   private searchDebounceId: number = -1;
   private searchSeq: number = 0;                 // 搜索请求序号：晚到的旧结果不得覆盖新结果
   private disposed: boolean = false;             // 页面已销毁：阻止销毁后注册回调/消费定时器
@@ -299,37 +300,91 @@ struct DesignIndex {
     return this.isWide ? this.bottomInset + 24 : CAPSULE_HEIGHT_VP + BAR_BOTTOM_VP + this.bottomInset + 24;
   }
 
-  /** 笔记页内容区动态顶距：随顶栏实测高度（含系统字号放大/多窗标题区）自适应避让。 */
+  /** 笔记页内容区顶距（HdsNavigation MINI 56vp + bottomBuilder 52vp + 4vp 呼吸间距）。 */
   @Computed
   get filesContentTopPadVp(): number {
-    if (this.filesTopBarHeightVp > 0) {
-      return this.filesTopBarHeightVp + 2;
-    }
-    return this.topInset + 114;
+    return this.topInset + 112;
   }
 
-  /** 搜索页内容区动态顶距：随搜索顶栏实测高度自适应避让。 */
+  /** 搜索页内容区顶距（HdsNavigation MINI 56vp + bottomBuilder 102vp + 8vp 呼吸间距）。 */
   @Computed
   get searchContentTopPadVp(): number {
-    return this.searchTopBarHeightVp > 0 ? this.searchTopBarHeightVp + 2 : this.topInset + 112;
+    return this.topInset + 166;
   }
 
-  /** 更多页内容区动态顶距：随顶栏实测高度自适应避让。 */
+  /** 更多页内容区顶距（HdsNavigation MINI 56vp + 4vp 呼吸间距）。 */
   @Computed
   get moreContentTopPadVp(): number {
-    return this.moreTopBarHeightVp > 0 ? this.moreTopBarHeightVp + 2 : this.topInset + 64;
+    return this.topInset + 60;
+  }
+
+  /** 书架宫格响应式列数（供 Grid columnsTemplate 与头部跨整行计算共用）。 */
+  @Computed
+  get bookshelfColumnCount(): number {
+    if (this.swiperWidthVp > 0 && this.swiperWidthVp < 320) {
+      return 2;
+    }
+    if (this.swiperWidthVp >= 500) {
+      return 4;
+    }
+    return 3;
   }
 
   /** 书架宫格响应式列数模板（鸿蒙重复布局规范：随容器宽度动态切换 2/3/4 列）。 */
   @Computed
   get bookshelfColumnsTemplate(): string {
-    if (this.swiperWidthVp > 0 && this.swiperWidthVp < 320) {
+    if (this.bookshelfColumnCount === 2) {
       return '1fr 1fr';
     }
-    if (this.swiperWidthVp >= 500) {
+    if (this.bookshelfColumnCount === 4) {
       return '1fr 1fr 1fr 1fr';
     }
     return '1fr 1fr 1fr';
+  }
+
+  /** 笔记页顶部官方 TabSegmentButtonV2 项列表（含笔记数与收藏数）。 */
+  @Computed
+  get filesSegmentItems(): SegmentButtonV2Items {
+    const opts: SegmentButtonV2ItemOptions[] = [
+      { text: $r('app.string.files_seg_shelf', this.scopedNotes.length) },
+      { text: $r('app.string.files_seg_bookmarks', this.vm.bookmarks.length) }
+    ];
+    return new SegmentButtonV2Items(opts);
+  }
+
+  /** 搜索页顶部官方模式分段控件项列表（全文 / 标签 / 属性）。 */
+  @Computed
+  get searchModeSegmentItems(): SegmentButtonV2Items {
+    const opts: SegmentButtonV2ItemOptions[] = [
+      { text: $r('app.string.design_search_mode_full') },
+      { text: $r('app.string.design_search_mode_tag') },
+      { text: $r('app.string.design_search_mode_prop') }
+    ];
+    return new SegmentButtonV2Items(opts);
+  }
+
+  /** 沉浸光感渐进模糊顶栏的静止/滚动后显式深浅对比文字与图标样式（静止态不设 blurRadius 以保持列表首行锐利）。 */
+  private createImmersiveTitleBarStyle(scrolled: boolean): HdsNavigationTitleBarStyle {
+    return {
+      backgroundStyle: scrolled ? {
+        backgroundColor: Color.Transparent,
+        blurRadius: 56
+      } : {
+        backgroundColor: Color.Transparent
+      },
+      contentStyle: {
+        titleStyle: {
+          mainTitleColor: $r('app.color.design_text_primary'),
+          subTitleColor: $r('app.color.design_text_secondary')
+        },
+        backIconStyle: {
+          iconColor: $r('app.color.design_text_primary')
+        },
+        menuStyle: {
+          iconColor: $r('app.color.design_text_primary')
+        }
+      }
+    };
   }
 
   // ===== 静态定义（图谱页签当前隐藏，代码完整保留供后续按需开启） =====
@@ -338,13 +393,6 @@ struct DesignIndex {
     new DesignTabDef('t_search', $r('app.string.design_tab_search'), $r('sys.symbol.magnifyingglass')),
     new DesignTabDef('t_more', $r('app.string.design_tab_more'), $r('sys.symbol.more'))
   ];
-
-  readonly modeChips: DesignModeChip[] = [
-    new DesignModeChip('m_full', $r('app.string.design_search_mode_full'), 0),
-    new DesignModeChip('m_tag', $r('app.string.design_search_mode_tag'), 1),
-    new DesignModeChip('m_prop', $r('app.string.design_search_mode_prop'), 2)
-  ];
-
 
   readonly bubbleActions: DesignBubbleAction[] = [
     new DesignBubbleAction('bubble_daily', $r('app.string.design_fab_daily'), $r('sys.symbol.calendar')),
@@ -464,6 +512,7 @@ struct DesignIndex {
     };
     // 深浅色切换：同步状态栏/导航栏前景色
     this.darkModeListener = this.getUIContext().getMediaQuery().matchMediaSync('(dark-mode: true)');
+    this.isDarkMode = this.darkModeListener.matches;
     this.darkModeListener.on('change', (result: mediaquery.MediaQueryResult) => {
       this.syncSystemBarColors(result.matches);
     });
@@ -1163,18 +1212,19 @@ struct DesignIndex {
           });
         })
 
-        Stack() {
+        Row() {
           SymbolGlyph($r('sys.symbol.chevron_left'))
-            .fontSize(16)
+            .fontSize(18)
             .fontColor([$r('app.color.design_text_primary')])
-            .width(20)
-            .height(20)
         }
         .width(36)
         .height(36)
         .borderRadius(18)
-        .backgroundColor($r('app.color.design_surface_solid'))
-        .border({ width: 1, color: $r('app.color.design_stroke') })
+        .justifyContent(FlexAlign.Center)
+        .alignItems(VerticalAlign.Center)
+        .backgroundColor($r('app.color.design_glass_bg'))
+        .backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR)
+        .border({ width: 1, color: $r('app.color.design_glass_stroke') })
         .accessibilityText($r('app.string.drawer_close_a11y'))
         .onClick(() => {
           this.closeFolderDrawer();
@@ -1535,73 +1585,53 @@ struct DesignIndex {
 
   // ==================== 宽屏 navigation rail ====================
 
-  /** 宽屏左侧导航栏：页签单元（激活态玻璃胶囊高亮）+ 底部 FAB。 */
+  /** 宽屏左侧导航栏：页签组垂直居中 + 紫色高亮无圆框 + 底部收敛 FAB。 */
   @Builder
   railBar() {
-    Column({ space: 6 }) {
-      ForEach(this.tabDefs, (tab: DesignTabDef, index: number) => {
-        Column({ space: 3 }) {
-          SymbolGlyph(tab.symbol)
-            .fontSize(22)
-            .fontColor([index === this.currentTabIndex ?
-              $r('app.color.design_text_primary') : $r('app.color.design_text_secondary')])
-            .width(24)
-            .height(24)
-          Text(tab.label)
-            .fontSize(10)
-            .fontWeight(index === this.currentTabIndex ? FontWeight.Bold : FontWeight.Normal)
-            .fontColor(index === this.currentTabIndex ?
-              $r('app.color.design_text_primary') : $r('app.color.design_text_secondary'))
-        }
-        .justifyContent(FlexAlign.Center)
-        .width(RAIL_ITEM_VP)
-        .height(RAIL_ITEM_VP)
-        .borderRadius(RAIL_ITEM_VP / 2)
-        .backgroundColor(index === this.currentTabIndex ?
-          $r('app.color.design_glass_pill') : Color.Transparent)
-        .border({
-          width: 1,
-          color: index === this.currentTabIndex ?
-            $r('app.color.design_glass_stroke') : Color.Transparent
-        })
-        .hoverEffect(HoverEffect.Highlight)
-        .onClick(() => {
-          this.changeTab(index);
-        })
-      }, (tab: DesignTabDef) => tab.keyId)
-
-      // 弹性占位：FAB 沉底
+    Column() {
+      // 上弹性留白：使页签组在大屏侧栏内垂直居中
       Blank()
+        .constraintSize({ minHeight: 12 })
+
+      Column({ space: 24 }) {
+        ForEach(this.tabDefs, (tab: DesignTabDef, index: number) => {
+          Column({ space: 4 }) {
+            SymbolGlyph(tab.symbol)
+              .fontSize(24)
+              .fontColor([index === this.currentTabIndex ?
+                $r('app.color.design_accent') : $r('app.color.design_text_secondary')])
+              .width(24)
+              .height(24)
+            Text(tab.label)
+              .fontSize(11)
+              .fontWeight(index === this.currentTabIndex ? FontWeight.Medium : FontWeight.Normal)
+              .fontColor(index === this.currentTabIndex ?
+                $r('app.color.design_accent') : $r('app.color.design_text_secondary'))
+          }
+          .justifyContent(FlexAlign.Center)
+          .width(RAIL_ITEM_VP)
+          .height(RAIL_ITEM_VP)
+          .borderRadius(16)
+          .hoverEffect(HoverEffect.Highlight)
+          .onClick(() => {
+            this.changeTab(index);
+          })
+        }, (tab: DesignTabDef) => tab.keyId)
+      }
+      .alignItems(HorizontalAlign.Center)
+
+      // 下弹性留白：FAB 沉底，与居中页签保持呼吸空间
+      Blank()
+        .constraintSize({ minHeight: 16 })
 
       this.fabButton(RAIL_FAB_VP)
     }
     .width(RAIL_WIDTH_VP)
     .height('100%')
     .alignItems(HorizontalAlign.Center)
-    .padding({ top: this.topInset + 8, bottom: this.bottomInset + 12, left: 12, right: 12 })
+    .padding({ top: this.topInset + 8, bottom: this.bottomInset + 16, left: 12, right: 12 })
     .backgroundColor($r('app.color.design_glass_bg'))
-    .border({ width: { right: 1 }, color: $r('app.color.design_divider') })
-  }
-
-  /**
-   * 顶栏拖拽热区（三页共用）：置于顶栏内容层之下、列表之上，仅响应触摸不渲染视觉。
-   * 高度由各页顶栏 onAreaChange 同步；仅 2in1 目标设备参与触摸测试（其余设备 None 穿透，
-   * 保证手机/折叠屏从顶栏空白处滚动列表的行为与既有版本一致）。
-   * 玻璃视觉不在此层——顶栏内容自身以 backgroundColor 动画 + 常驻 BlurStyle 实现渐变，
-   * 避免兄弟层 height('100%') 把 wrapper Stack 撑满整页导致顶栏被居中的布局缺陷。
-   */
-  @Builder
-  topBarDragHotzone(heightVp: number) {
-    Column() {
-    }
-    .width('100%')
-    .height(heightVp)
-    .hitTestBehavior(ImmersiveWindow.isTargetDevice() ? HitTestMode.Default : HitTestMode.None)
-    .onTouch((event: TouchEvent) => {
-      if (event.type === TouchType.Down) {
-        this.startWindowMoving();
-      }
-    })
+    .border({ width: { right: 0.5 }, color: $r('app.color.design_stroke') })
   }
 
   // ==================== 底部悬浮毛玻璃栏 ====================
@@ -1609,7 +1639,7 @@ struct DesignIndex {
   @Builder
   bottomBar() {
     Row({ space: BAR_GAP_VP }) {
-      // 左：胶囊导航（透明毛玻璃模糊 + 半透明玻璃滑块指示器）
+      // 左：胶囊导航（常规级系统模糊 + 明亮玻璃滑块指示器 + 紫韵选中态与 railBar 统一）
       Stack() {
         // 滑块指示器：跟随手势偏移，松手弹性归位
         Stack() {
@@ -1619,6 +1649,7 @@ struct DesignIndex {
         .borderRadius(SLIDER_RADIUS_VP)
         .backgroundColor($r('app.color.design_glass_pill'))
         .border({ width: 1, color: $r('app.color.design_glass_stroke') })
+        .shadow({ radius: 10, color: $r('app.color.design_shadow'), offsetY: 2 })
         .position({ x: this.sliderXVp, y: (CAPSULE_HEIGHT_VP - SLIDER_HEIGHT_VP) / 2 })
         .scale({ x: this.indicatorScale, y: this.indicatorScale })
 
@@ -1629,14 +1660,14 @@ struct DesignIndex {
               SymbolGlyph(tab.symbol)
                 .fontSize(22)
                 .fontColor([index === this.currentTabIndex ?
-                  $r('app.color.design_text_primary') : $r('app.color.design_text_secondary')])
+                  $r('app.color.design_accent') : $r('app.color.design_text_secondary')])
                 .width(24)
                 .height(24)
               Text(tab.label)
                 .fontSize(10)
-                .fontWeight(index === this.currentTabIndex ? FontWeight.Bold : FontWeight.Normal)
+                .fontWeight(index === this.currentTabIndex ? FontWeight.Medium : FontWeight.Normal)
                 .fontColor(index === this.currentTabIndex ?
-                  $r('app.color.design_text_primary') : $r('app.color.design_text_secondary'))
+                  $r('app.color.design_accent') : $r('app.color.design_text_secondary'))
             }
             .justifyContent(FlexAlign.Center)
             .layoutWeight(1)
@@ -1652,7 +1683,7 @@ struct DesignIndex {
       .layoutWeight(1)
       .height(CAPSULE_HEIGHT_VP)
       .backgroundColor($r('app.color.design_glass_bg'))
-      .backgroundBlurStyle(BlurStyle.Thin)
+      .backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR)
       .borderRadius(CAPSULE_HEIGHT_VP / 2)
       .border({ width: 1, color: $r('app.color.design_glass_stroke') })
       .shadow({ radius: 28, color: $r('app.color.design_shadow'), offsetY: 10 })
@@ -1673,18 +1704,22 @@ struct DesignIndex {
   fabButton(sizeVp: number) {
     Stack() {
       SymbolGlyph($r('sys.symbol.plus'))
-        .fontSize(26)
+        .fontSize(sizeVp >= 56 ? 26 : 22)
         .fontColor([$r('app.color.design_text_primary')])
-        .width(26)
-        .height(26)
+        .width(sizeVp >= 56 ? 26 : 22)
+        .height(sizeVp >= 56 ? 26 : 22)
     }
     .width(sizeVp)
     .height(sizeVp)
     .borderRadius(sizeVp / 2)
     .backgroundColor($r('app.color.design_glass_bg'))
-    .backgroundBlurStyle(BlurStyle.Thin)
+    .backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR)
     .border({ width: 1, color: $r('app.color.design_glass_stroke') })
-    .shadow({ radius: 28, color: $r('app.color.design_shadow'), offsetY: 10 })
+    .shadow({
+      radius: sizeVp >= 56 ? 28 : 16,
+      color: $r('app.color.design_shadow'),
+      offsetY: sizeVp >= 56 ? 10 : 5
+    })
     .hoverEffect(HoverEffect.Scale)
     .accessibilityText($r('app.string.action_new_note'))
     .onClick(() => {
@@ -1730,9 +1765,9 @@ struct DesignIndex {
 
   @Builder
   filesPage() {
-    Stack({ alignContent: Alignment.Top }) {
+    HdsNavigation() {
       // 内层子页签 Swiper（笔记 ↔ 收藏）：SELF_FIRST 保证先划完顶部子页签，再向右滑无缝切到底栏「搜索」
-      // 分段内容自带 List/Grid 虚拟滚动容器（长列表懒加载，内存恒定，修复大仓库卡顿与闪退）
+      // 分段内容自带 List/Grid 虚拟滚动容器，经 bindToScrollable 驱动官方沉浸光感渐进模糊
       Swiper(this.filesSubSwiperController) {
         this.notesSegmentContent()
         this.bookmarkSegmentContent()
@@ -1743,102 +1778,111 @@ struct DesignIndex {
       .indicator(false)
       .loop(false)
       .effectMode(EdgeEffect.None)
-        .nestedScroll(SwiperNestedScrollMode.SELF_FIRST)
-        .disableSwipe(this.showFolderDrawer || this.drawerDragDeltaVp !== 0)
-        .onAreaChange((_oldArea: Area, newArea: Area) => {
-          const w: number = Number(newArea.width);
-          if (w > 0) {
-            this.subSwiperWidthVp = w;
-          }
-        })
-        .onGestureSwipe((_index: number, extraInfo: SwiperAnimationEvent) => {
-          this.subSwipeOffsetVp = extraInfo.currentOffset;
-        })
-        .onAnimationStart((_index: number, targetIndex: number, _extraInfo: SwiperAnimationEvent) => {
-          this.springSubSegmentTo(targetIndex);
-        })
-        .onChange((index: number) => {
-          if (index !== this.filesSegment) {
-            this.springSubSegmentTo(index);
-          }
-        })
-
-      // 悬浮顶栏（抽屉开关 + 作用域标题 + 日历/视图切换）与毛玻璃双子页签胶囊：
-      // 玻璃底色随主列表滚动渐变浮现（blur 常驻、tint 色弹簧动画）；
-      // 热区层垫在顶栏之下，空白处按下可拖动窗口（仅 2in1）
-      this.topBarDragHotzone(this.filesTopBarHeightVp)
-
-      Column({ space: 10 }) {
-        Row({ space: this.swiperWidthVp > 0 && this.swiperWidthVp < 320 ? 6 : 10 }) {
-          this.drawerMenuButton()
-
-          Column({ space: 1 }) {
-            Row({ space: 4 }) {
-              Text(this.currentFolderPath.length > 0 ?
-                this.folderLeafName(this.currentFolderPath) : this.vm.currentVault.name)
-                .fontSize(this.swiperWidthVp > 0 && this.swiperWidthVp < 320 ? 17 : 20)
-                .fontWeight(FontWeight.Bold)
-                .fontColor($r('app.color.design_text_primary'))
-                .maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-                .flexShrink(1)
-              if (this.currentFolderPath.length === 0) {
-                SymbolGlyph($r('sys.symbol.chevron_down'))
-                  .fontSize(13)
-                  .fontColor([$r('app.color.design_text_secondary')])
-                  .width(16)
-                  .height(16)
-              }
-            }
-            .width('100%')
-            .alignItems(VerticalAlign.Center)
-
-            Text(this.currentFolderPath.length > 0 ?
-              `${this.vm.currentVault.name} · ${this.scopedNotes.length}` :
-              $r('app.string.drawer_note_count', this.scopedNotes.length))
-              .fontSize(11)
-              .fontColor($r('app.color.design_text_secondary'))
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-          }
-          .alignItems(HorizontalAlign.Start)
-          .layoutWeight(1)
-          .onClick(() => {
-            if (this.currentFolderPath.length > 0) {
-              this.openFolderDrawer();
-            } else {
-              DesignMotion.animateSheet(this.getUIContext(), () => {
-                this.showVaultManager = true;
-              });
-            }
-          })
-
-          this.headerIconCircle(0)
-
-          this.headerIconCircle(1)
+      .nestedScroll(SwiperNestedScrollMode.SELF_FIRST)
+      .disableSwipe(this.showFolderDrawer || this.drawerDragDeltaVp !== 0)
+      .onAnimationStart((_index: number, targetIndex: number, _extraInfo: SwiperAnimationEvent) => {
+        if (targetIndex !== this.filesSegment) {
+          this.filesSegment = targetIndex;
+          this.homeInitialSubTab = targetIndex;
         }
-        .width('100%')
-        .alignItems(VerticalAlign.Center)
-        .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP + this.navBarDecorAvoidVp })
-
-        this.filesSegmentBar()
-      }
-      .width('100%')
-      .padding({ top: this.topInset + 8, bottom: 10 })
-      .backgroundColor(this.filesGlassOn ?
-        $r('app.color.design_glass_bg') : Color.Transparent)
-      .backgroundBlurStyle(BlurStyle.Thin)
-      .border({
-        width: { bottom: 0.5 },
-        color: this.filesGlassOn ? $r('app.color.design_glass_stroke') : Color.Transparent
       })
-      .onAreaChange((_oldArea: Area, newArea: Area) => {
-        this.filesTopBarHeightVp = Number(newArea.height);
+      .onChange((index: number) => {
+        if (index !== this.filesSegment) {
+          this.filesSegment = index;
+          this.homeInitialSubTab = index;
+        }
       })
-      .hitTestBehavior(HitTestMode.Transparent)
     }
+    .mode(NavigationMode.Stack)
+    .titleMode(HdsNavigationTitleMode.MINI)
+    .hideBackButton(false)
     .width('100%')
     .height('100%')
+    .backgroundColor($r('app.color.design_bg'))
+    .bindToScrollable([
+      this.filesScroller,
+      this.bookmarksScroller,
+      this.notesGridScroller,
+      this.bookmarksGridScroller
+    ])
+    .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
+    .systemBarStyle(
+      { statusBarContentColor: this.isDarkMode ? '#F5EFEA' : '#1D1B18' },
+      { statusBarContentColor: this.isDarkMode ? '#F5EFEA' : '#1D1B18' }
+    )
+    .titleBar({
+      avoidLayoutSafeArea: true,
+      enableComponentSafeArea: false,
+      padding: {
+        start: LengthMetrics.vp(BAR_SIDE_VP),
+        end: LengthMetrics.vp(BAR_SIDE_VP + this.navBarDecorAvoidVp)
+      },
+      content: {
+        backIcon: {
+          icon: $r('app.media.ic_menu_staggered'),
+          label: $r('app.string.drawer_open_a11y'),
+          action: (): void => {
+            this.openFolderDrawer();
+          }
+        },
+        title: {
+          mainTitle: this.currentFolderPath.length > 0 ?
+            this.folderLeafName(this.currentFolderPath) : this.vm.currentVault.name,
+          subTitle: this.currentFolderPath.length > 0 ?
+            `${this.vm.currentVault.name} · ${this.scopedNotes.length}` :
+            $r('app.string.drawer_note_count', this.scopedNotes.length)
+        },
+        menu: {
+          value: [
+            {
+              content: {
+                icon: $r('sys.symbol.calendar'),
+                label: $r('app.string.design_more_daily'),
+                isEnabled: true,
+                action: (): void => {
+                  this.openDailyAndJump();
+                }
+              }
+            },
+            {
+              content: {
+                icon: this.filesViewMode === 1 ? $r('sys.symbol.clock') :
+                  (this.filesViewMode === 2 ? $r('sys.symbol.square_grid_2x2') : $r('sys.symbol.list_bullet')),
+                label: $r('app.string.files_view_mode_a11y'),
+                isEnabled: true,
+                action: (): void => {
+                  this.cycleFilesViewMode();
+                }
+              }
+            }
+          ]
+        },
+        bottomBuilder: {
+          builder: (): void => {
+            this.filesSegmentBar();
+          },
+          height: 52,
+          showType: BottomBuilderShowType.DIRECTLY_SHOW
+        },
+        divider: {
+          showType: DividerShowType.OFF
+        }
+      },
+      style: {
+        originalStyle: this.createImmersiveTitleBarStyle(false),
+        scrollEffectStyle: this.createImmersiveTitleBarStyle(true),
+        scrollEffectOpts: {
+          enableScrollEffect: true,
+          scrollEffectType: ScrollEffectType.IMMERSIVE_GRADIENT_BLUR,
+          blurEffectiveStartOffset: LengthMetrics.vp(0),
+          blurEffectiveEndOffset: LengthMetrics.vp(56)
+        },
+        systemMaterialEffect: {
+          materialType: hdsMaterial.MaterialType.ADAPTIVE,
+          materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE
+        }
+      }
+    })
     .parallelGesture(
       PanGesture({ fingers: 1, direction: PanDirection.Right, distance: 14 })
         .tag('drawer_open_pan')
@@ -1878,121 +1922,24 @@ struct DesignIndex {
     })
   }
 
-  /** 左上角抽屉开关圆形毛玻璃按钮（40vp 鸿蒙标准热区 + 悬停反馈）。 */
-  @Builder
-  drawerMenuButton() {
-    Stack() {
-      Image($r('app.media.ic_menu_staggered'))
-        .width(18)
-        .height(18)
-        .objectFit(ImageFit.Contain)
-        .fillColor($r('app.color.design_text_primary'))
-    }
-    .width(40)
-    .height(40)
-    .borderRadius(20)
-    .backgroundColor($r('app.color.design_glass_bg'))
-    .backgroundBlurStyle(BlurStyle.Thin)
-    .border({ width: 1, color: $r('app.color.design_glass_stroke') })
-    .shadow({ radius: 10, color: $r('app.color.design_shadow'), offsetY: 3 })
-    .hoverEffect(HoverEffect.Highlight)
-    .accessibilityText($r('app.string.drawer_open_a11y'))
-    .onClick(() => {
-      this.openFolderDrawer();
-    })
-  }
-
-  /** 顶栏右侧 40vp 透明毛玻璃圆形图标按钮（kind: 0 日记 / 1 视图模式切换，40vp 标准热区 + 悬停反馈）。 */
-  @Builder
-  headerIconCircle(kind: number) {
-    Stack() {
-      SymbolGlyph(kind === 0 ? $r('sys.symbol.calendar') :
-        (this.filesViewMode === 1 ? $r('sys.symbol.clock') :
-          (this.filesViewMode === 2 ? $r('sys.symbol.square_grid_2x2') : $r('sys.symbol.list_bullet'))))
-        .fontSize(18)
-        .fontColor([$r('app.color.design_text_primary')])
-        .width(20)
-        .height(20)
-    }
-    .width(40)
-    .height(40)
-    .borderRadius(20)
-    .backgroundColor($r('app.color.design_glass_bg'))
-    .backgroundBlurStyle(BlurStyle.Thin)
-    .border({ width: 1, color: $r('app.color.design_glass_stroke') })
-    .shadow({ radius: 10, color: $r('app.color.design_shadow'), offsetY: 3 })
-    .hoverEffect(HoverEffect.Highlight)
-    .accessibilityText(kind === 0 ?
-      $r('app.string.design_more_daily') : $r('app.string.files_view_mode_a11y'))
-    .onClick(() => {
-      if (kind === 0) {
-        this.openDailyAndJump();
-      } else {
-        this.cycleFilesViewMode();
-      }
-    })
-  }
-
-  /** 笔记页双子页签胶囊切换栏（笔记 | 收藏，滑块跟手滑动）。 */
+  /** 笔记页双子页签官方 TabSegmentButtonV2（配合 UIMaterial.state=enable 呈现沉浸光感液态玻璃）。 */
   @Builder
   filesSegmentBar() {
-    Column() {
-      Stack({ alignContent: Alignment.Start }) {
-        Stack()
-          .width(this.subSegmentPillWidthVp)
-          .height(32)
-          .borderRadius(16)
-          .backgroundColor($r('app.color.design_text_primary'))
-          .translate({ x: this.subSegmentSliderXVp })
-
-        Row() {
-          Stack() {
-            Text($r('app.string.files_seg_shelf', this.scopedNotes.length))
-              .fontSize(13)
-              .fontWeight(this.filesSegment === 0 ? FontWeight.Bold : FontWeight.Medium)
-              .fontColor(this.filesSegment === 0 ?
-                $r('app.color.design_surface_solid') : $r('app.color.design_text_primary'))
-              .maxLines(1)
-          }
-          .layoutWeight(1)
-          .height('100%')
-          .onClick(() => {
-            this.selectFilesSegment(0);
-          })
-
-          Stack() {
-            Text($r('app.string.files_seg_bookmarks', this.vm.bookmarks.length))
-              .fontSize(13)
-              .fontWeight(this.filesSegment === 1 ? FontWeight.Bold : FontWeight.Medium)
-              .fontColor(this.filesSegment === 1 ?
-                $r('app.color.design_surface_solid') : $r('app.color.design_text_primary'))
-              .maxLines(1)
-          }
-          .layoutWeight(1)
-          .height('100%')
-          .onClick(() => {
-            this.selectFilesSegment(1);
-          })
-        }
-        .width('100%')
-        .height('100%')
-      }
-      .width('100%')
-      .height(38)
-      .padding(3)
-      .borderRadius(19)
-      .backgroundColor($r('app.color.design_glass_bg'))
-      .backgroundBlurStyle(BlurStyle.Thin)
-      .border({ width: 1, color: $r('app.color.design_glass_stroke') })
-      .onAreaChange((_oldArea: Area, newArea: Area) => {
-        const w: number = Number(newArea.width);
-        if (w > 0) {
-          this.segBarWidthVp = w;
-        }
+    Row() {
+      TabSegmentButtonV2({
+        items: this.filesSegmentItems,
+        selectedIndex: this.filesSegment,
+        onItemClicked: (index: number): void => {
+          this.selectFilesSegment(index);
+        },
+        enableStateAnimation: true
       })
+        .width('100%')
     }
     .width('100%')
+    .height(52)
     .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP })
+    .alignItems(VerticalAlign.Center)
   }
 
   private selectFilesSegment(seg: number): void {
@@ -2000,23 +1947,15 @@ struct DesignIndex {
     if (this.vm.vaults.length > 0) {
       this.filesSubSwiperController.changeIndex(clamped, true);
     }
-    this.springSubSegmentTo(clamped);
-    this.updateFilesGlass(false);
+    this.filesSegment = clamped;
+    this.homeInitialSubTab = clamped;
     if (clamped === 0) {
       this.filesScroller.scrollEdge(Edge.Top);
+      this.notesGridScroller.scrollEdge(Edge.Top);
     } else {
       this.bookmarksScroller.scrollEdge(Edge.Top);
+      this.bookmarksGridScroller.scrollEdge(Edge.Top);
     }
-  }
-
-  /** 子页签滑块弹性归位。 */
-  private springSubSegmentTo(targetIndex: number): void {
-    const clamped: number = Math.max(0, Math.min(1, targetIndex));
-    this.getUIContext().animateTo({ curve: curves.springMotion(0.35, 0.85) }, () => {
-      this.filesSegment = clamped;
-      this.subSwipeOffsetVp = 0;
-    });
-    this.homeInitialSubTab = clamped;
   }
 
   /** 笔记排序切换胶囊行（默认 / 最近修改 / 文件名）。 */
@@ -2033,23 +1972,18 @@ struct DesignIndex {
     .alignItems(VerticalAlign.Center)
   }
 
-  /** 单个排序胶囊。 */
+  /** 单个排序芯片（轻量化文字标签态，不抢主分段胶囊重心）。 */
   @Builder
   sortChip(mode: number, label: Resource) {
     Text(label)
       .fontSize(11)
-      .fontWeight(this.filesSortMode === mode ? FontWeight.Bold : FontWeight.Medium)
+      .fontWeight(this.filesSortMode === mode ? FontWeight.Medium : FontWeight.Normal)
       .fontColor(this.filesSortMode === mode ?
-        $r('app.color.design_surface_solid') : $r('app.color.design_text_secondary'))
-      .padding({ left: 10, right: 10, top: 4, bottom: 4 })
-      .borderRadius(12)
+        $r('app.color.design_accent') : $r('app.color.design_text_secondary'))
+      .padding({ left: 9, right: 9, top: 4, bottom: 4 })
+      .borderRadius(10)
       .backgroundColor(this.filesSortMode === mode ?
-        $r('app.color.design_text_primary') : $r('app.color.design_glass_bg'))
-      .border({
-        width: 1,
-        color: this.filesSortMode === mode ?
-          $r('app.color.design_stroke') : $r('app.color.design_glass_stroke')
-      })
+        $r('app.color.design_accent_weak') : Color.Transparent)
       .onClick(() => {
         if (this.filesSortMode === mode) {
           return;
@@ -2060,7 +1994,7 @@ struct DesignIndex {
       })
   }
 
-  /** 文件页固定工具行（文件夹筛选胶囊 + 排序胶囊），窄屏自动换行避免横向溢出截断。 */
+  /** 文件页工具行（随列表/宫格一起滚入顶栏玻璃之下，不占固定视觉空间）。 */
   @Builder
   filesToolbarRow() {
     Flex({
@@ -2103,24 +2037,19 @@ struct DesignIndex {
       .margin({ top: 2, bottom: 2 })
     }
     .width('100%')
-    .padding({
-      left: BAR_SIDE_VP,
-      right: BAR_SIDE_VP,
-      top: this.filesContentTopPadVp,
-      bottom: 8
-    })
+    .padding({ top: 2, bottom: 4 })
   }
 
-  /** 分段 0：笔记与目录附件视图。列表/时间线走 List+Repeat 虚拟滚动，书架宫格走 Grid+Repeat，均懒加载。 */
+  /** 分段 0：笔记与目录附件视图。列表/时间线走 List+Repeat 虚拟滚动，书架宫格走 Grid+Repeat，均穿透滚动至顶栏下方。 */
   @Builder
   notesSegmentContent() {
     Column() {
       if (this.scopedNotes.length === 0 && this.scopedAttachments.length === 0) {
-        if (this.currentFolderPath.length > 0) {
-          this.filesToolbarRow()
-        }
         Scroll(this.filesScroller) {
           Column() {
+            if (this.currentFolderPath.length > 0) {
+              this.filesToolbarRow()
+            }
             Text(this.currentFolderPath.length > 0 ?
               $r('app.string.files_folder_empty') : $r('app.string.design_files_empty'))
               .fontSize(13)
@@ -2133,18 +2062,20 @@ struct DesignIndex {
           .padding({
             left: BAR_SIDE_VP,
             right: BAR_SIDE_VP,
-            top: this.currentFolderPath.length > 0 ? 0 : this.filesContentTopPadVp,
+            top: this.filesContentTopPadVp,
             bottom: this.listBottomInsetVp
           })
         }
         .width('100%')
-        .layoutWeight(1)
+        .height('100%')
         .align(Alignment.Top)
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
       } else if (this.scopedNotes.length === 0) {
-        this.filesToolbarRow()
         List({ space: 10, scroller: this.filesScroller }) {
+          ListItem() {
+            this.filesToolbarRow()
+          }
           ForEach(this.scopedAttachments, (att: VaultAttachmentItem) => {
             ListItem() {
               this.attachmentItemCard(att)
@@ -2153,33 +2084,23 @@ struct DesignIndex {
         }
         .cachedCount(6)
         .width('100%')
-        .layoutWeight(1)
+        .height('100%')
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
+        .contentStartOffset(this.filesContentTopPadVp)
         .contentEndOffset(this.listBottomInsetVp)
         .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP })
       } else if (this.filesViewMode === 2) {
-        this.filesToolbarRow()
-        this.homeNoticeBanners()
-        if (this.scopedAttachments.length > 0) {
-          List({ space: 8 }) {
-            ForEach(this.scopedAttachments, (att: VaultAttachmentItem) => {
-              ListItem() {
-                this.attachmentChipCard(att)
-              }
-            }, (att: VaultAttachmentItem): string => `g_att_${att.path}`)
-          }
-          .listDirection(Axis.Horizontal)
-          .scrollBar(BarState.Off)
-          .width('100%')
-          .height(42)
-          .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP, bottom: 6 })
-        }
         this.bookshelfGridView(this.currentFolderPath.length === 0, false)
       } else {
-        this.filesToolbarRow()
-        this.homeNoticeBanners()
         List({ space: 10, scroller: this.filesScroller }) {
+          ListItem() {
+            Column() {
+              this.filesToolbarRow()
+              this.homeNoticeBanners()
+            }
+            .width('100%')
+          }
           Repeat<RecentNoteItem>(this.scopedNotes)
             .virtualScroll({ totalCount: this.scopedNotes.length })
             .key((item: RecentNoteItem, _index: number) => this.filesViewMode === 1 ?
@@ -2232,22 +2153,19 @@ struct DesignIndex {
         }
         .cachedCount(6)
         .width('100%')
-        .layoutWeight(1)
+        .height('100%')
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
+        .contentStartOffset(this.filesContentTopPadVp)
         .contentEndOffset(this.listBottomInsetVp)
         .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP })
-        .onScrollIndex((first: number) => {
-          // 滚动渐变：主列表离顶后顶栏玻璃浮现，回顶渐隐（2in1 桌面观感）
-          this.updateFilesGlass(first > 0);
-        })
       }
     }
     .width('100%')
     .height('100%')
   }
 
-  /** 收藏分段固定工具行（排序胶囊右对齐）。 */
+  /** 收藏分段工具行（随列表/宫格一起滚入顶栏玻璃之下）。 */
   @Builder
   bookmarksToolbarRow() {
     Row() {
@@ -2256,15 +2174,10 @@ struct DesignIndex {
     }
     .width('100%')
     .alignItems(VerticalAlign.Center)
-    .padding({
-      left: BAR_SIDE_VP,
-      right: BAR_SIDE_VP,
-      top: this.filesContentTopPadVp,
-      bottom: 10
-    })
+    .padding({ top: 2, bottom: 4 })
   }
 
-  /** 分段 1：星标收藏笔记视图（与笔记分段同构，懒加载）。 */
+  /** 分段 1：星标收藏笔记视图（与笔记分段同构，懒加载且穿透滚动至顶栏下方）。 */
   @Builder
   bookmarkSegmentContent() {
     Column() {
@@ -2287,16 +2200,17 @@ struct DesignIndex {
           })
         }
         .width('100%')
-        .layoutWeight(1)
+        .height('100%')
         .align(Alignment.Top)
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
       } else if (this.filesViewMode === 2) {
-        this.bookmarksToolbarRow()
         this.bookshelfGridView(false, true)
       } else {
-        this.bookmarksToolbarRow()
         List({ space: 10, scroller: this.bookmarksScroller }) {
+          ListItem() {
+            this.bookmarksToolbarRow()
+          }
           Repeat<RecentNoteItem>(this.bookmarkNotes)
             .virtualScroll({ totalCount: this.bookmarkNotes.length })
             .key((item: RecentNoteItem, _index: number) => this.filesViewMode === 1 ?
@@ -2335,14 +2249,12 @@ struct DesignIndex {
         }
         .cachedCount(6)
         .width('100%')
-        .layoutWeight(1)
+        .height('100%')
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
+        .contentStartOffset(this.filesContentTopPadVp)
         .contentEndOffset(this.listBottomInsetVp)
         .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP })
-        .onScrollIndex((first: number) => {
-          this.updateFilesGlass(first > 0);
-        })
       }
     }
     .width('100%')
@@ -2350,17 +2262,44 @@ struct DesignIndex {
   }
 
   /**
-   * 笔记卡片宫格视图（Grid+Repeat 虚拟滚动懒加载，内存恒定）：
-   * - showFeatured=true 时，首项为「2:1 精选最近编辑区」（columnSpan=2 的深墨黑最近笔记大卡）；
-   * - 其余笔记以三列莫兰迪便签卡片宫格呈现（右上角均可直接点按星标收藏/取消收藏）。
+   * 笔记卡片宫格视图（Grid+Repeat 虚拟滚动懒加载，索引 0 为跨整行工具栏/横幅头，整体穿透顶栏滚动）：
+   * - showFeatured=true 时，索引 1 为「2:1 精选最近编辑区」（columnSpan=2 的深墨黑最近笔记大卡）；
+   * - 其余笔记以响应式列数莫兰迪便签卡片宫格呈现。
    */
   @Builder
   bookshelfGridView(showFeatured: boolean, onlyBookmarks: boolean) {
-    Grid(undefined, {
+    Grid(onlyBookmarks ? this.bookmarksGridScroller : this.notesGridScroller, {
       regularSize: [1, 1],
-      irregularIndexes: showFeatured ? [0] : [],
-      onGetIrregularSizeByIndex: (index: number): [number, number] => [1, 2]
+      irregularIndexes: showFeatured ? [0, 1] : [0],
+      onGetIrregularSizeByIndex: (index: number): [number, number] =>
+        index === 0 ? [1, this.bookshelfColumnCount] : [1, 2]
     }) {
+      GridItem() {
+        Column() {
+          if (onlyBookmarks) {
+            this.bookmarksToolbarRow()
+          } else {
+            this.filesToolbarRow()
+            this.homeNoticeBanners()
+            if (this.scopedAttachments.length > 0) {
+              List({ space: 8 }) {
+                ForEach(this.scopedAttachments, (att: VaultAttachmentItem) => {
+                  ListItem() {
+                    this.attachmentChipCard(att)
+                  }
+                }, (att: VaultAttachmentItem): string => `g_att_${att.path}`)
+              }
+              .listDirection(Axis.Horizontal)
+              .scrollBar(BarState.Off)
+              .width('100%')
+              .height(42)
+              .padding({ bottom: 6 })
+            }
+          }
+        }
+        .width('100%')
+      }
+
       Repeat<RecentNoteItem>(this.gridNotesForSource(onlyBookmarks ? 1 : 0))
         .virtualScroll({ totalCount: this.gridNotesForSource(onlyBookmarks ? 1 : 0).length })
         .key((item: RecentNoteItem, index: number) =>
@@ -2402,14 +2341,12 @@ struct DesignIndex {
     .rowsGap(16)
     .cachedCount(3)
     .width('100%')
-    .layoutWeight(1)
+    .height('100%')
     .scrollBar(BarState.Off)
     .edgeEffect(EdgeEffect.Spring)
+    .contentStartOffset(this.filesContentTopPadVp)
     .contentEndOffset(this.listBottomInsetVp)
     .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP })
-    .onScrollIndex((first: number) => {
-      this.updateFilesGlass(first > 0);
-    })
   }
 
   /** 汇总展示笔记列表（供「更多 → 最近笔记」卡片使用）。 */
@@ -2549,26 +2486,6 @@ struct DesignIndex {
     return Math.max(0, Math.min(1, this.drawerOffsetVp / this.drawerWidthVp));
   }
 
-  /** 顶部双子页签滑块宽度（vp）。 */
-  @Computed
-  get subSegmentPillWidthVp(): number {
-    const inner: number = Math.max(0, this.segBarWidthVp - 6);
-    return inner > 0 ? inner / 2 : 0;
-  }
-
-  /** 顶部双子页签滑块水平位移（vp，随子 Swiper 滑动跟手）。 */
-  @Computed
-  get subSegmentSliderXVp(): number {
-    const slotVp: number = this.subSegmentPillWidthVp;
-    if (slotVp <= 0) {
-      return 0;
-    }
-    const dragFrac: number = this.subSwiperWidthVp > 0 ?
-      (-this.subSwipeOffsetVp / this.subSwiperWidthVp) * slotVp : 0;
-    const raw: number = this.filesSegment * slotVp + dragFrac;
-    return Math.max(0, Math.min(slotVp, raw));
-  }
-
   /** 收藏笔记转为 RecentNoteItem 列表（按当前排序模式整理）。 */
   @Computed
   get bookmarkNotes(): RecentNoteItem[] {
@@ -2665,7 +2582,6 @@ struct DesignIndex {
   /** 循环切换视图样式：素雅列表 → 时间线流 → 书架宫格。 */
   private cycleFilesViewMode(): void {
     const next: number = (this.filesViewMode + 1) % 3;
-    this.updateFilesGlass(false);
     DesignMotion.animatePage(this.getUIContext(), () => {
       this.filesViewMode = next;
     });
@@ -2860,9 +2776,44 @@ struct DesignIndex {
   // ==================== 搜索页 ====================
 
   @Builder
+  searchTopControlsBuilder() {
+    Column({ space: 8 }) {
+      Search({ value: this.searchKeyword, placeholder: $r('app.string.design_search_hint') })
+        .width('100%')
+        .height(40)
+        .backgroundColor($r('app.color.design_surface_solid'))
+        .placeholderColor($r('app.color.design_text_secondary'))
+        .placeholderFont({ size: 14 })
+        .textFont({ size: 14 })
+        .fontColor($r('app.color.design_text_primary'))
+        .cancelButton({ style: CancelButtonStyle.INPUT })
+        .onChange((value: string) => {
+          this.onSearchKeywordChange(value);
+        })
+        .onSubmit((value: string) => {
+          this.onSearchKeywordChange(value);
+        })
+
+      TabSegmentButtonV2({
+        items: this.searchModeSegmentItems,
+        selectedIndex: this.searchVm.searchMode,
+        onItemClicked: (index: number): void => {
+          this.switchSearchMode(index);
+        },
+        enableStateAnimation: true
+      })
+        .width('100%')
+    }
+    .width('100%')
+    .height(102)
+    .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP, top: 2, bottom: 4 })
+    .justifyContent(FlexAlign.Center)
+  }
+
+  @Builder
   searchPage() {
-    Stack({ alignContent: Alignment.Top }) {
-      Scroll() {
+    HdsNavigation() {
+      Scroll(this.searchScroller) {
         Column({ space: 12 }) {
           // 全文模式：检索前引导提示卡
           if (this.searchVm.searchMode === 0 && !this.hasSearched) {
@@ -3060,99 +3011,56 @@ struct DesignIndex {
       .align(Alignment.Top)
       .scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring)
-
-      // 悬浮毛玻璃搜索栏 + 模式胶囊：玻璃常开；热区层垫在顶栏之下，
-      // 空白处按下可拖动窗口（仅 2in1）
-      this.topBarDragHotzone(this.searchTopBarHeightVp)
-
-      Column({ space: 10 }) {
-          Row({ space: 10 }) {
-            SymbolGlyph($r('sys.symbol.magnifyingglass'))
-              .fontSize(18)
-              .fontColor([$r('app.color.design_text_secondary')])
-              .width(20)
-              .height(20)
-            TextInput({ text: this.searchKeyword, placeholder: $r('app.string.design_search_hint') })
-              .layoutWeight(1)
-              .height(40)
-              .padding({ left: 0, right: 0 })
-              .backgroundColor(Color.Transparent)
-              .placeholderColor($r('app.color.design_text_secondary'))
-              .placeholderFont({ size: 14 })
-              .fontSize(14)
-              .fontColor($r('app.color.design_text_primary'))
-              .caretColor($r('app.color.design_accent'))
-              .onChange((value: string) => {
-                this.onSearchKeywordChange(value);
-              })
-            if (this.searchKeyword.length > 0) {
-              Stack() {
-                SymbolGlyph($r('sys.symbol.xmark'))
-                  .fontSize(14)
-                  .fontColor([$r('app.color.design_text_secondary')])
-                  .width(18)
-                  .height(18)
-              }
-              .width(36)
-              .height(36)
-              .borderRadius(18)
-              .alignContent(Alignment.Center)
-              .hoverEffect(HoverEffect.Highlight)
-              .accessibilityText($r('app.string.action_cancel'))
-              .onClick(() => {
-                this.clearSearch();
-              })
-            }
-          }
-          .width('100%')
-          .height(48)
-          .padding({ left: 14, right: 14 })
-          .borderRadius(24)
-          .backgroundColor($r('app.color.design_glass_bg'))
-          .backgroundBlurStyle(BlurStyle.Thin)
-          .border({ width: 1, color: $r('app.color.design_glass_stroke') })
-          .shadow({ radius: 12, color: $r('app.color.design_shadow'), offsetY: 4 })
-
-          // 模式 chips（全文 / 标签 / 属性）
-          Row({ space: 8 }) {
-            ForEach(this.modeChips, (chip: DesignModeChip) => {
-              Text(chip.label)
-                .fontSize(13)
-                .fontWeight(chip.mode === this.searchVm.searchMode ? FontWeight.Bold : FontWeight.Medium)
-                .fontColor(chip.mode === this.searchVm.searchMode ?
-                  $r('app.color.design_surface_solid') : $r('app.color.design_text_primary'))
-                .padding({ left: 14, right: 14, top: 7, bottom: 7 })
-                .borderRadius(16)
-                .backgroundColor(chip.mode === this.searchVm.searchMode ?
-                  $r('app.color.design_text_primary') : $r('app.color.design_glass_bg'))
-                .backgroundBlurStyle(chip.mode === this.searchVm.searchMode ? BlurStyle.NONE : BlurStyle.Thin)
-                .border({
-                  width: 1,
-                  color: chip.mode === this.searchVm.searchMode ?
-                    $r('app.color.design_stroke') : $r('app.color.design_glass_stroke')
-                })
-                .onClick(() => {
-                  this.switchSearchMode(chip.mode);
-                })
-            }, (chip: DesignModeChip) => `${chip.keyId}_${chip.mode === this.searchVm.searchMode}`)
-          }
-          .width('100%')
-        }
-        .width('100%')
-        .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP + this.navBarDecorAvoidVp, top: this.topInset + 10, bottom: 10 })
-        .backgroundColor($r('app.color.design_glass_bg'))
-        .backgroundBlurStyle(BlurStyle.Thin)
-        .border({
-          width: { bottom: 0.5 },
-          color: $r('app.color.design_glass_stroke')
-        })
-        .onAreaChange((_oldArea: Area, newArea: Area) => {
-          this.searchTopBarHeightVp = Number(newArea.height);
-        })
-        .hitTestBehavior(HitTestMode.Transparent)
     }
+    .mode(NavigationMode.Stack)
+    .titleMode(HdsNavigationTitleMode.MINI)
+    .hideBackButton(true)
     .width('100%')
     .height('100%')
+    .backgroundColor($r('app.color.design_bg'))
+    .bindToScrollable([this.searchScroller])
+    .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
+    .systemBarStyle(
+      { statusBarContentColor: this.isDarkMode ? '#F5EFEA' : '#1D1B18' },
+      { statusBarContentColor: this.isDarkMode ? '#F5EFEA' : '#1D1B18' }
+    )
+    .titleBar({
+      avoidLayoutSafeArea: true,
+      enableComponentSafeArea: false,
+      padding: {
+        start: LengthMetrics.vp(BAR_SIDE_VP),
+        end: LengthMetrics.vp(BAR_SIDE_VP + this.navBarDecorAvoidVp)
+      },
+      content: {
+        title: {
+          mainTitle: $r('app.string.design_tab_search')
+        },
+        bottomBuilder: {
+          builder: (): void => {
+            this.searchTopControlsBuilder();
+          },
+          height: 102,
+          showType: BottomBuilderShowType.DIRECTLY_SHOW
+        },
+        divider: {
+          showType: DividerShowType.OFF
+        }
+      },
+      style: {
+        originalStyle: this.createImmersiveTitleBarStyle(false),
+        scrollEffectStyle: this.createImmersiveTitleBarStyle(true),
+        scrollEffectOpts: {
+          enableScrollEffect: true,
+          scrollEffectType: ScrollEffectType.IMMERSIVE_GRADIENT_BLUR,
+          blurEffectiveStartOffset: LengthMetrics.vp(0),
+          blurEffectiveEndOffset: LengthMetrics.vp(56)
+        },
+        systemMaterialEffect: {
+          materialType: hdsMaterial.MaterialType.ADAPTIVE,
+          materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE
+        }
+      }
+    })
   }
 
   @Builder
@@ -3208,8 +3116,8 @@ struct DesignIndex {
 
   @Builder
   morePage() {
-    Stack({ alignContent: Alignment.Top }) {
-      // 底层滚动内容区：向上滚动时穿过顶栏毛玻璃按钮下方
+    HdsNavigation() {
+      // 内容区穿透官方渐进模糊顶栏（bindToScrollable 驱动 IMMERSIVE_GRADIENT_BLUR）
       Scroll(this.moreScroller) {
         Column() {
           // 1. 快捷创作分组（今日日记 / 模板库）
@@ -3229,7 +3137,7 @@ struct DesignIndex {
         }
         .width('100%')
         .alignItems(HorizontalAlign.Start)
-        // 宽 navBar 下内容限宽居中（与 searchPage 一致），玻璃顶栏保持通栏
+        // 宽 navBar 下内容限宽居中（与 searchPage 一致），顶栏保持通栏
         .constraintSize({ maxWidth: WIDE_CONTENT_MAX_VP })
         .padding({
           left: BAR_SIDE_VP,
@@ -3243,40 +3151,49 @@ struct DesignIndex {
       .align(Alignment.Top)
       .scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring)
-      .onDidScroll((_xOffset: number, _yOffset: number) => {
-        // 滚动渐变：离开顶部后玻璃顶栏浮现，回到顶部渐隐
-        this.updateMoreGlass(this.moreScroller.currentOffset().yOffset > 4);
-      })
-
-      // 悬浮毛玻璃顶栏：保持简洁标题，不与下方设置卡片重复放置同步 / 设置按钮
-      // 玻璃底色随滚动渐变浮现（blur 常驻、tint 色弹簧动画）；
-      // 热区层垫在顶栏之下，空白处按下可拖动窗口（仅 2in1）
-      this.topBarDragHotzone(this.moreTopBarHeightVp)
-
-      Row() {
-        Text($r('app.string.design_tab_more'))
-          .fontSize(24)
-          .fontWeight(FontWeight.Bold)
-          .fontColor($r('app.color.design_text_primary'))
-          .layoutWeight(1)
-      }
-      .width('100%')
-      .alignItems(VerticalAlign.Center)
-      .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP + this.navBarDecorAvoidVp, top: this.topInset + 10, bottom: 12 })
-      .backgroundColor(this.moreGlassOn ?
-        $r('app.color.design_glass_bg') : Color.Transparent)
-      .backgroundBlurStyle(BlurStyle.Thin)
-      .border({
-        width: { bottom: 0.5 },
-        color: this.moreGlassOn ? $r('app.color.design_glass_stroke') : Color.Transparent
-      })
-      .onAreaChange((_oldArea: Area, newArea: Area) => {
-        this.moreTopBarHeightVp = Number(newArea.height);
-      })
-      .hitTestBehavior(HitTestMode.Transparent)
     }
+    .mode(NavigationMode.Stack)
+    .titleMode(HdsNavigationTitleMode.MINI)
+    .hideBackButton(true)
     .width('100%')
     .height('100%')
+    .backgroundColor($r('app.color.design_bg'))
+    .bindToScrollable([this.moreScroller])
+    .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
+    .systemBarStyle(
+      { statusBarContentColor: this.isDarkMode ? '#F5EFEA' : '#1D1B18' },
+      { statusBarContentColor: this.isDarkMode ? '#F5EFEA' : '#1D1B18' }
+    )
+    .titleBar({
+      avoidLayoutSafeArea: true,
+      enableComponentSafeArea: false,
+      padding: {
+        start: LengthMetrics.vp(BAR_SIDE_VP),
+        end: LengthMetrics.vp(BAR_SIDE_VP + this.navBarDecorAvoidVp)
+      },
+      content: {
+        title: {
+          mainTitle: $r('app.string.design_tab_more')
+        },
+        divider: {
+          showType: DividerShowType.OFF
+        }
+      },
+      style: {
+        originalStyle: this.createImmersiveTitleBarStyle(false),
+        scrollEffectStyle: this.createImmersiveTitleBarStyle(true),
+        scrollEffectOpts: {
+          enableScrollEffect: true,
+          scrollEffectType: ScrollEffectType.IMMERSIVE_GRADIENT_BLUR,
+          blurEffectiveStartOffset: LengthMetrics.vp(0),
+          blurEffectiveEndOffset: LengthMetrics.vp(56)
+        },
+        systemMaterialEffect: {
+          materialType: hdsMaterial.MaterialType.ADAPTIVE,
+          materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE
+        }
+      }
+    })
   }
 
   /** 更多页分组小标题。 */
@@ -3289,8 +3206,8 @@ struct DesignIndex {
       .width('100%')
       .maxLines(1)
       .textOverflow({ overflow: TextOverflow.Ellipsis })
-      .padding({ left: 8, right: 8 })
-      .margin({ top: isFirst ? 0 : 18, bottom: 8 })
+      .padding({ left: 12, right: 12 })
+      .margin({ top: isFirst ? 4 : 20, bottom: 8 })
   }
 
   /** 更多页卡片 1：快捷创作分组白卡（今日日记 / 模板库）。 */
@@ -3409,7 +3326,7 @@ struct DesignIndex {
         this.aboutSummaryLabel(), $r('sys.symbol.info_circle')))
     }
     .width('100%')
-    .margin({ top: 18 })
+    .margin({ top: 20 })
     .borderRadius(20)
     .backgroundColor($r('app.color.design_surface_solid'))
     .border({ width: 1, color: $r('app.color.design_stroke') })
@@ -3562,7 +3479,7 @@ struct DesignIndex {
       left: this.isWide ? 12 : 0,
       right: this.isWide ? 0 : BAR_SIDE_VP,
       bottom: this.isWide
-        ? this.bottomInset + 12 + RAIL_FAB_VP + 8
+        ? this.bottomInset + 16 + RAIL_FAB_VP + 8
         : BAR_BOTTOM_VP + this.bottomInset + FAB_SIZE_VP + BAR_GAP_VP + 8
     })
     .hitTestBehavior(HitTestMode.Transparent)
@@ -3692,6 +3609,7 @@ struct DesignIndex {
 
   /** 沉浸全屏模式下同步系统状态栏与导航条前景色，确保深浅主题下图标文字清晰对比。 */
   private syncSystemBarColors(isDark: boolean): void {
+    this.isDarkMode = isDark;
     if (this.mainWindow === undefined) {
       return;
     }
@@ -3722,26 +3640,6 @@ struct DesignIndex {
       LOG.info(`decor avoid width updated: ${avoidVp}vp (right=${rightVp}, width=${widthVp})`);
       this.decorAvoidWidthVp = avoidVp;
     }
-  }
-
-  /** 笔记页顶栏玻璃渐变：值变化时弹簧过渡（禁 0ms 硬切）。 */
-  private updateFilesGlass(on: boolean): void {
-    if (on === this.filesGlassOn) {
-      return;
-    }
-    this.getUIContext().animateTo({ curve: curves.springMotion(0.4, 0.9) }, (): void => {
-      this.filesGlassOn = on;
-    });
-  }
-
-  /** 更多页顶栏玻璃渐变：值变化时弹簧过渡（禁 0ms 硬切）。 */
-  private updateMoreGlass(on: boolean): void {
-    if (on === this.moreGlassOn) {
-      return;
-    }
-    this.getUIContext().animateTo({ curve: curves.springMotion(0.4, 0.9) }, (): void => {
-      this.moreGlassOn = on;
-    });
   }
 
   /**
@@ -4251,7 +4149,7 @@ struct DesignIndex {
         }
       }
       .width('100%')
-      .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP, bottom: 8 })
+      .padding({ bottom: 8 })
     }
   }
 
@@ -4416,6 +4314,10 @@ struct DesignIndex {
 
   /** 搜索输入防抖。 */
   private onSearchKeywordChange(value: string): void {
+    if (value.length === 0) {
+      this.clearSearch();
+      return;
+    }
     this.searchKeyword = value;
     if (this.searchDebounceId >= 0) {
       clearTimeout(this.searchDebounceId);
