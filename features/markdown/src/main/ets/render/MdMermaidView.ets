@@ -64,7 +64,6 @@ export struct MdMermaidView {
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
-    .margin({ top: 6, bottom: 6 })
   }
 
   /** 绘制连线与节点边框。 */

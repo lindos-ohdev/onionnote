@@ -125,6 +125,8 @@ export class MdBlock {
   imageWidth: number = 0;
   /** rawContent 的 djb2 哈希（解析期一次算好，ForEach key 直接取用，渲染热路径零字符串扫描）。 */
   keyHash: number = 0;
+  /** 当前块之前紧邻的空行数量（纯排版元数据，不增加块节点、不写入 RDB 索引）。 */
+  blankLinesBefore: number = 0;
 }
 
 /** 单条属性。 */

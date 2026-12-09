@@ -21,28 +21,33 @@ export class BlockParser {
     this.lineOffset = startLine;
     const blocks: MdBlock[] = [];
     let index: number = 0;
+    let pendingBlankLines: number = 0;
     while (index < lines.length) {
       const raw: string = lines[index];
       const trimmed: string = raw.trim();
       if (trimmed.length === 0) {
+        pendingBlankLines++;
         index++;
         continue;
       }
       if (this.isFence(trimmed)) {
         const result: BlockParseResult = this.parseFencedCode(lines, index);
-        blocks.push(result.block);
+        this.pushBlock(blocks, result.block, pendingBlankLines);
+        pendingBlankLines = 0;
         index = result.next;
         continue;
       }
       const media: RegExpExecArray | null = /^!\[\[([^\]]+)\]\]$/.exec(trimmed);
       if (media !== null) {
-        blocks.push(BlockParser.parseMediaBlock(media[1], trimmed));
+        this.pushBlock(blocks, BlockParser.parseMediaBlock(media[1], trimmed), pendingBlankLines);
+        pendingBlankLines = 0;
         index++;
         continue;
       }
       const mdImage: RegExpExecArray | null = /^!\[[^\]]*\]\(([^)]+)\)$/.exec(trimmed);
       if (mdImage !== null) {
-        blocks.push(BlockParser.parseMediaBlock(mdImage[1], trimmed));
+        this.pushBlock(blocks, BlockParser.parseMediaBlock(mdImage[1], trimmed), pendingBlankLines);
+        pendingBlankLines = 0;
         index++;
         continue;
       }
@@ -54,39 +59,45 @@ export class BlockParser {
         block.inlines = this.inlineParser.parse(heading[1].trim());
         // 原始行参与 ForEach key 哈希：编辑标题文字后 key 变化，框架才会重建节点。
         block.rawContent = trimmed;
-        blocks.push(block);
+        this.pushBlock(blocks, block, pendingBlankLines);
+        pendingBlankLines = 0;
         index++;
         continue;
       }
       if (this.isThematicBreak(trimmed)) {
         const block: MdBlock = new MdBlock();
         block.type = MdBlockType.THEMATIC_BREAK;
-        blocks.push(block);
+        this.pushBlock(blocks, block, pendingBlankLines);
+        pendingBlankLines = 0;
         index++;
         continue;
       }
       if (trimmed.startsWith('>')) {
         const result: BlockParseResult = this.parseQuote(lines, index);
-        blocks.push(result.block);
+        this.pushBlock(blocks, result.block, pendingBlankLines);
+        pendingBlankLines = 0;
         index = result.next;
         continue;
       }
       if (this.isListItem(trimmed)) {
         const result: BlockParseResult = this.parseList(lines, index);
-        blocks.push(result.block);
+        this.pushBlock(blocks, result.block, pendingBlankLines);
+        pendingBlankLines = 0;
         index = result.next;
         continue;
       }
       if (trimmed.startsWith('$$')) {
         const result: BlockParseResult = this.parseMath(lines, index);
-        blocks.push(result.block);
+        this.pushBlock(blocks, result.block, pendingBlankLines);
+        pendingBlankLines = 0;
         index = result.next;
         continue;
       }
       if (trimmed.startsWith('<') && (/^<\/?[A-Za-z]/.test(trimmed) || trimmed.startsWith('<!--') ||
         /^<!DOCTYPE/i.test(trimmed))) {
         const result: BlockParseResult = this.parseHtml(lines, index);
-        blocks.push(result.block);
+        this.pushBlock(blocks, result.block, pendingBlankLines);
+        pendingBlankLines = 0;
         index = result.next;
         continue;
       }
@@ -95,16 +106,23 @@ export class BlockParser {
         if (this.isTableDelimiter(delimiterLine) &&
           this.splitTableRow(trimmed).length === this.splitTableRow(delimiterLine).length) {
           const result: BlockParseResult = this.parseTable(lines, index);
-          blocks.push(result.block);
+          this.pushBlock(blocks, result.block, pendingBlankLines);
+          pendingBlankLines = 0;
           index = result.next;
           continue;
         }
       }
       const result: BlockParseResult = this.parseParagraph(lines, index);
-      blocks.push(result.block);
+      this.pushBlock(blocks, result.block, pendingBlankLines);
+      pendingBlankLines = 0;
       index = result.next;
     }
     return blocks;
+  }
+
+  private pushBlock(blocks: MdBlock[], block: MdBlock, blankLinesBefore: number): void {
+    block.blankLinesBefore = blankLinesBefore;
+    blocks.push(block);
   }
 
   /** 围栏代码块（``` 或 ~~~）。 */

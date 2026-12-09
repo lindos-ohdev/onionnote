@@ -4,6 +4,7 @@ import { MarkdownParser } from '../main/ets/parser/MarkdownParser';
 import { DataViewQuery } from '../main/ets/parser/DataViewQuery';
 import { HighlightSegment, SearchTextParser } from '../main/ets/parser/SearchTextParser';
 import { TaskMetadata } from '../main/ets/parser/TaskMetadata';
+import { MdBlockSpacing } from '../main/ets/render/MdBlockSpacing';
 import { MdInlineFlattener } from '../main/ets/render/MdInlineFlattener';
 import { MermaidFlow } from '../main/ets/render/MermaidFlow';
 import { MathRenderer } from '../main/ets/render/MathRenderer';
@@ -682,6 +683,95 @@ export default function markdownParserTest() {
       expect(properties[1].key).assertEqual('tags');
       expect(properties[2].key).assertEqual('due');
       expect(properties[2].value).assertEqual('2026-11-20');
+    });
+
+    it('recordsBlankLinesBeforeBlocks', 0, () => {
+      const docSingleBlank = MarkdownParser.parse('第一段\n\n第二段');
+      expect(docSingleBlank.blocks.length).assertEqual(2);
+      expect(docSingleBlank.blocks[0].blankLinesBefore).assertEqual(0);
+      expect(docSingleBlank.blocks[1].blankLinesBefore).assertEqual(1);
+
+      const docMultiBlank = MarkdownParser.parse('第一段\n   \n\t\n\n第二段');
+      expect(docMultiBlank.blocks.length).assertEqual(2);
+      expect(docMultiBlank.blocks[1].blankLinesBefore).assertEqual(3);
+
+      const docSoftWrap = MarkdownParser.parse('同段第一行\n同段第二行\n\n下一段');
+      expect(docSoftWrap.blocks.length).assertEqual(2);
+      expect(docSoftWrap.blocks[0].type).assertEqual(MdBlockType.PARAGRAPH);
+      expect(docSoftWrap.blocks[0].rawContent).assertEqual('同段第一行\n同段第二行');
+      expect(docSoftWrap.blocks[1].blankLinesBefore).assertEqual(1);
+
+      const docListAndHeading = MarkdownParser.parse('- item 1\n\n\n段落\n\n标题\n===');
+      expect(docListAndHeading.blocks.length).assertEqual(3);
+      expect(docListAndHeading.blocks[0].type).assertEqual(MdBlockType.LIST);
+      expect(docListAndHeading.blocks[1].type).assertEqual(MdBlockType.PARAGRAPH);
+      expect(docListAndHeading.blocks[1].blankLinesBefore).assertEqual(2);
+      expect(docListAndHeading.blocks[2].type).assertEqual(MdBlockType.HEADING);
+      expect(docListAndHeading.blocks[2].blankLinesBefore).assertEqual(1);
+    });
+
+    it('computesCollapsedBlockSpacingAndHeadingProximity', 0, () => {
+      const doc = MarkdownParser.parse(
+        '# H1\n\n第一段\n\n第二段\n\n\n第三段\n\n\n\n\n\n第四段\n\n# H1B\n## H2\n正文\n- 列表\n\n```ts\nconst a = 1;\n```\n\n尾段');
+      const blocks = doc.blocks;
+      expect(blocks.length).assertEqual(11);
+
+      // 首块：无 frontmatter 为 0，有 frontmatter 为 14。
+      expect(MdBlockSpacing.topGap(null, blocks[0], 16, false)).assertEqual(0);
+      expect(MdBlockSpacing.topGap(null, blocks[0], 16, true)).assertEqual(14);
+
+      // H1 -> P：标题紧密领起正文 = 8vp。
+      expect(MdBlockSpacing.topGap(blocks[0], blocks[1], 16)).assertEqual(8);
+      // P -> P（1 空行）：标准段距 12vp。
+      expect(MdBlockSpacing.topGap(blocks[1], blocks[2], 16)).assertEqual(12);
+      // P -> P（2 空行）：额外 +1 个段距 = 24vp。
+      expect(MdBlockSpacing.topGap(blocks[2], blocks[3], 16)).assertEqual(24);
+      // P -> P（5 空行）：上限封顶（+2 个段距）= 36vp。
+      expect(MdBlockSpacing.topGap(blocks[3], blocks[4], 16)).assertEqual(36);
+      // P -> H1：标题上距占主导 = 20vp。
+      expect(MdBlockSpacing.topGap(blocks[4], blocks[5], 16)).assertEqual(20);
+      // H1 -> H2：连续标题不过大 = 12vp。
+      expect(MdBlockSpacing.topGap(blocks[5], blocks[6], 16)).assertEqual(12);
+      // H2 -> P：8vp。
+      expect(MdBlockSpacing.topGap(blocks[6], blocks[7], 16)).assertEqual(8);
+      // 紧贴的 P -> LIST = 6vp，空行隔开的 P -> LIST = 12vp，LIST -> P/CODE = 12vp。
+      expect(MdBlockSpacing.topGap(blocks[7], blocks[8], 16)).assertEqual(6);
+      expect(MdBlockSpacing.topGap(blocks[8], blocks[9], 16)).assertEqual(12);
+      expect(MdBlockSpacing.topGap(blocks[9], blocks[10], 16)).assertEqual(12);
+      const pAfterListDoc = MarkdownParser.parse('段\n\n- 项1\n\n段');
+      expect(MdBlockSpacing.topGap(pAfterListDoc.blocks[0], pAfterListDoc.blocks[1], 16)).assertEqual(12);
+      expect(MdBlockSpacing.topGap(pAfterListDoc.blocks[1], pAfterListDoc.blocks[2], 16)).assertEqual(12);
+      // P -> CODE 与 CODE -> P 对称。
+      const pCodeP = MarkdownParser.parse('前\n\n```\ncode\n```\n\n后');
+      expect(MdBlockSpacing.topGap(pCodeP.blocks[0], pCodeP.blocks[1], 16)).assertEqual(12);
+      expect(MdBlockSpacing.topGap(pCodeP.blocks[1], pCodeP.blocks[2], 16)).assertEqual(12);
+
+      // 随字号等比缩放（20sp 下 P->P = 15）。
+      expect(MdBlockSpacing.topGap(blocks[1], blocks[2], 20)).assertEqual(15);
+    });
+
+    it('treatsPureBrHtmlAsLightweightSpacer', 0, () => {
+      expect(MdBlockSpacing.pureBreakCount('<br>')).assertEqual(1);
+      expect(MdBlockSpacing.pureBreakCount('<br/>')).assertEqual(1);
+      expect(MdBlockSpacing.pureBreakCount('  <BR />  ')).assertEqual(1);
+      expect(MdBlockSpacing.pureBreakCount('<br/>\n<br/>')).assertEqual(2);
+      expect(MdBlockSpacing.pureBreakCount('<br/><br/>')).assertEqual(2);
+      expect(MdBlockSpacing.pureBreakCount('<br/> text')).assertEqual(0);
+      expect(MdBlockSpacing.pureBreakCount('<div><br/></div>')).assertEqual(0);
+      expect(MdBlockSpacing.pureBreakCount('')).assertEqual(0);
+
+      expect(MdBlockSpacing.breakSpacerHeight(1, 16)).assertEqual(18);
+      expect(MdBlockSpacing.breakSpacerHeight(2, 16)).assertEqual(36);
+      // 上限 6 行封顶。
+      expect(MdBlockSpacing.breakSpacerHeight(10, 16)).assertEqual(108);
+
+      const doc = MarkdownParser.parse('第一段\n\n<br/>\n\n第二段');
+      expect(doc.blocks.length).assertEqual(3);
+      expect(doc.blocks[1].type).assertEqual(MdBlockType.HTML);
+      expect(MdBlockSpacing.isPureBreakBlock(doc.blocks[1])).assertTrue();
+      // 纯 <br/> 块前后 topGap 均为 0，不叠加双倍段距。
+      expect(MdBlockSpacing.topGap(doc.blocks[0], doc.blocks[1], 16)).assertEqual(0);
+      expect(MdBlockSpacing.topGap(doc.blocks[1], doc.blocks[2], 16)).assertEqual(0);
     });
   });
 }

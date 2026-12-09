@@ -1,0 +1,118 @@
+import { MdBlock, MdBlockType } from '@ohos/domain';
+
+/**
+ * 阅读态块级垂直韵律与轻量换行占位计算。
+ * 实现 CSS Margin Collapsing 语义、标题邻近律、字号等比缩放及纯 <br/> 占位识别。
+ */
+export class MdBlockSpacing {
+  private static readonly MIN_FONT_SIZE: number = 12;
+  private static readonly MAX_EXTRA_BLANK_LINES: number = 2;
+  private static readonly MAX_BREAK_LINES: number = 6;
+
+  /** 识别纯 <br/> 组成的 HTML 块，返回其中 <br> 标签的数量；含其他内容返回 0。 */
+  public static pureBreakCount(rawContent: string): number {
+    const trimmed: string = rawContent.trim();
+    if (trimmed.length === 0) {
+      return 0;
+    }
+    if (!/^(?:\s*<br\s*\/?>\s*)+$/i.test(trimmed)) {
+      return 0;
+    }
+    const matches: RegExpMatchArray | null = trimmed.match(/<br\s*\/?>/gi);
+    return matches !== null ? matches.length : 0;
+  }
+
+  /** 判断块是否为纯 <br/> HTML 块。 */
+  public static isPureBreakBlock(block: MdBlock | null): boolean {
+    return block !== null && block.type === MdBlockType.HTML &&
+      MdBlockSpacing.pureBreakCount(block.rawContent) > 0;
+  }
+
+  /** 纯 <br/> 占位高度（按字号缩放并封顶，避免拉起 ArkWeb 占用 100vp）。 */
+  public static breakSpacerHeight(breakCount: number, fontSize: number): number {
+    if (breakCount <= 0) {
+      return 0;
+    }
+    const safeFont: number = Math.max(MdBlockSpacing.MIN_FONT_SIZE, fontSize);
+    const capped: number = Math.min(breakCount, MdBlockSpacing.MAX_BREAK_LINES);
+    return capped * Math.round(safeFont * 1.15);
+  }
+
+  /** 块理想上外边距（vp）。 */
+  public static marginTop(block: MdBlock, fontSize: number): number {
+    const safeFont: number = Math.max(MdBlockSpacing.MIN_FONT_SIZE, fontSize);
+    if (MdBlockSpacing.isPureBreakBlock(block)) {
+      return 0;
+    }
+    if (block.type === MdBlockType.HEADING) {
+      return block.level <= 2 ? Math.round(safeFont * 1.25) : Math.round(safeFont * 1.0);
+    }
+    if (block.type === MdBlockType.PARAGRAPH) {
+      return Math.round(safeFont * 0.75);
+    }
+    if (block.type === MdBlockType.LIST) {
+      return Math.round(safeFont * 0.5);
+    }
+    if (block.type === MdBlockType.QUOTE) {
+      return Math.round(safeFont * 0.625);
+    }
+    if (block.type === MdBlockType.THEMATIC_BREAK) {
+      return Math.round(safeFont * 0.875);
+    }
+    return Math.round(safeFont * 0.75);
+  }
+
+  /** 块理想下外边距（vp）。 */
+  public static marginBottom(block: MdBlock, fontSize: number): number {
+    const safeFont: number = Math.max(MdBlockSpacing.MIN_FONT_SIZE, fontSize);
+    if (MdBlockSpacing.isPureBreakBlock(block)) {
+      return 0;
+    }
+    if (block.type === MdBlockType.HEADING) {
+      return block.level <= 2 ? Math.round(safeFont * 0.5) : Math.round(safeFont * 0.375);
+    }
+    if (block.type === MdBlockType.PARAGRAPH) {
+      return Math.round(safeFont * 0.75);
+    }
+    if (block.type === MdBlockType.LIST || block.type === MdBlockType.QUOTE) {
+      return Math.round(safeFont * 0.625);
+    }
+    if (block.type === MdBlockType.THEMATIC_BREAK) {
+      return Math.round(safeFont * 0.875);
+    }
+    return Math.round(safeFont * 0.75);
+  }
+
+  /** 计算相邻块之间的塌陷顶部间距（vp）。 */
+  public static topGap(prev: MdBlock | null, curr: MdBlock, fontSize: number,
+    hasFrontmatterAbove: boolean = false): number {
+    const safeFont: number = Math.max(MdBlockSpacing.MIN_FONT_SIZE, fontSize);
+    if (prev === null) {
+      if (hasFrontmatterAbove && !MdBlockSpacing.isPureBreakBlock(curr)) {
+        return Math.round(safeFont * 0.875);
+      }
+      return 0;
+    }
+    if (MdBlockSpacing.isPureBreakBlock(prev) || MdBlockSpacing.isPureBreakBlock(curr)) {
+      return 0;
+    }
+    let baseGap: number = 0;
+    if (prev.type === MdBlockType.HEADING &&
+      (curr.type === MdBlockType.PARAGRAPH || curr.type === MdBlockType.LIST)) {
+      baseGap = MdBlockSpacing.marginBottom(prev, safeFont);
+    } else if (prev.type === MdBlockType.HEADING && curr.type === MdBlockType.HEADING) {
+      baseGap = Math.round(safeFont * 0.75);
+    } else if (prev.type === MdBlockType.PARAGRAPH && curr.type === MdBlockType.LIST &&
+      curr.blankLinesBefore === 0) {
+      baseGap = Math.round(safeFont * 0.375);
+    } else {
+      baseGap = Math.max(MdBlockSpacing.marginBottom(prev, safeFont),
+        MdBlockSpacing.marginTop(curr, safeFont));
+    }
+    const extraBlanks: number = curr.blankLinesBefore > 1
+      ? Math.min(curr.blankLinesBefore - 1, MdBlockSpacing.MAX_EXTRA_BLANK_LINES)
+      : 0;
+    const extraGap: number = extraBlanks * Math.round(safeFont * 0.75);
+    return baseGap + extraGap;
+  }
+}

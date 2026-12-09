@@ -6,6 +6,7 @@ import { InlineParser } from '../parser/InlineParser';
 import { MarkdownParser } from '../parser/MarkdownParser';
 import { CodeHighlighter, CodeToken, CodeTokenKind } from './CodeHighlighter';
 import { MathRenderer } from './MathRenderer';
+import { MdBlockSpacing } from './MdBlockSpacing';
 import { MdInlineFlattener } from './MdInlineFlattener';
 import { MdInlineText } from './MdInlineText';
 import { MdMermaidView } from './MdMermaidView';
@@ -26,6 +27,8 @@ export struct MdBlockView {
   private static readonly MAX_EMBED_DEPTH: number = 2;
   @Param block: MdBlock = new MdBlock();
   @Param fontSize: number = 16;
+  /** 与上一块之间的塌陷顶部间距（由 MdBlockSpacing 计算传入）。 */
+  @Param topGap: number = 0;
   /** 嵌入深度：0 表示顶层文档。 */
   @Param embedDepth: number = 0;
   @Local copied: boolean = false;
@@ -208,13 +211,18 @@ export struct MdBlockView {
       } else if (this.block.type === MdBlockType.THEMATIC_BREAK) {
         Divider()
           .color($r('app.color.md_divider'))
-          .margin({ top: 8, bottom: 8 })
       } else if (this.block.type === MdBlockType.HTML) {
-        MdWebFallback({
-          html: this.block.rawContent,
-          contentHeight: this.htmlHeight()
-        })
-        .width('100%')
+        if (this.pureBreakCount() > 0) {
+          Row()
+            .width('100%')
+            .height(MdBlockSpacing.breakSpacerHeight(this.pureBreakCount(), this.fontSize))
+        } else {
+          MdWebFallback({
+            html: this.block.rawContent,
+            contentHeight: this.htmlHeight()
+          })
+          .width('100%')
+        }
       } else if (this.block.type === MdBlockType.IMAGE) {
         this.imageView()
       } else if (this.block.type === MdBlockType.ATTACHMENT) {
@@ -227,6 +235,7 @@ export struct MdBlockView {
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
+    .margin({ top: this.topGap })
   }
 
   @Builder
@@ -253,7 +262,6 @@ export struct MdBlockView {
       })
     }
     .width('100%')
-    .margin({ top: 12, bottom: 6 })
   }
 
   @Builder
@@ -265,7 +273,6 @@ export struct MdBlockView {
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
-    .margin({ top: 4, bottom: 4 })
   }
 
   @Builder
@@ -446,7 +453,6 @@ export struct MdBlockView {
     .padding(12)
     .borderRadius(8)
     .backgroundColor($r('app.color.md_card_bg'))
-    .margin({ top: 6, bottom: 6 })
   }
 
   private codeTokenColor(kind: CodeTokenKind): ResourceColor {
@@ -576,7 +582,6 @@ export struct MdBlockView {
     .padding(12)
     .borderRadius(8)
     .backgroundColor($r('app.color.md_card_bg'))
-    .margin({ top: 6, bottom: 6 })
   }
 
   /** Dataview TABLE 查询结果：直接渲染解析后的表格数据。 */
@@ -655,7 +660,6 @@ export struct MdBlockView {
     .padding(12)
     .borderRadius(8)
     .backgroundColor($r('app.color.md_card_bg'))
-    .margin({ top: 6, bottom: 6 })
   }
 
   /** Dataview LIST 查询结果：直接渲染条目列表。 */
@@ -699,7 +703,6 @@ export struct MdBlockView {
     .padding(12)
     .borderRadius(8)
     .backgroundColor($r('app.color.md_card_bg'))
-    .margin({ top: 6, bottom: 6 })
   }
 
   /** 分组头：首项或来源笔记切换时显示。 */
@@ -761,7 +764,6 @@ export struct MdBlockView {
     .padding({ left: 12, top: 4, bottom: 4 })
     .borderWidth({ left: 3 })
     .borderColor($r('app.color.md_accent'))
-    .margin({ top: 4, bottom: 4 })
   }
 
   @Builder
@@ -822,7 +824,6 @@ export struct MdBlockView {
     .borderRadius(8)
     .backgroundColor($r('app.color.md_accent_weak'))
     .border({ width: { left: 3 }, color: $r('app.color.md_accent') })
-    .margin({ top: 6, bottom: 6 })
   }
 
   /** Callout 标题：优先使用显式标题，其次为类型名。 */
@@ -850,7 +851,6 @@ export struct MdBlockView {
     .padding(12)
     .borderRadius(8)
     .backgroundColor($r('app.color.md_card_bg'))
-    .margin({ top: 6, bottom: 6 })
   }
 
   /** Mermaid 流程图：原生 Canvas 渲染。 */
@@ -934,7 +934,6 @@ export struct MdBlockView {
     .scrollable(ScrollDirection.Horizontal)
     .scrollBar(BarState.Off)
     .width('100%')
-    .margin({ top: 6, bottom: 6 })
   }
 
   /** 表格最小宽度：列多时保证单元格不被压成竖条，超出后横向滚动。 */
@@ -969,7 +968,6 @@ export struct MdBlockView {
     .padding(10)
     .borderRadius(8)
     .backgroundColor($r('app.color.md_card_bg'))
-    .margin({ top: 6, bottom: 6 })
   }
 
   /** 图片块渲染：解析成功则显示图片，否则显示占位提示。 */
@@ -1001,7 +999,6 @@ export struct MdBlockView {
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
-    .margin({ top: 6, bottom: 6 })
   }
 
   /** 附件卡片（![[报告.pdf]] 等）：显示附件名，点击调用系统查看器打开。 */
@@ -1030,7 +1027,6 @@ export struct MdBlockView {
     .padding(10)
     .borderRadius(8)
     .backgroundColor($r('app.color.md_card_bg'))
-    .margin({ top: 6, bottom: 6 })
     .onClick(() => {
       this.onOpenAttachment(this.block.target);
     })
@@ -1061,6 +1057,8 @@ export struct MdBlockView {
           MdBlockView({
             block: block,
             fontSize: this.fontSize,
+            topGap: MdBlockSpacing.topGap(
+              index > 0 ? this.embedBlocks[index - 1] : null, block, this.fontSize, false),
             embedDepth: this.embedDepth + 1,
             onOpenLink: (target: string, kind: string): void => {
               this.onOpenLink(target, kind);
@@ -1091,7 +1089,7 @@ export struct MdBlockView {
             }
           })
         }, (block: MdBlock, index: number): string =>
-          `embed_${this.embedDepth}_${index}_${block.type}`)
+          `embed_${this.embedDepth}_${index}_${block.type}_${block.blankLinesBefore}`)
       }
     }
     .width('100%')
@@ -1099,7 +1097,10 @@ export struct MdBlockView {
     .padding(10)
     .borderRadius(8)
     .backgroundColor($r('app.color.md_card_bg'))
-    .margin({ top: 6, bottom: 6 })
+  }
+
+  private pureBreakCount(): number {
+    return MdBlockSpacing.pureBreakCount(this.block.rawContent);
   }
 
   /** 图片宽度：指定像素宽度时按像素，否则撑满容器。 */

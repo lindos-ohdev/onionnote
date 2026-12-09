@@ -1,5 +1,6 @@
 import { DesignMotion } from '@ohos/common';
 import { DataViewResult, DataViewTask, MdBlock, MdDocument } from '@ohos/domain';
+import { MdBlockSpacing } from './MdBlockSpacing';
 import { MdBlockView } from './MdBlockView';
 import { MdPropertiesView } from './MdPropertiesView';
 
@@ -69,6 +70,7 @@ export struct MdDocumentView {
           MdBlockView({
             block: block,
             fontSize: this.fontSize,
+            topGap: this.blockTopGap(index),
             onOpenLink: (target: string, kind: string): void => {
               this.onOpenLink(target, kind);
             },
@@ -103,13 +105,24 @@ export struct MdDocumentView {
         }
         .transition(DesignMotion.subtleContentTransition())
       }, (block: MdBlock, index: number): string =>
-        `${this.docKey}_${index}_${block.type}_${block.keyHash !== 0
+        `${this.docKey}_${index}_${block.type}_${block.blankLinesBefore}_${block.keyHash !== 0
           ? block.keyHash : MdDocumentView.contentHash(block.rawContent)}`)
     }
     .width('100%')
     .height('100%')
     .scrollBar(BarState.Auto)
+    .contentStartOffset(12)
     .contentEndOffset(96)
+  }
+
+  private blockTopGap(index: number): number {
+    const blocks: MdBlock[] = this.document.blocks;
+    if (index < 0 || index >= blocks.length) {
+      return 0;
+    }
+    const prev: MdBlock | null = index > 0 ? blocks[index - 1] : null;
+    const hasFrontmatter: boolean = this.document.frontmatter.properties.length > 0;
+    return MdBlockSpacing.topGap(prev, blocks[index], this.fontSize, hasFrontmatter);
   }
 
   /**
