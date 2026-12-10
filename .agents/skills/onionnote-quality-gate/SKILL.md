@@ -59,6 +59,11 @@ All `[FAIL]` items (dirty `BuildProfile.ets`, sensitive credentials/local paths,
 
 ## 4. Domain Regression Checklists
 
+- **System-Component-First & API Precheck (2026-12-10 retro)**: Before building any new overlay/menu/dialog, prefer `.bindSheet()` / `.bindContextMenu()` / `promptAction.openCustomDialog` / HDS components; run `devecocli docs search <component>` + FAQ precheck (binding timing, anchor behavior, keyboard interaction) and record the conclusion in `doc/DEVELOPMENT.md`. Never discover component semantics during verification. Do not introduce a new mechanism/signal/abstraction for its first consumer (rule of three; see `WorkspaceLaunchSignal` post-mortem).
+- **God-File Ratchet**: `DesignIndex.ets` is at its hard cap (4882 lines, audit-guard FAIL if exceeded). New features must extract child component files, never grow this file.
 - **Sync & Multi-Vault**: Verify per-vault isolation (`vaultId`), synchronous lock + config snapshot before first `await`, `shouldCancel` propagation on switch/delete, and untrusted boundary enforcement (`SyncLimits`, `assertMultistatusPayload`).
 - **ArkUI Modals, Headers & Lists**: Verify `Scroll` inside percentage-capped cards uses `.onAreaChange` `scrollMaxHeightVp()` (never bare `flexShrink(1)` or fixed `maxHeight`), headers wrap titles in `Stack.layoutWeight(1).clip(true)` with `.flexShrink(0)` actions, and mutable `ForEach` keys carry identity + revision.
+- **Cross-Form-Factor Walkthrough**: New entries/overlays must be exercised from every entry point (home + workspace + more) and on narrow-screen form factors before sign-off (template center once stranded the narrow-screen empty workspace in a dead end).
+- **Terminology Single-Source**: User-facing wording is unified (e.g. 收藏, never 书签, in `string.json`); when renaming terms, grep the whole repo and sync strings, segment labels, README, and docs.
+- **Session Notes**: A day with source commits must end with a dated "近期变更" section appended to `doc/DEVELOPMENT.md` (audit-guard warns when stale).
 - **Dead Code Hygiene**: Removing or hiding a UI feature requires removing its backing background queries, timers, and orphaned strings in the same commit.

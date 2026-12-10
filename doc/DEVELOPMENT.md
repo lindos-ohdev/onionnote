@@ -18,6 +18,15 @@
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
 
+## 近期变更（2026-12-10，系统右键/长按菜单 + 收藏术语统一 + 全量复盘沉淀）
+
+- **系统 ContextMenu 菜单锚定触发点**（`de70ffa`）：首页/工作台条目操作（长按、更多键、右键）统一 `bindContextMenu` isShown 模式 + 零尺寸锚点左上角定位（faqs-arkui-1509：底部/中心锚点触发 auto-adjust 会静默丢弃 offset 导致菜单滞留左上角）；按触发点下方空间选 BottomLeft/TopLeft；删除 `TreeItemMenuSheet`，笔记/目录操作统一共享菜单 builder。
+- **收藏术语统一 + 分段计数实时刷新**（`8fb6904`）：用户可见文案「加入/取消书签」→「加入/取消收藏」（key 不变）；计数不刷新根因 = `TabSegmentButtonV2` 挂载期绑定 items、整体替换无效，`SegmentButtonV2Item` 为 `@ObservedV2`+`@Trace`，原地突变是唯一动态更新路径——DesignIndex 持有持久 items 实例并在 `@Computed` 内突变其 `@Trace text`。5555/5557/5559 实测通过。
+- **近 5 日全量复盘沉淀**（详见当轮会话）：
+  - `scripts/audit-guard.ps1` 新增 4 项门禁：① DesignIndex God-file 棘轮硬上限 4882 行（FAIL）；② 新增手写 `*Sheet.ets` 警告（系统组件优先）；③ string.json 新增「书签」字样警告（术语单源）；④ DEVELOPMENT.md 会话补记滞后警告（比对最近源码提交日期与最新小节日期）。教训：全角括号写在无 BOM 的 .ps1 内被 PS 5.1 按 ANSI 读成乱码致正则失配，已改 `[char]` 码位（与「严禁 Set-Content 重写中文文件」同根因）。
+  - AGENTS.md「架构红线」新增 2026-12-10 复盘补充第 5-10 条：系统组件优先、API 选型预检、机制三次法则、God-file 棘轮、用户术语单源、会话补记。
+  - `.agents/skills/onionnote-quality-gate/SKILL.md` 第 4 节同步新增对应检查清单项。
+
 ## 近期变更（2026-12-09，华为 HDS 官方组件化 P0/P1：沉浸光感顶栏 + 搜索页/工作台统一）
 
 ### 已完成

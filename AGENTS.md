@@ -110,6 +110,15 @@ devecocli run --skip-build               # 装机运行（必须先 build 成功
    - 删减或隐藏 UI 入口（页签/浮层/文案）时，必须在同一提交内清理对应的后台查询、定时刷新与孤儿文案；大型功能拆小步提交，避免 >2000 行无单测盲区合入；上架前隐私/能力先查 AGC 官方文档与 FAQ（sideload 行为不代表商店真机）。
    - 每次准备提交前运行 `powershell -ExecutionPolicy Bypass -File scripts/audit-guard.ps1`，确认全部硬性门禁 `[PASS]` 后再 `git commit`。
 
+### 2026-12-10 复盘补充（近 5 日 Bug/返工共性根因沉淀）
+
+5. **系统组件优先（防"手写三遍"）**：新浮层/菜单/对话框一律优先系统与官方组件——`.bindSheet()`、`.bindContextMenu()`、`promptAction.openCustomDialog`、HDS（`HdsNavigation`、`HdsSnackBar` 等）；手写全屏 Stack 浮层仅当系统组件确实无法满足且理由记录在 DEVELOPMENT.md 时才允许（audit-guard 对新增手写 `*Sheet.ets` 发警告）。教训：手写 M3 玻璃顶栏 3 天后被 HDS 官方组件取代、`TreeItemMenuSheet` 被 `bindContextMenu` 取代、手写弹窗连付 3 天键盘避让成本。
+6. **API 选型预检**：采用任何新 ArkUI/HDS 组件前，先用 `devecocli docs search` 查官方文档与 FAQ（组件名 + 约束/限制/锚点/键盘），确认绑定时机与更新路径（如 `SegmentButtonV2` 挂载期绑定 items、`@ObservedV2` 原地突变是唯一动态更新方式；`ContextMenu` 锚点 auto-adjust 会丢弃 offset，见 faqs-arkui-1509），结论记入 DEVELOPMENT.md；禁止"验证阶段才发现组件语义"。
+7. **机制三次法则**：不为首个消费者引入新机制/信号/抽象（教训：`WorkspaceLaunchSignal` 12-06 引入、12-07 即删）；出现第二次重复需求再抽象，抽象须同时记录删除条件。
+8. **God-file 棘轮上限**：`DesignIndex.ets` 硬上限 4882 行（audit-guard 硬门禁 FAIL，现状已满载）；新功能必须拆出独立子组件文件而不是继续往里加；只有明确的提取重构才允许下调基线，**禁止上调**。
+9. **用户术语单源**：用户可见文案术语全局唯一——「收藏」统一后禁止再向 string.json 引入「书签」字样（audit-guard 警告）；改名/统一术语时必须全仓搜索旧词并同步 string.json、分段控件标签、README 与文档。
+10. **会话补记**：当日有源码提交的工作会话结束前，必须在 `doc/DEVELOPMENT.md` 增加当日"近期变更"小节（audit-guard 比对最近源码提交日期与最新小节日期，滞后即警告）；2026-12-05/07/08/10 四个最忙日无补记是教训。
+
 ## 编辑文件注意
 
 - **严禁用 PowerShell Set-Content/Out-File 重写含中文的源码/资源文件**（编码会破坏），必须用专用编辑工具。

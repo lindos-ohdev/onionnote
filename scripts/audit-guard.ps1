@@ -195,6 +195,75 @@ if ($uiSyncIoCount -gt 0) {
   Report-Warn ("UI-layer direct fileIo.*Sync calls in pages/view: $uiSyncIoCount")
 }
 
+# 8. God-file ratchet (hard gate, 2026-12-10 retro): DesignIndex must never grow past baseline.
+#    Baselines count physical lines via ReadAllLines. Lower only via deliberate extraction refactors.
+$godFileBaselines = @{
+  'products\default\src\main\ets\pages\DesignIndex.ets' = 4882
+}
+foreach ($gf in $godFileBaselines.Keys) {
+  if (Test-Path $gf) {
+    $gfLines = ([System.IO.File]::ReadAllLines((Resolve-Path $gf).Path)).Length
+    if ($gfLines -gt $godFileBaselines[$gf]) {
+      Report-Fail ("God-file ratchet exceeded: $gf is $gfLines lines (baseline $($godFileBaselines[$gf])). Extract a child component file instead of growing this file; raising the baseline requires a recorded decision in doc/DEVELOPMENT.md.")
+    } else {
+      Report-Pass ("God-file ratchet OK: $gf at $gfLines/$($godFileBaselines[$gf]) lines.")
+    }
+  }
+}
+
+# 9. System-component-first (2026-12-10 retro): warn when a NEW handwritten modal sheet is added.
+#    Also 10: terminology guard - deprecated user-facing term (bookmark wording) must not re-enter string.json.
+$newSheets = @()
+$terminologyHits = @()
+$shuqian = -join @([char]0x4E66, [char]0x7B7E)
+$pendingNewFile = $false
+$diffFile = ''
+foreach ($line in $rawDiffLines) {
+  if ($line -match '^new file mode') { $pendingNewFile = $true; continue }
+  if ($line -match '^\+\+\+ b/(.+)$') {
+    if ($pendingNewFile -and $Matches[1] -match 'view/design/\w+Sheet\.ets$') {
+      $newSheets += $Matches[1]
+    }
+    $pendingNewFile = $false
+    $diffFile = $Matches[1]
+    continue
+  }
+  if ($line -match '^\+(?!\+\+)') {
+    if ($diffFile -match 'string\.json$' -and $line -match $shuqian) {
+      $terminologyHits += ($diffFile + ": deprecated user-facing term '" + $shuqian + "' re-added (unified wording per commit 8fb6904)")
+    }
+  }
+}
+if ($newSheets.Count -gt 0) {
+  Report-Warn ("New handwritten modal sheet(s) added (system-component-first rule): " + ($newSheets -join '; ') + ". Prefer .bindSheet()/.bindContextMenu()/promptAction/HDS components; a handwritten overlay requires a recorded reason in doc/DEVELOPMENT.md.")
+} else {
+  Report-Pass "No new handwritten modal sheets (system-component-first rule)."
+}
+if ($terminologyHits.Count -gt 0) {
+  Report-Warn ("Deprecated user-facing terminology in string.json additions: " + ($terminologyHits -join '; '))
+} else {
+  Report-Pass "User-facing terminology additions clean."
+}
+
+# 11. DEVELOPMENT.md session-notes staleness (2026-12-10 retro): newest dated retro section
+#     must cover the latest source commit date (products/features/common).
+$devDocPath = 'doc\DEVELOPMENT.md'
+if (Test-Path $devDocPath) {
+  $devDocRaw = [System.IO.File]::ReadAllText((Resolve-Path $devDocPath).Path, [System.Text.Encoding]::UTF8)
+  $sectionPrefix = -join @([char]0x8FD1, [char]0x671F, [char]0x53D8, [char]0x66F4)
+  $docDates = @([regex]::Matches($devDocRaw, [regex]::Escape($sectionPrefix) + '[' + [char]0xFF08 + '(](\d{4}-\d{2}-\d{2})') | ForEach-Object { $_.Groups[1].Value })
+  $srcLastDate = [string](git log -1 --format=%ad --date=short -- products features common 2>$null)
+  $srcLastDate = $srcLastDate.Trim()
+  if ($docDates.Count -gt 0 -and -not [string]::IsNullOrWhiteSpace($srcLastDate)) {
+    $maxDocDate = ($docDates | Sort-Object -Descending | Select-Object -First 1)
+    if ($srcLastDate -gt $maxDocDate) {
+      Report-Warn ("DEVELOPMENT.md session notes stale: latest source commit $srcLastDate but newest dated section is $maxDocDate. Append a dated session section for the current work before committing.")
+    } else {
+      Report-Pass "DEVELOPMENT.md session notes cover latest source commit date ($srcLastDate)."
+    }
+  }
+}
+
 Write-Output "--- SUMMARY: FAIL=$($script:FailCount), WARN=$($script:WarnCount) ---"
 if ($script:FailCount -gt 0) {
   exit 1
