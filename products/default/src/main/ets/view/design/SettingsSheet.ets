@@ -1,5 +1,4 @@
 import { bundleManager, ConfigurationConstant } from '@kit.AbilityKit';
-import { DesignMotion } from '@ohos/common';
 import { VaultBackupInfo } from '@ohos/vault';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
 
@@ -28,15 +27,7 @@ export struct SettingsSheet {
   @Param mode: number = SettingsSheetMode.APPEARANCE;
   @Event onClose: () => void = (): void => {};
   @Local versionName: string = '';
-  @Local viewportHeightVp: number = 0;
   @Local newNoteFolderInput: string = '';
-
-  private scrollMaxHeightVp(): number {
-    if (this.viewportHeightVp <= 0) {
-      return 480;
-    }
-    return Math.max(80, Math.floor(this.viewportHeightVp * 0.80) - 96);
-  }
 
   aboutToAppear(): void {
     this.newNoteFolderInput = this.vm.newNoteFolder;
@@ -50,18 +41,6 @@ export struct SettingsSheet {
   }
 
   build() {
-    Stack() {
-      Column() {
-      }
-      .width('100%')
-      .height('100%')
-      .backgroundColor($r('app.color.design_dim'))
-      .backgroundBlurStyle(BlurStyle.Thin)
-      .transition(DesignMotion.sheetBackdropTransition())
-      .onClick(() => {
-        this.onClose();
-      })
-
       Column() {
         Row() {
           Text(this.sheetTitle())
@@ -344,28 +323,12 @@ export struct SettingsSheet {
         }
         .width('100%')
         .flexShrink(1)
-        .constraintSize({ maxHeight: this.scrollMaxHeightVp() })
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
       }
-      .width('90%')
-      .constraintSize({ maxWidth: 520, maxHeight: '80%' })
-      .padding(20)
-      .borderRadius(28)
-      .backgroundColor($r('app.color.design_bg'))
-      .border({ width: 1, color: $r('app.color.design_stroke') })
-      .shadow({ radius: 32, color: $r('app.color.design_shadow'), offsetY: 10 })
+      .width('100%')
+      .padding({ left: 20, right: 20, top: 4, bottom: 20 })
       .alignItems(HorizontalAlign.Start)
-      .transition(DesignMotion.sheetCardTransition(0.94))
-    }
-    .width('100%')
-    .height('100%')
-    .onAreaChange((_oldArea: Area, newArea: Area): void => {
-      const h: number = Number(newArea.height);
-      if (h > 0 && Math.abs(h - this.viewportHeightVp) >= 1) {
-        this.viewportHeightVp = h;
-      }
-    })
   }
 
   /** 关于内容：应用标识 + 简介 + 开源入口 + 版权。 */

@@ -1,3 +1,4 @@
+import { SymbolGlyphModifier } from '@kit.ArkUI';
 import { picker } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { MdBlock, MdBlockType, OutlineEntry, VaultInfo } from '@ohos/domain';
@@ -20,7 +21,6 @@ import { RecentNotesPanel } from './RecentNotesPanel';
 import { SearchOverlay } from './SearchOverlay';
 import { TrashSheet } from './TrashSheet';
 import { ImagePreviewOverlay } from './ImagePreviewOverlay';
-import { TreeItemMenuSheet } from './TreeItemMenuSheet';
 import { confirmTrashFolderAction, confirmTrashNoteAction, saveNoteAsAction, shareNoteAction,
   ThreeDotsIcon } from './NoteActionHelper';
 
@@ -110,9 +110,19 @@ export struct WorkspaceView {
   @Local splitPickMode: boolean = false;
   /** 图片全屏预览 URI（非空时展示预览浮层）。 */
   @Local previewImageUri: string = '';
-  /** 文件树条目菜单目标路径与目录标志。 */
+  /** 文件树条目菜单（系统 ContextMenu）目标路径与目录标志。 */
   @Local treeMenuPath: string = '';
   @Local treeMenuIsDir: boolean = false;
+  /** 文件树条目菜单显示态与触发点窗口坐标（vp）。 */
+  @Local treeMenuVisible: boolean = false;
+  @Local treeMenuX: number = 0;
+  @Local treeMenuY: number = 0;
+  /** 零尺寸锚点窗口位置（onAreaChange 跟踪，offset=触发点-锚点）。 */
+  private treeMenuAnchorX: number = 0;
+  private treeMenuAnchorY: number = 0;
+  private treeMenuPlace: Placement = Placement.BottomLeft; // 菜单展开方向：下方不足时切 TopLeft 向上展开
+  @Local rootWidthVp: number = 400;   // 根容器尺寸（vp，菜单钳制基准）
+  @Local rootHeightVp: number = 800;
 
   private docController: MdDocumentViewController = new MdDocumentViewController();
   private secondaryDocController: MdDocumentViewController = new MdDocumentViewController();
@@ -144,6 +154,34 @@ export struct WorkspaceView {
   @Monitor('backSignal.count')
   onBackSignalChanged(): void {
     this.handleBack();
+  }
+
+  /** 回收站半模态内容。 */
+  @Builder
+  trashSheetBuilder() {
+    TrashSheet({
+      vm: this.vm,
+      onClose: (): void => {
+        this.showTrashSheet = false;
+      },
+      onNoteMutated: (): void => {
+        this.onNoteMutated();
+      }
+    })
+  }
+
+  /** 历史版本半模态内容。 */
+  @Builder
+  historySheetBuilder() {
+    HistorySheet({
+      vm: this.vm,
+      onClose: (): void => {
+        this.showHistorySheet = false;
+      },
+      onNoteMutated: (): void => {
+        this.onNoteMutated();
+      }
+    })
   }
 
   build() {
@@ -222,33 +260,33 @@ export struct WorkspaceView {
         })
       }
 
-      if (this.showTrashSheet) {
-        TrashSheet({
-          vm: this.vm,
-          onClose: (): void => {
-            this.animAssign((): void => {
-              this.showTrashSheet = false;
-            });
-          },
-          onNoteMutated: (): void => {
-            this.onNoteMutated();
-          }
+      // 回收站半模态（系统 bindSheet；返回键与下拉关闭由半模态自身消费）
+      Column()
+        .width(0)
+        .height(0)
+        .bindSheet(this.showTrashSheet!!, this.trashSheetBuilder(), {
+          preferType: SheetType.BOTTOM,
+          detents: [SheetSize.FIT_CONTENT, SheetSize.LARGE],
+          backgroundColor: $r('app.color.design_surface_solid'),
+          maskColor: $r('app.color.design_dim'),
+          blurStyle: BlurStyle.Thin,
+          showClose: false,
+          width: this.isWide ? 460 : '100%'
         })
-      }
 
-      if (this.showHistorySheet) {
-        HistorySheet({
-          vm: this.vm,
-          onClose: (): void => {
-            this.animAssign((): void => {
-              this.showHistorySheet = false;
-            });
-          },
-          onNoteMutated: (): void => {
-            this.onNoteMutated();
-          }
+      // 历史版本半模态
+      Column()
+        .width(0)
+        .height(0)
+        .bindSheet(this.showHistorySheet!!, this.historySheetBuilder(), {
+          preferType: SheetType.BOTTOM,
+          detents: [SheetSize.FIT_CONTENT, SheetSize.LARGE],
+          backgroundColor: $r('app.color.design_surface_solid'),
+          maskColor: $r('app.color.design_dim'),
+          blurStyle: BlurStyle.Thin,
+          showClose: false,
+          width: this.isWide ? 460 : '100%'
         })
-      }
 
       if (this.showCalendarSheet) {
         CalendarSheet({
@@ -358,67 +396,25 @@ export struct WorkspaceView {
         })
       }
 
-      if (this.treeMenuPath.length > 0) {
-        TreeItemMenuSheet({
-          targetPath: this.treeMenuPath,
-          isDir: this.treeMenuIsDir,
-          bookmarked: this.vm.isBookmarked(this.treeMenuPath),
-          onClose: (): void => {
-            this.animAssign((): void => {
-              this.treeMenuPath = '';
-            });
-          },
-          onNewNoteInFolder: (folder: string): void => {
-            this.vm.createNote(folder).then((): void => {
-              this.onNoteMutated();
-            }).catch((error: BusinessError): void => {
-              LOG.error(`create note in ${folder} failed, code=${error.code}, message=${error.message}`);
-            });
-          },
-          onNewSubfolder: (folder: string): void => {
-            this.vm.pendingFolderPrefix = `${folder}/`;
-            this.openDialog(DesignDialogKind.NEW_FOLDER);
-          },
-          onTrashFolder: (folder: string): void => {
-            this.confirmTrashFolder(folder);
-          },
-          onOpenNote: (path: string): void => {
-            this.openNoteFrom(path);
-          },
-          onSplitOpen: (path: string): void => {
-            this.showInfo = false;
-            this.vm.openSecondary(path).catch((error: BusinessError): void => {
-              LOG.error(`open secondary note failed, code=${error.code}, message=${error.message}`);
-            });
-          },
-          onToggleBookmark: (path: string): void => {
-            this.vm.toggleBookmark(path).then((added: boolean): void => {
-              this.toast(added ? $r('app.string.msg_bookmark_added') : $r('app.string.msg_bookmark_removed'));
-            }).catch((error: BusinessError): void => {
-              LOG.error(`toggle bookmark failed, code=${error.code}, message=${error.message}`);
-            });
-          },
-          onRenameNote: (path: string): void => {
-            this.openRenameDialog(path);
-          },
-          onMoveNote: (path: string): void => {
-            this.openMoveDialog(path);
-          },
-          onShareNote: (path: string): void => {
-            shareNoteAction(this.vm, path, (msg: ResourceStr): void => {
-              this.toast(msg);
-            });
-          },
-          onSaveNoteAs: (path: string): void => {
-            saveNoteAsAction(this.vm, path, (msg: ResourceStr): void => {
-              this.toast(msg);
-            });
-          },
-          onTrashNote: (path: string): void => {
-            this.confirmTrashNote(path);
+      // 文件树条目菜单（系统 ContextMenu 命令式弹出：⋯ 按钮 / 右键触发）。
+      // 零尺寸锚点钉在根容器左上角：锚点下方有空间，菜单不会触发"位置自动调整"，
+      // 否则按 ContextMenuOptions.offset 注释，一旦自动调整发生 offset 即失效（faqs-arkui-1509）。
+      // offset 相对锚点 = 触发点窗口坐标 - 锚点位置；下方空间不足时在 openTreeItemMenu 切 TopLeft。
+      Column()
+        .width(0)
+        .height(0)
+        .position({ x: 0, y: 0 })
+        .onAreaChange((_oldArea: Area, newArea: Area): void => {
+          this.treeMenuAnchorX = Number(newArea.globalPosition.x);
+          this.treeMenuAnchorY = Number(newArea.globalPosition.y);
+        })
+        .bindContextMenu(this.treeMenuVisible!!, this.treeItemMenuBuilder(), {
+          placement: this.treeMenuPlace,
+          offset: {
+            x: this.treeMenuX - this.treeMenuAnchorX,
+            y: this.treeMenuY - this.treeMenuAnchorY
           }
         })
-      }
 
       if (this.previewImageUri.length > 0) {
         ImagePreviewOverlay({
@@ -433,6 +429,16 @@ export struct WorkspaceView {
     }
     .width('100%')
     .height('100%')
+    .onAreaChange((_oldArea: Area, newArea: Area): void => {
+      const w: number = Number(newArea.width);
+      const h: number = Number(newArea.height);
+      if (w > 0) {
+        this.rootWidthVp = w;
+      }
+      if (h > 0) {
+        this.rootHeightVp = h;
+      }
+    })
   }
 
   // ==================== 宽屏分栏布局（Navigation Split 右栏目的地） ====================
@@ -522,11 +528,11 @@ export struct WorkspaceView {
             onMoveNote: (path: string, destDir: string): void => {
               this.moveNoteTo(path, destDir);
             },
-            onItemAction: (path: string, isDir: boolean): void => {
-              this.animAssign((): void => {
-                this.treeMenuPath = path;
-                this.treeMenuIsDir = isDir;
-              });
+            onItemAction: (path: string, isDir: boolean, x: number, y: number): void => {
+              this.openTreeItemMenu(path, isDir, x, y);
+            },
+            onItemRightClick: (path: string, isDir: boolean, x: number, y: number): void => {
+              this.openTreeItemMenu(path, isDir, x, y);
             }
           })
         }
@@ -645,9 +651,7 @@ export struct WorkspaceView {
         this.confirmTrashNote();
       },
       onRequestHistory: (): void => {
-        this.animAssign((): void => {
-          this.showHistorySheet = true;
-        });
+        this.showHistorySheet = true;
       },
       onRequestSplit: (): void => {
         this.openSplitPicker();
@@ -910,9 +914,7 @@ export struct WorkspaceView {
         })
       MenuItem({ content: $r('app.string.action_trash_list') })
         .onClick(() => {
-          this.animAssign((): void => {
-            this.showTrashSheet = true;
-          });
+          this.showTrashSheet = true;
         })
       MenuItem({ content: $r('app.string.action_calendar') })
         .onClick(() => {
@@ -927,9 +929,7 @@ export struct WorkspaceView {
         })
       MenuItem({ content: $r('app.string.action_history') })
         .onClick(() => {
-          this.animAssign((): void => {
-            this.showHistorySheet = true;
-          });
+          this.showHistorySheet = true;
         })
       MenuItem({ content: $r('app.string.action_split') })
         .onClick(() => {
@@ -960,6 +960,148 @@ export struct WorkspaceView {
           this.openRecentPanel();
         })
     }
+  }
+
+  /** 文件树条目操作菜单内容（系统 ContextMenu；目录与笔记分流，对齐原 TreeItemMenuSheet 能力）。 */
+  @Builder
+  treeItemMenuBuilder() {
+    Menu() {
+      if (this.treeMenuIsDir) {
+        MenuItem({
+          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.square_and_pencil')),
+          content: $r('app.string.tree_new_note_here')
+        })
+          .onClick(() => {
+            this.vm.createNote(this.treeMenuPath).then((): void => {
+              this.onNoteMutated();
+            }).catch((error: BusinessError): void => {
+              LOG.error(`create note in ${this.treeMenuPath} failed, code=${error.code}, message=${error.message}`);
+            });
+          })
+        MenuItem({
+          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.folder')),
+          content: $r('app.string.tree_new_subfolder')
+        })
+          .onClick(() => {
+            this.vm.pendingFolderPrefix = `${this.treeMenuPath}/`;
+            this.openDialog(DesignDialogKind.NEW_FOLDER);
+          })
+        MenuItem({
+          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.trash'))
+            .fontColor([$r('app.color.design_danger')]),
+          content: $r('app.string.action_delete_folder')
+        })
+          .contentFontColor($r('app.color.design_danger'))
+          .onClick(() => {
+            this.confirmTrashFolder(this.treeMenuPath);
+          })
+      } else {
+        MenuItem({
+          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.doc_plaintext')),
+          content: $r('app.string.vault_card_open')
+        })
+          .onClick(() => {
+            this.openNoteFrom(this.treeMenuPath);
+          })
+        MenuItem({
+          symbolStartIcon: new SymbolGlyphModifier(this.vm.isBookmarked(this.treeMenuPath) ?
+            $r('sys.symbol.star_fill') : $r('sys.symbol.star')),
+          content: this.vm.isBookmarked(this.treeMenuPath) ?
+            $r('app.string.bookmark_remove') : $r('app.string.bookmark_add')
+        })
+          .onClick(() => {
+            this.vm.toggleBookmark(this.treeMenuPath).then((added: boolean): void => {
+              this.toast(added ? $r('app.string.msg_bookmark_added') : $r('app.string.msg_bookmark_removed'));
+            }).catch((error: BusinessError): void => {
+              LOG.error(`toggle bookmark failed, code=${error.code}, message=${error.message}`);
+            });
+          })
+        MenuItem({
+          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.rectangle_grid_1x2')),
+          content: $r('app.string.action_split')
+        })
+          .onClick(() => {
+            this.showInfo = false;
+            this.vm.openSecondary(this.treeMenuPath).catch((error: BusinessError): void => {
+              LOG.error(`open secondary note failed, code=${error.code}, message=${error.message}`);
+            });
+          })
+        MenuItem({
+          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.doc_plaintext_and_pencil')),
+          content: $r('app.string.action_rename')
+        })
+          .onClick(() => {
+            this.openRenameDialog(this.treeMenuPath);
+          })
+        MenuItem({
+          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.folder')),
+          content: $r('app.string.action_move')
+        })
+          .onClick(() => {
+            this.openMoveDialog(this.treeMenuPath);
+          })
+        MenuItem({
+          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.share')),
+          content: $r('app.string.action_share_note')
+        })
+          .onClick(() => {
+            shareNoteAction(this.vm, this.treeMenuPath, (msg: ResourceStr): void => {
+              this.toast(msg);
+            });
+          })
+        MenuItem({
+          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.square_and_arrow_down')),
+          content: $r('app.string.action_save_as')
+        })
+          .onClick(() => {
+            saveNoteAsAction(this.vm, this.treeMenuPath, (msg: ResourceStr): void => {
+              this.toast(msg);
+            });
+          })
+        MenuItem({
+          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.trash'))
+            .fontColor([$r('app.color.design_danger')]),
+          content: $r('app.string.action_trash')
+        })
+          .contentFontColor($r('app.color.design_danger'))
+          .onClick(() => {
+            this.confirmTrashNote(this.treeMenuPath);
+          })
+      }
+    }
+  }
+
+  /** 打开文件树条目操作菜单（⋯ 按钮 / 右键共用；坐标为触发点窗口 vp）。 */
+  private openTreeItemMenu(path: string, isDir: boolean, x: number, y: number): void {
+    if (path.length === 0) {
+      return;
+    }
+    this.treeMenuPath = path;
+    this.treeMenuIsDir = isDir;
+    // 与 DesignIndex.openItemMenu 相同的钳制与方向选择：目标位置保持在屏内，
+    // 防止菜单因空间不足被框架自动调整而丢弃 offset。锚点在根容器左上角，
+    // 锚点窗口位置 + 根容器尺寸 ≈ 工作台可视窗口边界。
+    const menuWidthVp = 152;
+    const menuFitVp = 356; // 7 项菜单实测约 331vp，留余量
+    const edgeMargin = 8;
+    const winLeft: number = this.treeMenuAnchorX;
+    const winTop: number = this.treeMenuAnchorY;
+    const winRight: number = winLeft + this.rootWidthVp;
+    const winBottom: number = winTop + this.rootHeightVp;
+    const maxX: number = Math.max(winLeft + edgeMargin, winRight - menuWidthVp - edgeMargin);
+    const clampedX: number = Math.min(Math.max(x, winLeft + edgeMargin), maxX);
+    if (winBottom - y - edgeMargin >= menuFitVp) {
+      this.treeMenuPlace = Placement.BottomLeft;
+    } else if (y - winTop >= menuFitVp + edgeMargin) {
+      this.treeMenuPlace = Placement.TopLeft;
+    } else {
+      this.treeMenuPlace = Placement.BottomLeft; // 极矮窗口兜底：配合下方 y 钳制
+    }
+    const maxBottomY: number = Math.max(winTop + edgeMargin, winBottom - menuFitVp - edgeMargin);
+    const clampedY: number = Math.min(Math.max(y, winTop + edgeMargin), maxBottomY);
+    this.treeMenuX = clampedX;
+    this.treeMenuY = clampedY;
+    this.treeMenuVisible = true;
   }
 
   /** 信息面板内容（宽屏固定栏 / 宽屏浮动栏 / 窄屏覆盖层共用）。 */
@@ -1160,10 +1302,8 @@ export struct WorkspaceView {
       });
       return;
     }
-    if (this.treeMenuPath.length > 0) {
-      this.animAssign((): void => {
-        this.treeMenuPath = '';
-      });
+    if (this.treeMenuVisible) {
+      this.treeMenuVisible = false;
       return;
     }
     if (this.dialogKind !== DesignDialogKind.NONE) {
@@ -1173,18 +1313,7 @@ export struct WorkspaceView {
       });
       return;
     }
-    if (this.showTrashSheet) {
-      this.animAssign((): void => {
-        this.showTrashSheet = false;
-      });
-      return;
-    }
-    if (this.showHistorySheet) {
-      this.animAssign((): void => {
-        this.showHistorySheet = false;
-      });
-      return;
-    }
+    // 回收站 / 历史版本已迁移系统 bindSheet 半模态：返回键由半模态自身消费。
     if (this.showCalendarSheet) {
       this.animAssign((): void => {
         this.showCalendarSheet = false;

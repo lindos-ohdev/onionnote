@@ -26,9 +26,12 @@ export struct FileTreeView {
   /** 拖动文件到目标目录（目标目录为空串表示仓库根目录）。 */
   @Event onMoveNote: (path: string, destDir: string) => void =
     (path: string, destDir: string): void => {};
-  /** 点击条目右侧更多按钮（目录 / 笔记菜单）。 */
-  @Event onItemAction: (path: string, isDir: boolean) => void =
-    (_path: string, _isDir: boolean): void => {};
+  /** 点击条目右侧更多按钮（目录 / 笔记菜单）；回传触发点窗口坐标（vp）。 */
+  @Event onItemAction: (path: string, isDir: boolean, x: number, y: number) => void =
+    (_path: string, _isDir: boolean, _x: number, _y: number): void => {};
+  /** 鼠标右键条目（目录 / 笔记菜单）；回传触发点窗口坐标（vp）。 */
+  @Event onItemRightClick: (path: string, isDir: boolean, x: number, y: number) => void =
+    (_path: string, _isDir: boolean, _x: number, _y: number): void => {};
   private dataSource: FileTreeDataSource = new FileTreeDataSource();
 
   aboutToAppear(): void {
@@ -91,8 +94,8 @@ export struct FileTreeView {
             .width(28)
             .height(28)
             .alignContent(Alignment.Center)
-            .onClick(() => {
-              this.onItemAction(item.node.path, item.node.isDir);
+            .onClick((event: ClickEvent) => {
+              this.onItemAction(item.node.path, item.node.isDir, event.windowX, event.windowY);
             })
           }
           .width('100%')
@@ -101,6 +104,11 @@ export struct FileTreeView {
           .borderRadius(8)
           .backgroundColor(item.node.path === this.selectedPath ?
             this.selectedBgColor : Color.Transparent)
+          .onMouse((event: MouseEvent): void => {
+            if (event.button === MouseButton.Right && event.action === MouseAction.Press) {
+              this.onItemRightClick(item.node.path, item.node.isDir, event.windowX, event.windowY);
+            }
+          })
           .onClick(() => {
             if (item.node.isDir) {
               this.onToggle(item.node.path);

@@ -1,4 +1,3 @@
-import { DesignMotion } from '@ohos/common';
 import { SyncConflict, VaultInfo } from '@ohos/domain';
 import { DiffLine } from '@ohos/vault';
 import { SyncViewModel } from '../../viewmodel/SyncViewModel';
@@ -20,18 +19,6 @@ export struct SyncSettingsSheet {
   @Local conflictDiffLines: DiffLine[] = [];
 
   build() {
-    Stack() {
-      Column() {
-      }
-      .width('100%')
-      .height('100%')
-      .backgroundColor($r('app.color.design_dim'))
-      .backgroundBlurStyle(BlurStyle.Thin)
-      .transition(DesignMotion.sheetBackdropTransition())
-      .onClick(() => {
-        this.onClose();
-      })
-
       Column() {
         Row() {
           Column({ space: 2 }) {
@@ -367,23 +354,14 @@ export struct SyncSettingsSheet {
           .alignItems(HorizontalAlign.Start)
           .padding({ bottom: 8 })
         }
-        .layoutWeight(1)
+        .flexShrink(1)
         .width('100%')
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
       }
-      .width('90%')
-      .constraintSize({ maxWidth: 520, maxHeight: '84%' })
-      .padding(20)
-      .borderRadius(28)
-      .backgroundColor($r('app.color.design_surface_solid'))
-      .border({ width: 1, color: $r('app.color.design_stroke') })
-      .shadow({ radius: 32, color: $r('app.color.design_shadow'), offsetY: 10 })
+      .width('100%')
+      .padding({ left: 20, right: 20, top: 4, bottom: 20 })
       .alignItems(HorizontalAlign.Start)
-      .transition(DesignMotion.sheetCardTransition(0.94))
-    }
-    .width('100%')
-    .height('100%')
   }
 
   /** 冲突操作胶囊按钮。 */

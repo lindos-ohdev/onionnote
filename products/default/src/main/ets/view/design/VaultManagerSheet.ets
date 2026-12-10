@@ -1,7 +1,7 @@
 import { picker } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { VaultInfo } from '@ohos/domain';
-import { DesignMotion, Logger } from '@ohos/common';
+import { Logger } from '@ohos/common';
 import { SyncViewModel } from '../../viewmodel/SyncViewModel';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
 
@@ -17,28 +17,8 @@ export struct VaultManagerSheet {
   @Param syncVm: SyncViewModel = new SyncViewModel();
   @Event onCreateVault: () => void = (): void => {};
   @Event onClose: () => void = (): void => {};
-  @Local viewportHeightVp: number = 0;
-
-  private scrollMaxHeightVp(): number {
-    if (this.viewportHeightVp <= 0) {
-      return 360;
-    }
-    return Math.max(80, Math.floor(this.viewportHeightVp * 0.78) - 136);
-  }
 
   build() {
-    Stack() {
-      Column() {
-      }
-      .width('100%')
-      .height('100%')
-      .backgroundColor($r('app.color.design_dim'))
-      .backgroundBlurStyle(BlurStyle.Thin)
-      .transition(DesignMotion.sheetBackdropTransition())
-      .onClick(() => {
-        this.onClose();
-      })
-
       Column() {
         Row() {
           Text($r('app.string.tab_vaults'))
@@ -79,7 +59,6 @@ export struct VaultManagerSheet {
         .width('100%')
         .align(Alignment.Top)
         .flexShrink(1)
-        .constraintSize({ maxHeight: this.scrollMaxHeightVp() })
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
 
@@ -109,24 +88,9 @@ export struct VaultManagerSheet {
         .margin({ top: 12 })
         .flexShrink(0)
       }
-      .width('90%')
-      .constraintSize({ maxWidth: 520, maxHeight: '78%' })
-      .padding(18)
-      .borderRadius(28)
-      .backgroundColor($r('app.color.design_surface_solid'))
-      .border({ width: 1, color: $r('app.color.design_stroke') })
-      .shadow({ radius: 32, color: $r('app.color.design_shadow'), offsetY: 10 })
+      .width('100%')
+      .padding({ left: 18, right: 18, top: 4, bottom: 20 })
       .alignItems(HorizontalAlign.Start)
-      .transition(DesignMotion.sheetCardTransition(0.94))
-    }
-    .width('100%')
-    .height('100%')
-    .onAreaChange((_oldArea: Area, newArea: Area): void => {
-      const h: number = Number(newArea.height);
-      if (h > 0 && Math.abs(h - this.viewportHeightVp) >= 1) {
-        this.viewportHeightVp = h;
-      }
-    })
   }
 
   /** 单个仓库卡片：名称 + 路径 + 当前标记 + 操作按钮。 */

@@ -19,7 +19,7 @@ import {
 struct CardMoreDotsButton {
   @Param tintColor: Resource = $r('app.color.design_text_secondary');
   @Param compact: boolean = false;
-  @Event onTap: () => void = (): void => {};
+  @Event onTap: (x: number, y: number) => void = (_x: number, _y: number): void => {};
 
   build() {
     Stack() {
@@ -34,8 +34,8 @@ struct CardMoreDotsButton {
     .borderRadius(this.compact ? 10 : 12)
     .hoverEffect(HoverEffect.Highlight)
     .accessibilityText($r('app.string.note_more_actions'))
-    .onClick(() => {
-      this.onTap();
+    .onClick((event: ClickEvent) => {
+      this.onTap(event.windowX, event.windowY);
     })
   }
 }
@@ -73,14 +73,14 @@ function resolveTimelineSecondaryBadge(item: RecentNoteItem): ResourceStr {
 
 function createNoteLongPressModifier(
   resolvePath: () => string,
-  onLongPress: (path: string, isDir: boolean) => void,
+  onLongPress: (path: string, isDir: boolean, x: number, y: number) => void,
   onLongPressEnd: () => void
 ): ItemLongPressModifier {
   return new ItemLongPressModifier(
     '',
     false,
-    (targetPath: string, isDir: boolean): void => {
-      onLongPress(targetPath, isDir);
+    (targetPath: string, isDir: boolean, x: number, y: number): void => {
+      onLongPress(targetPath, isDir, x, y);
     },
     (): void => {
       onLongPressEnd();
@@ -99,13 +99,19 @@ export struct HomeRecentNoteCard {
   @Param bookmarked: boolean = false;
   @Param selected: boolean = false;
   @Event onOpen: (path: string) => void = (_path: string): void => {};
-  @Event onMore: (path: string) => void = (_path: string): void => {};
-  @Event onLongPress: (path: string, isDir: boolean) => void = (_p: string, _d: boolean): void => {};
+  @Event onMore: (path: string, x: number, y: number) => void =
+    (_p: string, _x: number, _y: number): void => {};
+  @Event onLongPress: (path: string, isDir: boolean, x: number, y: number) => void =
+    (_p: string, _d: boolean, _x: number, _y: number): void => {};
+  @Event onRightClick: (path: string, isDir: boolean, x: number, y: number) => void =
+    (_p: string, _d: boolean, _x: number, _y: number): void => {};
   @Event onLongPressEnd: () => void = (): void => {};
 
   private longPressMod: ItemLongPressModifier = createNoteLongPressModifier(
     (): string => this.item.path,
-    (targetPath: string, isDir: boolean): void => { this.onLongPress(targetPath, isDir); },
+    (targetPath: string, isDir: boolean, x: number, y: number): void => {
+      this.onLongPress(targetPath, isDir, x, y);
+    },
     (): void => { this.onLongPressEnd(); }
   );
 
@@ -172,8 +178,8 @@ export struct HomeRecentNoteCard {
       CardMoreDotsButton({
         tintColor: noteTintFg(this.item.path),
         compact: false,
-        onTap: (): void => {
-          this.onMore(this.item.path);
+        onTap: (x: number, y: number): void => {
+          this.onMore(this.item.path, x, y);
         }
       })
     }
@@ -187,6 +193,11 @@ export struct HomeRecentNoteCard {
     })
     .hoverEffect(HoverEffect.Highlight)
     .gestureModifier(this.longPressMod)
+    .onMouse((event: MouseEvent): void => {
+      if (event.button === MouseButton.Right && event.action === MouseAction.Press) {
+        this.onRightClick(this.item.path, false, event.windowX, event.windowY);
+      }
+    })
     .onClick(() => {
       this.onOpen(this.item.path);
     })
@@ -200,13 +211,19 @@ export struct HomeBookmarkNoteCard {
   @Param selected: boolean = false;
   @Event onOpen: (path: string) => void = (_path: string): void => {};
   @Event onToggleBookmark: (path: string) => void = (_path: string): void => {};
-  @Event onMore: (path: string) => void = (_path: string): void => {};
-  @Event onLongPress: (path: string, isDir: boolean) => void = (_p: string, _d: boolean): void => {};
+  @Event onMore: (path: string, x: number, y: number) => void =
+    (_p: string, _x: number, _y: number): void => {};
+  @Event onLongPress: (path: string, isDir: boolean, x: number, y: number) => void =
+    (_p: string, _d: boolean, _x: number, _y: number): void => {};
+  @Event onRightClick: (path: string, isDir: boolean, x: number, y: number) => void =
+    (_p: string, _d: boolean, _x: number, _y: number): void => {};
   @Event onLongPressEnd: () => void = (): void => {};
 
   private longPressMod: ItemLongPressModifier = createNoteLongPressModifier(
     (): string => this.item.path,
-    (targetPath: string, isDir: boolean): void => { this.onLongPress(targetPath, isDir); },
+    (targetPath: string, isDir: boolean, x: number, y: number): void => {
+      this.onLongPress(targetPath, isDir, x, y);
+    },
     (): void => { this.onLongPressEnd(); }
   );
 
@@ -259,8 +276,8 @@ export struct HomeBookmarkNoteCard {
       CardMoreDotsButton({
         tintColor: noteTintFg(this.item.path),
         compact: false,
-        onTap: (): void => {
-          this.onMore(this.item.path);
+        onTap: (x: number, y: number): void => {
+          this.onMore(this.item.path, x, y);
         }
       })
     }
@@ -274,6 +291,11 @@ export struct HomeBookmarkNoteCard {
     })
     .hoverEffect(HoverEffect.Highlight)
     .gestureModifier(this.longPressMod)
+    .onMouse((event: MouseEvent): void => {
+      if (event.button === MouseButton.Right && event.action === MouseAction.Press) {
+        this.onRightClick(this.item.path, false, event.windowX, event.windowY);
+      }
+    })
     .onClick(() => {
       this.onOpen(this.item.path);
     })
@@ -289,13 +311,19 @@ export struct HomeTimelineNoteRow {
   @Param selected: boolean = false;
   @Event onOpen: (path: string) => void = (_path: string): void => {};
   @Event onToggleBookmark: (path: string) => void = (_path: string): void => {};
-  @Event onMore: (path: string) => void = (_path: string): void => {};
-  @Event onLongPress: (path: string, isDir: boolean) => void = (_p: string, _d: boolean): void => {};
+  @Event onMore: (path: string, x: number, y: number) => void =
+    (_p: string, _x: number, _y: number): void => {};
+  @Event onLongPress: (path: string, isDir: boolean, x: number, y: number) => void =
+    (_p: string, _d: boolean, _x: number, _y: number): void => {};
+  @Event onRightClick: (path: string, isDir: boolean, x: number, y: number) => void =
+    (_p: string, _d: boolean, _x: number, _y: number): void => {};
   @Event onLongPressEnd: () => void = (): void => {};
 
   private longPressMod: ItemLongPressModifier = createNoteLongPressModifier(
     (): string => this.item.path,
-    (targetPath: string, isDir: boolean): void => { this.onLongPress(targetPath, isDir); },
+    (targetPath: string, isDir: boolean, x: number, y: number): void => {
+      this.onLongPress(targetPath, isDir, x, y);
+    },
     (): void => { this.onLongPressEnd(); }
   );
 
@@ -369,8 +397,8 @@ export struct HomeTimelineNoteRow {
             CardMoreDotsButton({
               tintColor: noteTintFg(this.item.path),
               compact: false,
-              onTap: (): void => {
-                this.onMore(this.item.path);
+              onTap: (x: number, y: number): void => {
+                this.onMore(this.item.path, x, y);
               }
             })
           }
@@ -407,6 +435,11 @@ export struct HomeTimelineNoteRow {
       })
       .hoverEffect(HoverEffect.Highlight)
       .gestureModifier(this.longPressMod)
+      .onMouse((event: MouseEvent): void => {
+        if (event.button === MouseButton.Right && event.action === MouseAction.Press) {
+          this.onRightClick(this.item.path, false, event.windowX, event.windowY);
+        }
+      })
       .onClick(() => {
         this.onOpen(this.item.path);
       })
@@ -425,13 +458,19 @@ export struct HomeBookCoverCard {
   @Param selected: boolean = false;
   @Event onOpen: (path: string) => void = (_path: string): void => {};
   @Event onToggleBookmark: (path: string) => void = (_path: string): void => {};
-  @Event onMore: (path: string) => void = (_path: string): void => {};
-  @Event onLongPress: (path: string, isDir: boolean) => void = (_p: string, _d: boolean): void => {};
+  @Event onMore: (path: string, x: number, y: number) => void =
+    (_p: string, _x: number, _y: number): void => {};
+  @Event onLongPress: (path: string, isDir: boolean, x: number, y: number) => void =
+    (_p: string, _d: boolean, _x: number, _y: number): void => {};
+  @Event onRightClick: (path: string, isDir: boolean, x: number, y: number) => void =
+    (_p: string, _d: boolean, _x: number, _y: number): void => {};
   @Event onLongPressEnd: () => void = (): void => {};
 
   private longPressMod: ItemLongPressModifier = createNoteLongPressModifier(
     (): string => this.item.path,
-    (targetPath: string, isDir: boolean): void => { this.onLongPress(targetPath, isDir); },
+    (targetPath: string, isDir: boolean, x: number, y: number): void => {
+      this.onLongPress(targetPath, isDir, x, y);
+    },
     (): void => { this.onLongPressEnd(); }
   );
 
@@ -521,8 +560,8 @@ export struct HomeBookCoverCard {
         CardMoreDotsButton({
           tintColor: $r('app.color.design_text_secondary'),
           compact: true,
-          onTap: (): void => {
-            this.onMore(this.item.path);
+          onTap: (x: number, y: number): void => {
+            this.onMore(this.item.path, x, y);
           }
         })
       }
@@ -533,6 +572,11 @@ export struct HomeBookCoverCard {
     .width('100%')
     .alignItems(HorizontalAlign.Start)
     .gestureModifier(this.longPressMod)
+    .onMouse((event: MouseEvent): void => {
+      if (event.button === MouseButton.Right && event.action === MouseAction.Press) {
+        this.onRightClick(this.item.path, false, event.windowX, event.windowY);
+      }
+    })
     .onClick(() => {
       this.onOpen(this.item.path);
     })
@@ -547,13 +591,19 @@ export struct HomeFeaturedSpreadCard {
   @Param selected: boolean = false;
   @Event onOpen: (path: string) => void = (_path: string): void => {};
   @Event onToggleBookmark: (path: string) => void = (_path: string): void => {};
-  @Event onMore: (path: string) => void = (_path: string): void => {};
-  @Event onLongPress: (path: string, isDir: boolean) => void = (_p: string, _d: boolean): void => {};
+  @Event onMore: (path: string, x: number, y: number) => void =
+    (_p: string, _x: number, _y: number): void => {};
+  @Event onLongPress: (path: string, isDir: boolean, x: number, y: number) => void =
+    (_p: string, _d: boolean, _x: number, _y: number): void => {};
+  @Event onRightClick: (path: string, isDir: boolean, x: number, y: number) => void =
+    (_p: string, _d: boolean, _x: number, _y: number): void => {};
   @Event onLongPressEnd: () => void = (): void => {};
 
   private longPressMod: ItemLongPressModifier = createNoteLongPressModifier(
     (): string => this.item.path,
-    (targetPath: string, isDir: boolean): void => { this.onLongPress(targetPath, isDir); },
+    (targetPath: string, isDir: boolean, x: number, y: number): void => {
+      this.onLongPress(targetPath, isDir, x, y);
+    },
     (): void => { this.onLongPressEnd(); }
   );
 
@@ -656,8 +706,8 @@ export struct HomeFeaturedSpreadCard {
         CardMoreDotsButton({
           tintColor: $r('app.color.design_text_secondary'),
           compact: true,
-          onTap: (): void => {
-            this.onMore(this.item.path);
+          onTap: (x: number, y: number): void => {
+            this.onMore(this.item.path, x, y);
           }
         })
       }
@@ -668,6 +718,11 @@ export struct HomeFeaturedSpreadCard {
     .width('100%')
     .alignItems(HorizontalAlign.Start)
     .gestureModifier(this.longPressMod)
+    .onMouse((event: MouseEvent): void => {
+      if (event.button === MouseButton.Right && event.action === MouseAction.Press) {
+        this.onRightClick(this.item.path, false, event.windowX, event.windowY);
+      }
+    })
     .onClick(() => {
       this.onOpen(this.item.path);
     })

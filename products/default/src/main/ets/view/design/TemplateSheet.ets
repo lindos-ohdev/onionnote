@@ -1,4 +1,3 @@
-import { DesignMotion } from '@ohos/common';
 import { TemplateRenderResult } from '@ohos/vault';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
 
@@ -52,14 +51,6 @@ export struct TemplateSheet {
   @Local timeFormatInput: string = '';
   @Local vaultDirs: string[] = [];
   @Local busy: boolean = false;
-  @Local viewportHeightVp: number = 0;
-
-  private scrollMaxHeightVp(): number {
-    if (this.viewportHeightVp <= 0) {
-      return 360;
-    }
-    return Math.max(80, Math.floor(this.viewportHeightVp * 0.84) - 88);
-  }
 
   @Computed
   get filteredTemplates(): string[] {
@@ -100,18 +91,6 @@ export struct TemplateSheet {
   }
 
   build() {
-    Stack() {
-      Column() {
-      }
-      .width('100%')
-      .height('100%')
-      .backgroundColor($r('app.color.design_dim'))
-      .backgroundBlurStyle(BlurStyle.Thin)
-      .transition(DesignMotion.sheetBackdropTransition())
-      .onClick(() => {
-        this.onClose();
-      })
-
       Column() {
         Row({ space: 8 }) {
           Text(this.viewMode === 'settings' ? $r('app.string.template_settings_title') :
@@ -200,28 +179,12 @@ export struct TemplateSheet {
         .width('100%')
         .align(Alignment.Top)
         .flexShrink(1)
-        .constraintSize({ maxHeight: this.scrollMaxHeightVp() })
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
       }
-      .width('90%')
-      .constraintSize({ maxWidth: 480, maxHeight: '84%' })
-      .padding(20)
-      .borderRadius(28)
-      .backgroundColor($r('app.color.design_surface_solid'))
-      .border({ width: 1, color: $r('app.color.design_stroke') })
-      .shadow({ radius: 32, color: $r('app.color.design_shadow'), offsetY: 10 })
+      .width('100%')
+      .padding({ left: 20, right: 20, top: 4, bottom: 20 })
       .alignItems(HorizontalAlign.Start)
-      .transition(DesignMotion.sheetCardTransition(0.92))
-    }
-    .width('100%')
-    .height('100%')
-    .onAreaChange((_oldArea: Area, newArea: Area): void => {
-      const h: number = Number(newArea.height);
-      if (h > 0 && Math.abs(h - this.viewportHeightVp) >= 1) {
-        this.viewportHeightVp = h;
-      }
-    })
   }
 
   /** 原位列表视图：新建模板表单 + 空态引导 / 模板列表 + 变量速查。 */

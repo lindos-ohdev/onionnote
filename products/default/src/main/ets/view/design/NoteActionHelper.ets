@@ -5,17 +5,17 @@ import { VaultViewModel } from '../../viewmodel/VaultViewModel';
 
 const LOG: Logger = new Logger('OnionNoteAction');
 
-/** 长按手势修饰器：为首页笔记/文件夹条目统一绑定长按弹出操作菜单，避免卡片重复代码；支持动态路径解析以适配虚拟滚动复用。 */
+/** 长按手势修饰器：为首页笔记/文件夹条目统一绑定长按弹出操作菜单，避免卡片重复代码；支持动态路径解析以适配虚拟滚动复用；onTrigger 回传触发点窗口坐标（vp）供命令式菜单定位。 */
 export class ItemLongPressModifier implements GestureModifier {
   private path: string;
   private isDir: boolean;
-  private onTrigger: (path: string, isDir: boolean) => void;
+  private onTrigger: (path: string, isDir: boolean, x: number, y: number) => void;
   private onEnd: () => void;
   private onCancel: () => void;
   private resolvePath: (() => string) | undefined;
 
   constructor(path: string, isDir: boolean,
-    onTrigger: (path: string, isDir: boolean) => void,
+    onTrigger: (path: string, isDir: boolean, x: number, y: number) => void,
     onEnd: () => void,
     onCancel: () => void,
     resolvePath?: () => string) {
@@ -31,9 +31,12 @@ export class ItemLongPressModifier implements GestureModifier {
     event.clearGestures();
     event.addGesture(
       new LongPressGestureHandler({ repeat: false, duration: 320 })
-        .onAction((_ev: GestureEvent) => {
+        .onAction((ev: GestureEvent) => {
           const currentPath: string = this.resolvePath !== undefined ? this.resolvePath() : this.path;
-          this.onTrigger(currentPath, this.isDir);
+          // GestureEvent 无窗口坐标字段，取 fingerList 首指 FingerInfo.globalX/globalY（vp，应用窗口原点）。
+          const x: number = ev.fingerList.length > 0 ? ev.fingerList[0].globalX : 0;
+          const y: number = ev.fingerList.length > 0 ? ev.fingerList[0].globalY : 0;
+          this.onTrigger(currentPath, this.isDir, x, y);
         })
         .onActionEnd((_ev: GestureEvent) => {
           this.onEnd();

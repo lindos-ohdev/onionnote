@@ -5,6 +5,7 @@ import {
   mediaquery,
   SegmentButtonV2ItemOptions,
   SegmentButtonV2Items,
+  SymbolGlyphModifier,
   TabSegmentButtonV2,
   window
 } from '@kit.ArkUI';
@@ -29,7 +30,6 @@ import { SyncSettingsSheet } from '../view/design/SyncSettingsSheet';
 import { TemplateSheet } from '../view/design/TemplateSheet';
 import { TrashSheet } from '../view/design/TrashSheet';
 import { VaultManagerSheet } from '../view/design/VaultManagerSheet';
-import { TreeItemMenuSheet } from '../view/design/TreeItemMenuSheet';
 import { ImagePreviewOverlay } from '../view/design/ImagePreviewOverlay';
 import {
   HomeBookCoverCard,
@@ -197,6 +197,7 @@ struct DesignIndex {
   @Local showFolderDrawer: boolean = false;// 左侧文件夹抽屉开关
   @Local drawerDragDeltaVp: number = 0;    // 抽屉拖动手势实时偏移（vp）
   @Local screenWidthVp: number = 390;      // 根容器宽度（vp，抽屉宽度与位移基准）
+  @Local screenHeightVp: number = 800;     // 根容器高度（vp，长按菜单展开方向判定基准）
   @Local expandedDrawerDirs: string[] = [];// 左侧抽屉内展开的子目录路径列表
   @Local showHomeTrashSheet: boolean = false; // 抽屉打开的回收站浮层
   @Local templateSheetMode: string = ''; // 模板中心浮层模式（'' 关闭 / 'create' 新建 / 'insert' 光标插入）
@@ -208,11 +209,19 @@ struct DesignIndex {
   @Local showSyncPanel: boolean = false;   // 同步设置浮层（全局，首页/工作台共用）
   @Local dismissedMissingCredVaultIds: number[] = []; // 本会话内手动关闭「密码缺失提示条」的仓库 ID 集合
   @Local settingsSheetMode: number = SettingsSheetMode.NONE; // 外观与维护浮层模式（-1 关闭 / 0 外观与阅读 / 1 备份与维护 / 2 关于 / 3 编辑与新建）
+  @Local settingsSheetOpen: boolean = false; // 外观与维护半模态 sheet 开关（bindSheet）
+  @Local templateSheetOpen: boolean = false; // 模板中心半模态 sheet 开关（bindSheet）
   @Local appVersionName: string = '';      // 当前应用版本号（供更多页「关于」摘要展示）
 
   @Local showVaultManager: boolean = false; // 仓库管理浮层（全局，首页/工作台共用）
-  @Local homeMenuPath: string = '';        // 首页长按/更多操作菜单目标路径
+  @Local homeMenuPath: string = '';        // 首页操作菜单（系统 ContextMenu）目标路径
   @Local homeMenuIsDir: boolean = false;   // 首页操作菜单目标是否目录
+  @Local homeMenuVisible: boolean = false; // 首页操作菜单显示态（长按/更多/右键触发）
+  @Local homeMenuX: number = 0;            // 首页操作菜单触发点窗口坐标（vp）
+  @Local homeMenuY: number = 0;
+  private homeMenuAnchorX: number = 0;     // 零尺寸锚点窗口位置（onAreaChange 跟踪，offset=触发点-锚点）
+  private homeMenuAnchorY: number = 0;
+  private homeMenuPlace: Placement = Placement.BottomLeft; // 菜单展开方向：下方不足时切 TopLeft 向上展开
   @Local homeDialogKind: string = DesignDialogKind.NONE; // 首页重命名/新建子目录/移动对话框
   @Local homeDialogTargetPath: string = ''; // 首页对话框目标笔记路径
   @Local homePreviewImageUri: string = ''; // 首页/抽屉点击图片附件时的全屏预览 URI
@@ -577,7 +586,8 @@ struct DesignIndex {
       this.expandedDrawerDirs = [];
       this.showHomeTrashSheet = false;
       this.templateSheetMode = '';
-      this.homeMenuPath = '';
+      this.templateSheetOpen = false;
+      this.homeMenuVisible = false;
       this.homeDialogKind = DesignDialogKind.NONE;
       this.homeDialogTargetPath = '';
       this.itemLongPressConsumed = false;
@@ -620,6 +630,7 @@ struct DesignIndex {
     this.showVaultManager = false;
     this.showFabMenu = false;
     this.templateSheetMode = '';
+    this.templateSheetOpen = false;
     if (this.navPathStack.size() > 0) {
       this.navPathStack.clear(false);
     }
@@ -653,44 +664,15 @@ struct DesignIndex {
       });
       return true;
     }
-    if (this.homeMenuPath.length > 0) {
-      this.itemLongPressConsumed = false;
-      DesignMotion.animateSheet(this.getUIContext(), () => {
-        this.homeMenuPath = '';
-      });
+    if (this.homeMenuVisible) {
+      this.homeMenuVisible = false;
       return true;
     }
-    if (this.showHomeTrashSheet) {
-      DesignMotion.animateSheet(this.getUIContext(), () => {
-        this.showHomeTrashSheet = false;
-      });
-      return true;
-    }
-    if (this.templateSheetMode.length > 0) {
-      this.closeTemplateSheet();
-      return true;
-    }
+    // 回收站 / 模板中心 / 仓库管理 / 同步设置 / 外观维护已迁移到系统 bindSheet 半模态：
+    // 返回键由半模态自身消费，此处不再逐个关闭。
     if (this.showCreateVaultDialog) {
       DesignMotion.animateSheet(this.getUIContext(), () => {
         this.showCreateVaultDialog = false;
-      });
-      return true;
-    }
-    if (this.showVaultManager) {
-      DesignMotion.animateSheet(this.getUIContext(), () => {
-        this.showVaultManager = false;
-      });
-      return true;
-    }
-    if (this.showSyncPanel) {
-      DesignMotion.animateSheet(this.getUIContext(), () => {
-        this.showSyncPanel = false;
-      });
-      return true;
-    }
-    if (this.settingsSheetMode !== SettingsSheetMode.NONE) {
-      DesignMotion.animateSheet(this.getUIContext(), () => {
-        this.settingsSheetMode = SettingsSheetMode.NONE;
       });
       return true;
     }
@@ -715,6 +697,95 @@ struct DesignIndex {
       return true;
     }
     return false;
+  }
+
+  /** 同步设置半模态内容。 */
+  @Builder
+  syncSettingsSheetBuilder() {
+    SyncSettingsSheet({
+      syncVm: this.syncVm,
+      vault: this.vm.currentVault,
+      onImportCert: (): void => {
+        this.pickCertFile();
+      },
+      onAutoSyncChange: (value: boolean): void => {
+        this.syncVm.autoSync = value;
+        this.restartAutoSyncTimer();
+      },
+      onSyncNow: (): void => {
+        this.syncVm.runSync(this.vm.currentVault, false, true);
+      },
+      onClose: (): void => {
+        this.showSyncPanel = false;
+      }
+    })
+  }
+
+  /** 外观与维护半模态内容。 */
+  @Builder
+  settingsSheetBuilder() {
+    SettingsSheet({
+      vm: this.vm,
+      mode: this.settingsSheetMode,
+      onClose: (): void => {
+        this.settingsSheetOpen = false;
+      }
+    })
+  }
+
+  /** 仓库管理半模态内容。 */
+  @Builder
+  vaultManagerSheetBuilder() {
+    VaultManagerSheet({
+      vm: this.vm,
+      syncVm: this.syncVm,
+      onCreateVault: (): void => {
+        this.showVaultManager = false;
+        this.openCreateVaultDialog(false);
+      },
+      onClose: (): void => {
+        this.showVaultManager = false;
+      }
+    })
+  }
+
+  /** 首页回收站半模态内容。 */
+  @Builder
+  homeTrashSheetBuilder() {
+    TrashSheet({
+      vm: this.vm,
+      onClose: (): void => {
+        this.showHomeTrashSheet = false;
+      },
+      onNoteMutated: (): void => {
+        this.onHomeNoteMutated();
+      }
+    })
+  }
+
+  /** 模板中心半模态内容。 */
+  @Builder
+  templateSheetBuilder() {
+    TemplateSheet({
+      vm: this.vm,
+      mode: this.templateSheetMode,
+      onClose: (): void => {
+        this.closeTemplateSheet();
+      },
+      onNoteMutated: (): void => {
+        this.onHomeNoteMutated();
+        if (!this.isWide && this.navPathStack.size() > 0 &&
+          this.vm.selectedPath.length === 0 && !this.vm.isExternalMode) {
+          this.collapseWorkspaceToHome();
+        }
+      },
+      onOpenNoteResult: (): void => {
+        this.openWorkspace({});
+      },
+      onInsertRendered: (rendered: TemplateRenderResult): void => {
+        this.insertTemplateIntoEditor(rendered);
+      }
+    })
   }
 
   build() {
@@ -807,171 +878,114 @@ struct DesignIndex {
         })
       }
 
-      // 同步设置浮层
-      if (this.showSyncPanel) {
-        SyncSettingsSheet({
-          syncVm: this.syncVm,
-          vault: this.vm.currentVault,
-          onImportCert: (): void => {
-            this.pickCertFile();
-          },
-          onAutoSyncChange: (value: boolean): void => {
-            this.syncVm.autoSync = value;
-            this.restartAutoSyncTimer();
-          },
-          onSyncNow: (): void => {
-            this.syncVm.runSync(this.vm.currentVault, false, true);
-          },
-          onClose: (): void => {
+      // 同步设置半模态（系统 bindSheet；配置保存与定时器重建在 onDisappear 统一兜底，
+      // 同时覆盖右上角关闭、下拉关闭与外部强制关闭三条路径）
+      Column()
+        .width(0)
+        .height(0)
+        .bindSheet(this.showSyncPanel!!, this.syncSettingsSheetBuilder(), {
+          preferType: SheetType.BOTTOM,
+          detents: [SheetSize.FIT_CONTENT, SheetSize.LARGE],
+          backgroundColor: $r('app.color.design_surface_solid'),
+          maskColor: $r('app.color.design_dim'),
+          blurStyle: BlurStyle.Thin,
+          showClose: false,
+          width: this.isWide ? 520 : '100%',
+          onDisappear: (): void => {
             if (this.vm.currentVault.id > 0) {
               this.syncVm.save().then((): void => {
                 this.restartAutoSyncTimer();
               });
             }
-            DesignMotion.animateSheet(this.getUIContext(), () => {
-              this.showSyncPanel = false;
-            });
           }
         })
-      }
 
-      // 外观与维护浮层（外观与阅读 / 备份与维护）
-      if (this.settingsSheetMode !== SettingsSheetMode.NONE) {
-        SettingsSheet({
-          vm: this.vm,
-          mode: this.settingsSheetMode,
-          onClose: (): void => {
-            DesignMotion.animateSheet(this.getUIContext(), () => {
-              this.settingsSheetMode = SettingsSheetMode.NONE;
-            });
+      // 外观与维护半模态（mode 复位在 onDisappear，配合 settingsSheetOpen 双状态管理）
+      Column()
+        .width(0)
+        .height(0)
+        .bindSheet(this.settingsSheetOpen!!, this.settingsSheetBuilder(), {
+          preferType: SheetType.BOTTOM,
+          detents: [SheetSize.FIT_CONTENT, SheetSize.LARGE],
+          backgroundColor: $r('app.color.design_bg'),
+          maskColor: $r('app.color.design_dim'),
+          blurStyle: BlurStyle.Thin,
+          showClose: false,
+          width: this.isWide ? 520 : '100%',
+          onDisappear: (): void => {
+            this.settingsSheetMode = SettingsSheetMode.NONE;
           }
         })
-      }
 
-      // 仓库管理浮层
-      if (this.showVaultManager) {
-        VaultManagerSheet({
-          vm: this.vm,
-          syncVm: this.syncVm,
-          onCreateVault: (): void => {
-            DesignMotion.animateSheet(this.getUIContext(), () => {
-              this.showVaultManager = false;
-              this.showCreateVaultDialog = true;
-            });
-          },
-          onClose: (): void => {
-            DesignMotion.animateSheet(this.getUIContext(), () => {
-              this.showVaultManager = false;
-            });
+      // 仓库管理半模态
+      Column()
+        .width(0)
+        .height(0)
+        .bindSheet(this.showVaultManager!!, this.vaultManagerSheetBuilder(), {
+          preferType: SheetType.BOTTOM,
+          detents: [SheetSize.FIT_CONTENT, SheetSize.LARGE],
+          backgroundColor: $r('app.color.design_surface_solid'),
+          maskColor: $r('app.color.design_dim'),
+          blurStyle: BlurStyle.Thin,
+          showClose: false,
+          width: this.isWide ? 520 : '100%'
+        })
+
+      // 首页回收站半模态（左侧抽屉「最近删除」入口打开）
+      Column()
+        .width(0)
+        .height(0)
+        .bindSheet(this.showHomeTrashSheet!!, this.homeTrashSheetBuilder(), {
+          preferType: SheetType.BOTTOM,
+          detents: [SheetSize.FIT_CONTENT, SheetSize.LARGE],
+          backgroundColor: $r('app.color.design_surface_solid'),
+          maskColor: $r('app.color.design_dim'),
+          blurStyle: BlurStyle.Thin,
+          showClose: false,
+          width: this.isWide ? 460 : '100%'
+        })
+
+      // 模板中心半模态（全局，首页与工作台共用；mode 复位与键盘避让恢复在 onDisappear）
+      Column()
+        .width(0)
+        .height(0)
+        .bindSheet(this.templateSheetOpen!!, this.templateSheetBuilder(), {
+          preferType: SheetType.BOTTOM,
+          detents: [SheetSize.FIT_CONTENT, SheetSize.LARGE],
+          backgroundColor: $r('app.color.design_surface_solid'),
+          maskColor: $r('app.color.design_dim'),
+          blurStyle: BlurStyle.Thin,
+          showClose: false,
+          width: this.isWide ? 480 : '100%',
+          onDisappear: (): void => {
+            this.templateSheetMode = '';
+            this.applyKeyboardAvoidMode();
           }
         })
-      }
 
-      // 首页回收站浮层（左侧抽屉「最近删除」入口打开）
-      if (this.showHomeTrashSheet) {
-        TrashSheet({
-          vm: this.vm,
-          onClose: (): void => {
-            DesignMotion.animateSheet(this.getUIContext(), () => {
-              this.showHomeTrashSheet = false;
-            });
-          },
-          onNoteMutated: (): void => {
-            this.onHomeNoteMutated();
-          }
+      // 首页条目操作菜单（系统 ContextMenu 命令式弹出：长按卡片 / 点按更多 / 右键触发）。
+      // 零尺寸锚点钉在根容器左上角：锚点下方有空间，菜单不会触发"位置自动调整"，
+      // 否则按 ContextMenuOptions.offset 注释，一旦自动调整发生 offset 即失效、菜单落回默认位置
+      //（faqs-arkui-1509 的官方方案同此）。offset 相对锚点 = 触发点窗口坐标 - 锚点位置；
+      // 触发点下方空间不足时在 openItemMenu 里切 TopLeft 向上展开，避免目标越界引发自动调整。
+      Column()
+        .width(0)
+        .height(0)
+        .position({ x: 0, y: 0 })
+        .onAreaChange((_oldArea: Area, newArea: Area): void => {
+          this.homeMenuAnchorX = Number(newArea.globalPosition.x);
+          this.homeMenuAnchorY = Number(newArea.globalPosition.y);
         })
-      }
-
-      // 模板中心浮层（全局，首页与工作台共用；先确认意图再进入工作台）
-      if (this.templateSheetMode.length > 0) {
-        TemplateSheet({
-          vm: this.vm,
-          mode: this.templateSheetMode,
-          onClose: (): void => {
-            this.closeTemplateSheet();
+        .bindContextMenu(this.homeMenuVisible!!, this.homeItemMenuBuilder(), {
+          placement: this.homeMenuPlace,
+          offset: {
+            x: this.homeMenuX - this.homeMenuAnchorX,
+            y: this.homeMenuY - this.homeMenuAnchorY
           },
-          onNoteMutated: (): void => {
-            this.onHomeNoteMutated();
-            if (!this.isWide && this.navPathStack.size() > 0 &&
-              this.vm.selectedPath.length === 0 && !this.vm.isExternalMode) {
-              this.collapseWorkspaceToHome();
-            }
-          },
-          onOpenNoteResult: (): void => {
-            this.openWorkspace({});
-          },
-          onInsertRendered: (rendered: TemplateRenderResult): void => {
-            this.insertTemplateIntoEditor(rendered);
-          }
-        })
-      }
-
-      // 首页条目操作菜单（长按卡片 / 点按右侧更多入口）
-      if (this.homeMenuPath.length > 0) {
-        TreeItemMenuSheet({
-          targetPath: this.homeMenuPath,
-          isDir: this.homeMenuIsDir,
-          bookmarked: this.vm.isBookmarked(this.homeMenuPath),
-          showSplit: this.isWide && this.vm.selectedPath.length > 0 && this.vm.selectedPath !== this.homeMenuPath,
-          showOpenFolder: true,
-          onClose: (): void => {
+          onDisappear: (): void => {
             this.itemLongPressConsumed = false;
-            DesignMotion.animateSheet(this.getUIContext(), () => {
-              this.homeMenuPath = '';
-            });
-          },
-          onOpenFolder: (folder: string): void => {
-            this.selectFolderFilter(folder);
-          },
-          onNewNoteInFolder: (folder: string): void => {
-            this.vm.createNote(folder).then((): void => {
-              this.onHomeNoteMutated();
-              this.openWorkspace({});
-            }).catch((error: BusinessError): void => {
-              LOG.error(`create note in folder failed: ${error.message}`);
-            });
-          },
-          onNewSubfolder: (folder: string): void => {
-            this.vm.pendingFolderPrefix = `${folder}/`;
-            this.openHomeDialog(DesignDialogKind.NEW_FOLDER, '');
-          },
-          onTrashFolder: (folder: string): void => {
-            this.confirmTrashHomeFolder(folder);
-          },
-          onOpenNote: (path: string): void => {
-            this.openWorkspace({ 'openPath': path });
-          },
-          onSplitOpen: (path: string): void => {
-            this.vm.openSecondary(path).then((): void => {
-              this.openWorkspace({});
-            });
-          },
-          onToggleBookmark: (path: string): void => {
-            this.vm.toggleBookmark(path).then((added: boolean): void => {
-              this.toast(added ? $r('app.string.msg_bookmark_added') : $r('app.string.msg_bookmark_removed'));
-            });
-          },
-          onRenameNote: (path: string): void => {
-            this.openHomeDialog(DesignDialogKind.RENAME, path);
-          },
-          onMoveNote: (path: string): void => {
-            this.openHomeDialog(DesignDialogKind.MOVE, path);
-          },
-          onShareNote: (path: string): void => {
-            shareNoteAction(this.vm, path, (msg: ResourceStr): void => {
-              this.toast(msg);
-            });
-          },
-          onSaveNoteAs: (path: string): void => {
-            saveNoteAsAction(this.vm, path, (msg: ResourceStr): void => {
-              this.toast(msg);
-            });
-          },
-          onTrashNote: (path: string): void => {
-            this.confirmTrashHomeNote(path);
           }
         })
-      }
 
       // 首页重命名 / 新建子文件夹 / 移动对话框
       if (this.homeDialogKind !== DesignDialogKind.NONE) {
@@ -1010,6 +1024,10 @@ struct DesignIndex {
       if (w > 0) {
         this.screenWidthVp = w;
         this.updateWidthBreakpoint(w);
+      }
+      const h: number = Number(newArea.height);
+      if (h > 0) {
+        this.screenHeightVp = h;
       }
     })
   }
@@ -1072,9 +1090,7 @@ struct DesignIndex {
             this.createVaultFromDialog(request);
           },
           onRequestSync: (): void => {
-            DesignMotion.animateSheet(this.getUIContext(), () => {
-              this.showSyncPanel = true;
-            });
+            this.showSyncPanel = true;
           },
           onRequestImportExternal: (editAfter: boolean): void => {
             this.handleImportExternalRequest(editAfter);
@@ -1207,9 +1223,7 @@ struct DesignIndex {
         .alignItems(VerticalAlign.Center)
         .onClick(() => {
           this.closeFolderDrawer();
-          DesignMotion.animateSheet(this.getUIContext(), () => {
-            this.showVaultManager = true;
-          });
+          this.showVaultManager = true;
         })
 
         Row() {
@@ -1433,9 +1447,7 @@ struct DesignIndex {
       return;
     }
     this.closeFolderDrawer();
-    DesignMotion.animateSheet(this.getUIContext(), () => {
-      this.showHomeTrashSheet = true;
-    });
+    this.showHomeTrashSheet = true;
   }
 
   /** 抽屉内的文件夹条目（支持展开子目录、选中筛选、长按或右侧更多操作）。 */
@@ -1503,6 +1515,11 @@ struct DesignIndex {
     })
     .alignItems(VerticalAlign.Center)
     .gestureModifier(this.longPressFor(folder.path, true))
+    .onMouse((event: MouseEvent): void => {
+      if (event.button === MouseButton.Right && event.action === MouseAction.Press) {
+        this.openItemMenu(folder.path, true, event.windowX, event.windowY);
+      }
+    })
     .onClick(() => {
       this.handleCardTap(() => {
         this.selectFolderFilter(folder.path);
@@ -2115,8 +2132,9 @@ struct DesignIndex {
                   bookmarked: this.vm.isBookmarked(ri.item.path),
                   selected: this.isWide && this.vm.selectedPath === ri.item.path,
                   onOpen: (p: string): void => { this.openHomeNoteCard(p); },
-                  onMore: (p: string): void => { this.openHomeNoteMore(p); },
-                  onLongPress: (p: string, d: boolean): void => { this.triggerCardLongPress(p, d); },
+                  onMore: (p: string, x: number, y: number): void => { this.openHomeNoteMore(p, x, y); },
+                  onLongPress: (p: string, d: boolean, x: number, y: number): void => { this.triggerCardLongPress(p, d, x, y); },
+                  onRightClick: (p: string, d: boolean, x: number, y: number): void => { this.openItemMenu(p, d, x, y); },
                   onLongPressEnd: (): void => { this.scheduleClearLongPressConsumed(); }
                 })
               }
@@ -2130,8 +2148,9 @@ struct DesignIndex {
                   selected: this.isWide && this.vm.selectedPath === ri.item.path,
                   onOpen: (p: string): void => { this.openHomeNoteCard(p); },
                   onToggleBookmark: (p: string): void => { this.toggleHomeBookmarkCard(p); },
-                  onMore: (p: string): void => { this.openHomeNoteMore(p); },
-                  onLongPress: (p: string, d: boolean): void => { this.triggerCardLongPress(p, d); },
+                  onMore: (p: string, x: number, y: number): void => { this.openHomeNoteMore(p, x, y); },
+                  onLongPress: (p: string, d: boolean, x: number, y: number): void => { this.triggerCardLongPress(p, d, x, y); },
+                  onRightClick: (p: string, d: boolean, x: number, y: number): void => { this.openItemMenu(p, d, x, y); },
                   onLongPressEnd: (): void => { this.scheduleClearLongPressConsumed(); }
                 })
               }
@@ -2225,8 +2244,9 @@ struct DesignIndex {
                   selected: this.isWide && this.vm.selectedPath === ri.item.path,
                   onOpen: (p: string): void => { this.openHomeNoteCard(p); },
                   onToggleBookmark: (p: string): void => { this.toggleHomeBookmarkCard(p); },
-                  onMore: (p: string): void => { this.openHomeNoteMore(p); },
-                  onLongPress: (p: string, d: boolean): void => { this.triggerCardLongPress(p, d); },
+                  onMore: (p: string, x: number, y: number): void => { this.openHomeNoteMore(p, x, y); },
+                  onLongPress: (p: string, d: boolean, x: number, y: number): void => { this.triggerCardLongPress(p, d, x, y); },
+                  onRightClick: (p: string, d: boolean, x: number, y: number): void => { this.openItemMenu(p, d, x, y); },
                   onLongPressEnd: (): void => { this.scheduleClearLongPressConsumed(); }
                 })
               }
@@ -2240,8 +2260,9 @@ struct DesignIndex {
                   selected: this.isWide && this.vm.selectedPath === ri.item.path,
                   onOpen: (p: string): void => { this.openHomeNoteCard(p); },
                   onToggleBookmark: (p: string): void => { this.toggleHomeBookmarkCard(p); },
-                  onMore: (p: string): void => { this.openHomeNoteMore(p); },
-                  onLongPress: (p: string, d: boolean): void => { this.triggerCardLongPress(p, d); },
+                  onMore: (p: string, x: number, y: number): void => { this.openHomeNoteMore(p, x, y); },
+                  onLongPress: (p: string, d: boolean, x: number, y: number): void => { this.triggerCardLongPress(p, d, x, y); },
+                  onRightClick: (p: string, d: boolean, x: number, y: number): void => { this.openItemMenu(p, d, x, y); },
                   onLongPressEnd: (): void => { this.scheduleClearLongPressConsumed(); }
                 })
               }
@@ -2315,8 +2336,9 @@ struct DesignIndex {
               selected: this.isWide && this.vm.selectedPath === ri.item.path,
               onOpen: (p: string): void => { this.openHomeNoteCard(p); },
               onToggleBookmark: (p: string): void => { this.toggleHomeBookmarkCard(p); },
-              onMore: (p: string): void => { this.openHomeNoteMore(p); },
-              onLongPress: (p: string, d: boolean): void => { this.triggerCardLongPress(p, d); },
+              onMore: (p: string, x: number, y: number): void => { this.openHomeNoteMore(p, x, y); },
+              onLongPress: (p: string, d: boolean, x: number, y: number): void => { this.triggerCardLongPress(p, d, x, y); },
+              onRightClick: (p: string, d: boolean, x: number, y: number): void => { this.openItemMenu(p, d, x, y); },
               onLongPressEnd: (): void => { this.scheduleClearLongPressConsumed(); }
             })
           }
@@ -2329,8 +2351,9 @@ struct DesignIndex {
               selected: this.isWide && this.vm.selectedPath === ri.item.path,
               onOpen: (p: string): void => { this.openHomeNoteCard(p); },
               onToggleBookmark: (p: string): void => { this.toggleHomeBookmarkCard(p); },
-              onMore: (p: string): void => { this.openHomeNoteMore(p); },
-              onLongPress: (p: string, d: boolean): void => { this.triggerCardLongPress(p, d); },
+              onMore: (p: string, x: number, y: number): void => { this.openHomeNoteMore(p, x, y); },
+              onLongPress: (p: string, d: boolean, x: number, y: number): void => { this.triggerCardLongPress(p, d, x, y); },
+              onRightClick: (p: string, d: boolean, x: number, y: number): void => { this.openItemMenu(p, d, x, y); },
               onLongPressEnd: (): void => { this.scheduleClearLongPressConsumed(); }
             })
           }
@@ -2752,7 +2775,7 @@ struct DesignIndex {
     })
   }
 
-  /** 条目卡片最右侧「更多操作」入口（点击即弹出与长按一致的操作面板）。 */
+  /** 条目卡片最右侧「更多操作」入口（点击即弹出与长按/右键一致的操作菜单）。 */
   @Builder
   itemMoreButton(path: string, isDir: boolean, tintColor: Resource, compact: boolean) {
     Stack() {
@@ -2762,9 +2785,9 @@ struct DesignIndex {
     .height(compact ? 24 : 34)
     .borderRadius(compact ? 8 : 10)
     .accessibilityText(isDir ? $r('app.string.files_folder_actions') : $r('app.string.note_more_actions'))
-    .onClick(() => {
+    .onClick((event: ClickEvent) => {
       this.handleCardTap(() => {
-        this.openItemMenu(path, isDir);
+        this.openItemMenu(path, isDir, event.windowX, event.windowY);
       });
     })
   }
@@ -3105,6 +3128,11 @@ struct DesignIndex {
     .border({ width: 1, color: $r('app.color.design_stroke') })
     .hoverEffect(HoverEffect.Highlight)
     .gestureModifier(this.longPressFor(row.path, false))
+    .onMouse((event: MouseEvent): void => {
+      if (event.button === MouseButton.Right && event.action === MouseAction.Press) {
+        this.openItemMenu(row.path, false, event.windowX, event.windowY);
+      }
+    })
     .onClick(() => {
       this.handleCardTap(() => {
         this.openWorkspace({ 'openPath': row.path });
@@ -3743,7 +3771,7 @@ struct DesignIndex {
   private hasGlobalOverlayOpen(): boolean {
     return this.showCreateVaultDialog || this.showSyncPanel || this.showVaultManager ||
       this.showHomeTrashSheet || this.templateSheetMode.length > 0 ||
-      this.settingsSheetMode !== SettingsSheetMode.NONE || this.homeMenuPath.length > 0 ||
+      this.settingsSheetMode !== SettingsSheetMode.NONE || this.homeMenuVisible ||
       this.homeDialogKind !== DesignDialogKind.NONE || this.homePreviewImageUri.length > 0;
   }
 
@@ -3763,21 +3791,17 @@ struct DesignIndex {
       this.toast($r('app.string.msg_no_note_selected'));
       return;
     }
-    DesignMotion.animateSheet(this.getUIContext(), () => {
-      this.templateSheetMode = mode;
-    });
+    this.templateSheetMode = mode;
+    this.templateSheetOpen = true;
     this.applyKeyboardAvoidMode();
   }
 
-  /** 关闭全局模板中心浮层并恢复键盘避让策略。 */
+  /** 关闭全局模板中心半模态并恢复键盘避让策略。 */
   private closeTemplateSheet(): void {
     if (this.templateSheetMode.length === 0) {
       return;
     }
-    DesignMotion.animateSheet(this.getUIContext(), () => {
-      this.templateSheetMode = '';
-    });
-    this.applyKeyboardAvoidMode();
+    this.templateSheetOpen = false;
   }
 
   /** 将渲染后的模板内容插入当前笔记（非编辑态先自动进入编辑态）。 */
@@ -3835,9 +3859,7 @@ struct DesignIndex {
       return;
     }
     if (action === 'vaults') {
-      DesignMotion.animateSheet(this.getUIContext(), () => {
-        this.showVaultManager = true;
-      });
+      this.showVaultManager = true;
       return;
     }
     if (action === 'settings') {
@@ -3910,10 +3932,12 @@ struct DesignIndex {
     this.showSyncPanel = false;
     this.showVaultManager = false;
     this.settingsSheetMode = SettingsSheetMode.NONE;
+    this.settingsSheetOpen = false;
     this.showCreateVaultDialog = false;
-    this.homeMenuPath = '';
+    this.homeMenuVisible = false;
     this.homeDialogKind = DesignDialogKind.NONE;
     this.templateSheetMode = '';
+    this.templateSheetOpen = false;
   }
 
   /** 处理外部只读预览导入仓库请求；若尚无仓库则先弹出建库对话框。 */
@@ -4246,11 +4270,10 @@ struct DesignIndex {
     });
   }
 
-  /** 带弹簧曲线动效打开外观 / 维护设置弹窗。 */
+  /** 打开外观 / 维护设置半模态（mode 决定落地分栏，open 驱动 bindSheet）。 */
   private openSettingsSheet(mode: number): void {
-    DesignMotion.animateSheet(this.getUIContext(), () => {
-      this.settingsSheetMode = mode;
-    });
+    this.settingsSheetMode = mode;
+    this.settingsSheetOpen = true;
   }
 
   /** 更多页工具与设置行入口分发。 */
@@ -4264,15 +4287,11 @@ struct DesignIndex {
       return;
     }
     if (keyId === 'm_vaults') {
-      DesignMotion.animateSheet(this.getUIContext(), () => {
-        this.showVaultManager = true;
-      });
+      this.showVaultManager = true;
       return;
     }
     if (keyId === 'm_sync') {
-      DesignMotion.animateSheet(this.getUIContext(), () => {
-        this.showSyncPanel = true;
-      });
+      this.showSyncPanel = true;
       return;
     }
     if (keyId === 'm_backup') {
@@ -4280,9 +4299,7 @@ struct DesignIndex {
       return;
     }
     if (keyId === 'm_trash') {
-      DesignMotion.animateSheet(this.getUIContext(), () => {
-        this.showHomeTrashSheet = true;
-      });
+      this.showHomeTrashSheet = true;
       return;
     }
     if (keyId === 'm_appearance') {
@@ -4429,9 +4446,9 @@ struct DesignIndex {
     });
   }
 
-  private openHomeNoteMore(path: string): void {
+  private openHomeNoteMore(path: string, x: number, y: number): void {
     this.handleCardTap(() => {
-      this.openItemMenu(path, false);
+      this.openItemMenu(path, false, x, y);
     });
   }
 
@@ -4441,14 +4458,14 @@ struct DesignIndex {
     });
   }
 
-  /** 触发长按操作面板并置防误触标记（供列表/宫格卡片与条目共用的唯一入口）。 */
-  private triggerCardLongPress(targetPath: string, targetIsDir: boolean): void {
+  /** 触发长按操作菜单并置防误触标记（供列表/宫格卡片与条目共用的唯一入口）。 */
+  private triggerCardLongPress(targetPath: string, targetIsDir: boolean, x: number, y: number): void {
     if (this.itemLongPressTimer >= 0) {
       clearTimeout(this.itemLongPressTimer);
       this.itemLongPressTimer = -1;
     }
     this.itemLongPressConsumed = true;
-    this.openItemMenu(targetPath, targetIsDir);
+    this.openItemMenu(targetPath, targetIsDir, x, y);
   }
 
   /** 为首页笔记或目录条目构造统一长按手势修饰器。 */
@@ -4456,8 +4473,8 @@ struct DesignIndex {
     return new ItemLongPressModifier(
       path,
       isDir,
-      (targetPath: string, targetIsDir: boolean): void => {
-        this.triggerCardLongPress(targetPath, targetIsDir);
+      (targetPath: string, targetIsDir: boolean, x: number, y: number): void => {
+        this.triggerCardLongPress(targetPath, targetIsDir, x, y);
       },
       (): void => {
         this.scheduleClearLongPressConsumed();
@@ -4499,15 +4516,149 @@ struct DesignIndex {
     action();
   }
 
-  /** 打开首页条目操作面板（供长按与最右侧「更多」按钮共用）。 */
-  private openItemMenu(path: string, isDir: boolean): void {
+  /** 打开首页条目操作菜单（供长按、更多按钮与右键共用；坐标为触发点窗口 vp）。 */
+  private openItemMenu(path: string, isDir: boolean, x: number, y: number): void {
     if (path.length === 0) {
       return;
     }
-    DesignMotion.animateSheet(this.getUIContext(), () => {
-      this.homeMenuIsDir = isDir;
-      this.homeMenuPath = path;
-    });
+    this.homeMenuIsDir = isDir;
+    this.homeMenuPath = path;
+    // 横向钳制：144vp 宽菜单不越右缘，避免水平方向的自动调整使 offset 失效。
+    const menuWidthVp = 152;
+    const menuFitVp = 356; // 7 项菜单实测约 331vp，留余量
+    const edgeMargin = 8;
+    const maxX: number = Math.max(edgeMargin, this.screenWidthVp - menuWidthVp - edgeMargin);
+    const clampedX: number = Math.min(Math.max(x, edgeMargin), maxX);
+    // 纵向：触发点下方放得下则向下展开，否则向上展开；两方向都保证目标在屏内，
+    // 防止菜单因空间不足被框架自动调整而丢弃 offset。
+    if (this.screenHeightVp - y - edgeMargin >= menuFitVp) {
+      this.homeMenuPlace = Placement.BottomLeft;
+    } else if (y >= menuFitVp + edgeMargin) {
+      this.homeMenuPlace = Placement.TopLeft;
+    } else {
+      this.homeMenuPlace = Placement.BottomLeft; // 极矮窗口兜底：配合下方 y 钳制
+    }
+    const maxBottomY: number = Math.max(edgeMargin, this.screenHeightVp - menuFitVp - edgeMargin);
+    const clampedY: number = Math.min(Math.max(y, edgeMargin), maxBottomY);
+    this.homeMenuX = clampedX;
+    this.homeMenuY = clampedY;
+    this.homeMenuVisible = true;
+  }
+
+  /** 首页条目操作菜单内容（系统 ContextMenu；目录与笔记分流，对齐原 TreeItemMenuSheet 能力）。 */
+  @Builder
+  homeItemMenuBuilder() {
+    Menu() {
+      if (this.homeMenuIsDir) {
+        MenuItem({
+          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.folder')),
+          content: $r('app.string.tree_open_folder')
+        })
+          .onClick(() => {
+            this.selectFolderFilter(this.homeMenuPath);
+          })
+        MenuItem({
+          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.square_and_pencil')),
+          content: $r('app.string.tree_new_note_here')
+        })
+          .onClick(() => {
+            this.vm.createNote(this.homeMenuPath).then((): void => {
+              this.onHomeNoteMutated();
+              this.openWorkspace({});
+            }).catch((error: BusinessError): void => {
+              LOG.error(`create note in folder failed: ${error.message}`);
+            });
+          })
+        MenuItem({
+          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.folder')),
+          content: $r('app.string.tree_new_subfolder')
+        })
+          .onClick(() => {
+            this.vm.pendingFolderPrefix = `${this.homeMenuPath}/`;
+            this.openHomeDialog(DesignDialogKind.NEW_FOLDER, '');
+          })
+        MenuItem({
+          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.trash'))
+            .fontColor([$r('app.color.design_danger')]),
+          content: $r('app.string.action_delete_folder')
+        })
+          .contentFontColor($r('app.color.design_danger'))
+          .onClick(() => {
+            this.confirmTrashHomeFolder(this.homeMenuPath);
+          })
+      } else {
+        MenuItem({
+          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.doc_plaintext')),
+          content: $r('app.string.vault_card_open')
+        })
+          .onClick(() => {
+            this.openWorkspace({ 'openPath': this.homeMenuPath });
+          })
+        MenuItem({
+          symbolStartIcon: new SymbolGlyphModifier(this.vm.isBookmarked(this.homeMenuPath) ?
+            $r('sys.symbol.star_fill') : $r('sys.symbol.star')),
+          content: this.vm.isBookmarked(this.homeMenuPath) ?
+            $r('app.string.bookmark_remove') : $r('app.string.bookmark_add')
+        })
+          .onClick(() => {
+            this.vm.toggleBookmark(this.homeMenuPath).then((added: boolean): void => {
+              this.toast(added ? $r('app.string.msg_bookmark_added') : $r('app.string.msg_bookmark_removed'));
+            });
+          })
+        if (this.isWide && this.vm.selectedPath.length > 0 && this.vm.selectedPath !== this.homeMenuPath) {
+          MenuItem({
+            symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.rectangle_grid_1x2')),
+            content: $r('app.string.action_split')
+          })
+            .onClick(() => {
+              this.vm.openSecondary(this.homeMenuPath).then((): void => {
+                this.openWorkspace({});
+              });
+            })
+        }
+        MenuItem({
+          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.doc_plaintext_and_pencil')),
+          content: $r('app.string.action_rename')
+        })
+          .onClick(() => {
+            this.openHomeDialog(DesignDialogKind.RENAME, this.homeMenuPath);
+          })
+        MenuItem({
+          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.folder')),
+          content: $r('app.string.action_move')
+        })
+          .onClick(() => {
+            this.openHomeDialog(DesignDialogKind.MOVE, this.homeMenuPath);
+          })
+        MenuItem({
+          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.share')),
+          content: $r('app.string.action_share_note')
+        })
+          .onClick(() => {
+            shareNoteAction(this.vm, this.homeMenuPath, (msg: ResourceStr): void => {
+              this.toast(msg);
+            });
+          })
+        MenuItem({
+          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.square_and_arrow_down')),
+          content: $r('app.string.action_save_as')
+        })
+          .onClick(() => {
+            saveNoteAsAction(this.vm, this.homeMenuPath, (msg: ResourceStr): void => {
+              this.toast(msg);
+            });
+          })
+        MenuItem({
+          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.trash'))
+            .fontColor([$r('app.color.design_danger')]),
+          content: $r('app.string.action_trash')
+        })
+          .contentFontColor($r('app.color.design_danger'))
+          .onClick(() => {
+            this.confirmTrashHomeNote(this.homeMenuPath);
+          })
+      }
+    }
   }
 
   /** 打开首页重命名 / 新建子目录 / 移动笔记对话框（不强行进入工作台）。 */
@@ -4688,9 +4839,7 @@ struct DesignIndex {
         value: $r('app.string.sync_conflict_alert_go'),
         fontColor: $r('app.color.design_accent'),
         action: (): void => {
-          DesignMotion.animateSheet(this.getUIContext(), () => {
-            this.showSyncPanel = true;
-          });
+          this.showSyncPanel = true;
         }
       },
       alignment: DialogAlignment.Bottom
@@ -4711,9 +4860,7 @@ struct DesignIndex {
         value: $r('app.string.sync_conflict_alert_go'),
         fontColor: $r('app.color.design_accent'),
         action: (): void => {
-          DesignMotion.animateSheet(this.getUIContext(), () => {
-            this.showSyncPanel = true;
-          });
+          this.showSyncPanel = true;
         }
       },
       alignment: DialogAlignment.Bottom
