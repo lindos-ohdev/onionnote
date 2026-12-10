@@ -13,7 +13,7 @@ import { DataViewQuery, FrontmatterSerializer, MarkdownParser, TaskMetadata } fr
 import { AttachmentResolver, BlockDao, BookmarkStorage, DbHelper, DiffLine, ExtensionBridge,
   FileHistory, FileStatInfo, HistorySnapshot, IndexPipeline, LinkDao, LinkRewriter, NoteDao,
   NoteResolver, PropDao, TagDao, TemplateEngine, TemplateRenderResult, TemplateSettings,
-  TemplateStorage, TrashFolderResult, VaultBackupInfo, VaultManager, VaultPath }
+  TemplateStorage, TrashFolderResult, TrashMoveRecord, VaultBackupInfo, VaultManager, VaultPath }
   from '@ohos/vault';
 import { AbilityContextHolder } from '../defaultability/AbilityContextHolder';
 import { ExternalLinkGuard, ExternalLinkValidation } from './ExternalLinkGuard';
@@ -1680,16 +1680,19 @@ export class VaultViewModel {
     }
   }
 
-  /** 删除笔记：移入回收站（.trash），并清理导航历史/书签/最近访问记录。 */
-  public async trashNote(path: string): Promise<boolean> {
+  /** 删除笔记：移入回收站（.trash）并清理导航历史/书签/最近访问记录；返回可撤销的移动记录。 */
+  public async trashNote(path: string): Promise<TrashMoveRecord | null> {
     const manager: VaultManager | null = this.manager;
     if (manager === null || path.length === 0) {
-      return false;
+      return null;
     }
     const trashPath: string = await manager.trashNote(this.currentVault, path);
     if (trashPath.length === 0) {
-      return false;
+      return null;
     }
+    const record: TrashMoveRecord = new TrashMoveRecord();
+    record.trashPath = trashPath;
+    record.originalPath = path;
     if (this.selectedPath === path) {
       this.closeNote();
     }
@@ -1698,19 +1701,19 @@ export class VaultViewModel {
     }
     await this.removePathRefs(new Set<string>([path]));
     await this.refreshTree();
-    return true;
+    return record;
   }
 
-  /** 删除文件夹：目录内文件移入 .trash 回收站并移除文件夹。 */
-  public async trashFolder(dirPath: string): Promise<boolean> {
+  /** 删除文件夹：目录内文件移入 .trash 回收站并移除文件夹；返回可撤销的移动记录集合。 */
+  public async trashFolder(dirPath: string): Promise<TrashMoveRecord[] | null> {
     const manager: VaultManager | null = this.manager;
     const normalized: string = VaultPath.normalize(dirPath).replace(/\/+$/, '');
     if (manager === null || normalized.length === 0) {
-      return false;
+      return null;
     }
     const result: TrashFolderResult = await manager.trashFolder(this.currentVault, normalized);
     if (!result.ok) {
-      return false;
+      return null;
     }
     const prefix: string = `${normalized}/`;
     if (this.selectedPath === normalized || this.selectedPath.startsWith(prefix)) {
@@ -1724,7 +1727,25 @@ export class VaultViewModel {
     });
     await this.removePathRefs(new Set<string>(result.files), prefix);
     await this.refreshTree();
-    return true;
+    return result.moves;
+  }
+
+  /** 撤销回收站移动：把记录集合内的文件从回收站按原路径恢复（父目录按需重建）。 */
+  public async undoTrash(moves: TrashMoveRecord[]): Promise<boolean> {
+    const manager: VaultManager | null = this.manager;
+    if (manager === null || moves.length === 0) {
+      return false;
+    }
+    let restoredAny: boolean = false;
+    for (const move of moves) {
+      const restored: string = await manager.restoreNoteTo(this.currentVault,
+        move.trashPath, move.originalPath);
+      if (restored.length > 0) {
+        restoredAny = true;
+      }
+    }
+    await this.refreshTree();
+    return restoredAny;
   }
 
   /** 从回收站恢复笔记到仓库根目录。 */
@@ -2872,23 +2893,26 @@ export class VaultViewModel {
     return uniqueRel;
   }
 
-  /** 删除模板（移入回收站并刷新文件树）。 */
-  public async deleteTemplate(path: string): Promise<boolean> {
+  /** 删除模板（移入回收站并刷新文件树）；返回可撤销的移动记录。 */
+  public async deleteTemplate(path: string): Promise<TrashMoveRecord | null> {
     const manager: VaultManager | null = this.manager;
     if (manager === null || path.length === 0) {
-      return false;
+      return null;
     }
     if (this.selectedPath === path) {
       this.closeNote();
     }
     const trashed: string = await manager.trashNote(this.currentVault, path);
     if (trashed.length === 0) {
-      return false;
+      return null;
     }
+    const record: TrashMoveRecord = new TrashMoveRecord();
+    record.trashPath = trashed;
+    record.originalPath = path;
     await this.removePathRefs(new Set<string>([path]));
     await this.refreshTree();
     this.indexRevision++;
-    return true;
+    return record;
   }
 
   /** 渲染指定模板（用于当前笔记光标处插入）。 */

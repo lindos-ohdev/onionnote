@@ -1,4 +1,3 @@
-import { DesignMotion } from '@ohos/common';
 import { CalendarDay } from '@ohos/domain';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
 
@@ -25,46 +24,60 @@ export struct CalendarSheet {
   }
 
   build() {
-    Stack() {
-      Column() {
-      }
-      .width('100%')
-      .height('100%')
-      .backgroundColor($r('app.color.design_dim'))
-      .backgroundBlurStyle(BlurStyle.Thin)
-      .transition(DesignMotion.sheetBackdropTransition())
-      .onClick(() => {
-        this.onClose();
-      })
-
       Column() {
         Row() {
-          SymbolGlyph($r('sys.symbol.chevron_left'))
-            .fontSize(18)
-            .fontColor([$r('app.color.design_text_primary')])
-            .width(32)
-            .height(32)
-            .borderRadius(16)
-            .backgroundColor($r('app.color.design_elevated'))
-            .onClick(() => {
-              this.shiftMonth(-1);
-            })
+          Stack() {
+            SymbolGlyph($r('sys.symbol.chevron_left'))
+              .fontSize(18)
+              .fontColor([$r('app.color.design_text_primary')])
+              .width(18)
+              .height(18)
+          }
+          .width(32)
+          .height(32)
+          .borderRadius(16)
+          .backgroundColor($r('app.color.design_elevated'))
+          .alignContent(Alignment.Center)
+          .onClick(() => {
+            this.shiftMonth(-1);
+          })
           Text(`${this.year}年${this.month}月`)
             .fontSize(17)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.design_text_primary'))
             .layoutWeight(1)
             .textAlign(TextAlign.Center)
-          SymbolGlyph($r('sys.symbol.chevron_right'))
-            .fontSize(18)
-            .fontColor([$r('app.color.design_text_primary')])
-            .width(32)
-            .height(32)
-            .borderRadius(16)
-            .backgroundColor($r('app.color.design_elevated'))
-            .onClick(() => {
-              this.shiftMonth(1);
-            })
+          Stack() {
+            SymbolGlyph($r('sys.symbol.chevron_right'))
+              .fontSize(18)
+              .fontColor([$r('app.color.design_text_primary')])
+              .width(18)
+              .height(18)
+          }
+          .width(32)
+          .height(32)
+          .borderRadius(16)
+          .backgroundColor($r('app.color.design_elevated'))
+          .alignContent(Alignment.Center)
+          .onClick(() => {
+            this.shiftMonth(1);
+          })
+          Stack() {
+            SymbolGlyph($r('sys.symbol.xmark'))
+              .fontSize(16)
+              .fontColor([$r('app.color.design_text_secondary')])
+              .width(18)
+              .height(18)
+          }
+          .width(32)
+          .height(32)
+          .borderRadius(16)
+          .backgroundColor($r('app.color.design_elevated'))
+          .alignContent(Alignment.Center)
+          .margin({ left: 8 })
+          .onClick(() => {
+            this.onClose();
+          })
         }
         .width('100%')
         .alignItems(VerticalAlign.Center)
@@ -92,7 +105,7 @@ export struct CalendarSheet {
         .rowsGap(2)
         .columnsGap(2)
         .width('100%')
-        .layoutWeight(1)
+        .height(this.gridHeightVp())
 
         Row() {
           Button($r('app.string.calendar_today'))
@@ -120,17 +133,13 @@ export struct CalendarSheet {
         .width('100%')
         .margin({ top: 12 })
       }
-      .width('88%')
-      .constraintSize({ maxWidth: 420, maxHeight: 560 })
-      .padding(20)
-      .borderRadius(28)
-      .backgroundColor($r('app.color.design_surface_solid'))
-      .border({ width: 1, color: $r('app.color.design_stroke') })
-      .shadow({ radius: 32, color: $r('app.color.design_shadow'), offsetY: 10 })
-      .transition(DesignMotion.sheetCardTransition(0.92))
-    }
-    .width('100%')
-    .height('100%')
+      .width('100%')
+      .padding({ left: 20, right: 20, top: 18, bottom: 20 })
+  }
+
+  private gridHeightVp(): number {
+    const rows: number = Math.max(1, Math.ceil(this.cells().length / 7));
+    return rows * 48;
   }
 
   /** 单个日期格子。 */

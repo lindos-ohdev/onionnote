@@ -1,8 +1,7 @@
 import { describe, it, expect } from '@ohos/hypium';
 import { TagRef } from '@ohos/domain';
-import { CompletionCandidate, EditorTextUtils, ListContinuation } from '../main/ets/viewmodel/EditorTextUtils';
+import { CompletionCandidate, EditorTextUtils, ListContinuation, noteTitleFromPath } from '../main/ets/viewmodel/EditorTextUtils';
 import { SearchViewModel, TagSortMode } from '../main/ets/viewmodel/SearchViewModel';
-import { noteTitleFromPath } from '../main/ets/view/design/NoteActionHelper';
 import { SourceFormatActions, SourceTextEdit } from '../main/ets/viewmodel/SourceFormatActions';
 
 export default function editorTextUtilsTest() {

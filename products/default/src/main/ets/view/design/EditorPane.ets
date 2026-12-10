@@ -221,6 +221,30 @@ export struct EditorPane {
     this.consumePendingWysiwygCaret();
   }
 
+  /** 表格编辑器半模态内容。 */
+  @Builder
+  tableSheetBuilder() {
+    WysiwygTableSheet({
+      tableId: this.editingTableId,
+      rawMd: this.editingTableRawMd,
+      onCancel: (): void => {
+        this.showTableSheet = false;
+      },
+      onConfirm: (tableId: number, nextRawMd: string): void => {
+        this.showTableSheet = false;
+        if (this.vm.editMode && !this.sourceMode) {
+          this.wysiwygBridge.applyTableEdit(tableId, nextRawMd);
+        }
+      },
+      onDelete: (tableId: number): void => {
+        this.showTableSheet = false;
+        if (this.vm.editMode && !this.sourceMode) {
+          this.wysiwygBridge.applyTableEdit(tableId, '');
+        }
+      }
+    })
+  }
+
   /** 消费模板渲染后的 {{cursor}} 偏移量（所见即所得模式）。 */
   private consumePendingWysiwygCaret(): void {
     if (this.vm.editMode && !this.sourceMode && this.vm.pendingCaret >= 0) {
@@ -532,23 +556,18 @@ export struct EditorPane {
       }
     })
 
-      if (this.showTableSheet && this.vm.editMode && !this.sourceMode) {
-        WysiwygTableSheet({
-          tableId: this.editingTableId,
-          rawMd: this.editingTableRawMd,
-          onCancel: (): void => {
-            this.showTableSheet = false;
-          },
-          onConfirm: (tableId: number, nextRawMd: string): void => {
-            this.showTableSheet = false;
-            this.wysiwygBridge.applyTableEdit(tableId, nextRawMd);
-          },
-          onDelete: (tableId: number): void => {
-            this.showTableSheet = false;
-            this.wysiwygBridge.applyTableEdit(tableId, '');
-          }
+      Column()
+        .width(0)
+        .height(0)
+        .bindSheet(this.showTableSheet!!, this.tableSheetBuilder(), {
+          preferType: SheetType.CENTER,
+          detents: [SheetSize.FIT_CONTENT, SheetSize.LARGE],
+          backgroundColor: $r('app.color.design_surface_solid'),
+          maskColor: $r('app.color.design_dim'),
+          blurStyle: BlurStyle.Thin,
+          showClose: false,
+          width: this.isWide ? 560 : '100%'
         })
-      }
     }
     .width('100%')
     .height('100%')

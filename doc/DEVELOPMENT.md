@@ -1,6 +1,6 @@
 # 开发状态与设计决策
 
-> 最后更新：2026-12-09。本文档记录各里程碑的功能实现、关键设计决策、验证状态与已知问题，供后续开发（含 AI 协作）快速接续。
+> 最后更新：2026-12-11。本文档记录各里程碑的功能实现、关键设计决策、验证状态与已知问题，供后续开发（含 AI 协作）快速接续。
 
 ## 里程碑历史（git 提交）
 
@@ -17,6 +17,27 @@
 | v0.5.0 | **安全、性能与生产力增强**：Asset Store 密码硬件级加密、DB v4 同步哈希缓存、冲突处理中心、FTS5 自愈 + BM25 排序、未链接提及 RDB 化、页内查找替换、文件树节点操作菜单、图片全屏缩放预览、应用内主题切换 |
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
+
+## 近期变更（2026-12-11，P2 官方组件化全量收尾：bindSheet / openCustomDialog / HdsSnackBar / FAB ContextMenu）
+
+完成 2026-12-09 规划的 P2 全部系统组件化迁移、视觉一致性清理与补验证项：
+
+- **剩余 8 个半模态浮层全量迁移至系统 `.bindSheet()`**：
+  - `WorkspaceView` 侧：`CalendarSheet`（`FIT_CONTENT`/`LARGE` + 自适应周行高 + 切月圆钮 `Stack` 居中修正）、`QuickNoteSheet`（`FIT_CONTENT` + 系统键盘避让）、`HandwriteSheet`（`520/LARGE` + `onWillDismiss` 拦截 `DismissReason.SLIDE_DOWN` 防画布向下笔迹误关）、`RecentNotesPanel`（`MEDIUM/LARGE` + `nestedScroll`）、`SearchOverlay`（`LARGE/MEDIUM` + `nestedScroll`）、`CommandPalette` / `QuickSwitcher`（`SheetType.CENTER`、`MEDIUM/LARGE`，`QuickSwitcher.onDisappear` 复位 `splitPickMode`）。
+  - `EditorPane` 侧：`WysiwygTableSheet` 迁至 `SheetType.CENTER` `.bindSheet()`，删除手写 `design_dim` 全屏遮罩与手动 `viewportHeightVp` 计算。
+  - 全仓其余业务半模态（`SettingsSheet`、`VaultManagerSheet`、`SyncSettingsSheet`、`TemplateSheet`、`TrashSheet`、`HistorySheet`）此前已接入 `.bindSheet()`；仅 `ImagePreviewOverlay` 保留为全屏手势看图灯箱（非半模态表单）。
+- **`DialogHost` 迁移至系统 `promptAction.openCustomDialog`**：
+  - `DialogHost.ets` 新增 `DialogHostParams` + `DesignDialogHandle`（封装 `ComponentContent` 构建、`openCustomDialog` 居中/蒙层/自动取消与 `onDidDisappear` 节点 `dispose()`）；`DesignIndex` 与 `WorkspaceView` 同步清理死 `@Event onRequestCreateVault` 及手写弹窗返回链。
+  - API 选型预检结论：ArkTS `@ComponentV2` 下 `@CustomDialog` 存在代际兼容限制，官方推荐 `UIContext.getPromptAction().openCustomDialog(ComponentContent, BaseDialogOptions)`，默认 `KeyboardAvoidMode.DEFAULT` 自动完成软键盘抬升避让（5555 窄屏重命名弹窗实测软键盘弹出零溢出）。
+- **FAB 系统菜单 + 删除 `HdsSnackBar` 撤销 + 残余黑块清理**：
+  - `DesignIndex` FAB（`+`）改用 `.bindContextMenu(this.fabMenuBuilder(), ResponseType.LongPress, { placement: Placement.Top })`（API 预检 pitfall：`isShow` 双向绑定重载是纯状态驱动、不响应长按，必须使用旧签名 + `ResponseType.LongPress`），删除 `showFabMenu`/`fabLongPressConsumed`/`fabMenuOverlay`/`overlayScrim`。
+  - `VaultManager.trashFolder` 新增 `TrashMoveRecord` + `restoreNoteTo`，`VaultViewModel` 新增 `undoTrash`，`NoteActionHelper.showTrashUndoSnackBar` 与 `TemplateSheet` / `WorkspaceView` / `DesignIndex` 统一接入 5 秒 `HdsSnackBar` 撤销提示（点击「撤销」原路恢复文件并重建父目录）。
+  - `SettingsSheet`（`newNoteLocationMode`/`themeMode`）、`DesignIndex.tagSortPill`、`SearchOverlay.tagSortChip` 全部去除 `design_text_primary` 黑底白字，统一改用 `design_accent_weak` + `design_accent`。
+- **可选 HDS 组件评估结论（不迁移原因归档）**：
+  - `HdsTabs`（`barFloatingStyle`）：查阅官方 API 文档确认 `HdsTabs` 为页面级根 `Tabs` 容器，与本项目宽屏 `Navigation Split` + 左侧 80vp `railBar` + 窄屏分离式独立 FAB（含 `bindContextMenu`）架构不兼容，保持现有双形态胶囊底栏 + `railBar`。
+  - `HdsListItemCard`：与当前莫兰迪 5 色纸感卡片 / 时间线 / 书架宫格三形态视觉体系冲突，保持 `HomeNoteCards` 自定义卡片。
+- **单测环境解耦修复**：`NoteActionHelper` 引入 `@kit.UIDesignKit`（`HdsSnackBar`）后导致 Node hypium 本地单测运行时加载卡死；将纯字符串函数 `noteTitleFromPath` 归位至无 UI 依赖的 `EditorTextUtils.ets`（`NoteActionHelper` 保留导出兼容），`default@default` 单测恢复 13s 内稳定通过。
+- **验证（2026-12-11）**：`devecocli check arkts` 0 真实错误；`devecocli build` 成功；三模块单元测试全绿（`markdown` 86/86、`vault` 35/35、`default` 54/54）；4 台在线模拟器重装最新 HAP（`5555` Mate 90 Pro 窄屏浅色、`5557` Mate X7 折叠深色、`5559` Huawei_2in1_Foldable 桌面 Split、`5563` MateBook Pro 2in1）实测覆盖：FAB 长按 `ContextMenu`、删除 `HdsSnackBar` 撤销条、重命名 `openCustomDialog` 无键盘与软键盘弹出避让、`CalendarSheet`/`SearchOverlay`/`RecentNotesPanel`/`CommandPalette`/`QuickSwitcher` `bindSheet`、深色 `tagSortPill` 与 `SettingsSheet` 胶囊、以及阅读页向下滚动顶栏由透明变为毛玻璃。
 
 ## 近期变更（2026-12-10，系统右键/长按菜单 + 收藏术语统一 + 全量复盘沉淀）
 
@@ -40,13 +61,13 @@
 - 工作台（`EditorPane`/`WorkspaceView`/`MdDocumentView`）：顶栏统一 56vp，圆形毛玻璃操作钮；阅读态顶栏浮于正文之上，静止透明、滚动后毛玻璃（`MdDocumentView` 新增 `topOffsetVp`/`onScrollOffset`）；2in1 桌面端顶栏出现「编辑」主按钮并隐藏右下 FAB（触控平板/折叠屏保留 FAB）；Split 左右栏去掉悬浮卡片边距，改细分隔线。
 - 注意：工作台目的地必须保持 `NavDestination`（外层是 `Navigation`；`HdsNavDestination` 会触发静态检查 `nav-destination-root-node`）。
 
-### 下一步（P2，待做，建议逐个浮层迁移并逐个在模拟器验证）
-1. **半模态浮层 → 官方 `.bindSheet()`**：`SettingsSheet`（最简单，先做）、`VaultManagerSheet`、`TemplateSheet`、`TrashSheet`、`SyncSettingsSheet`、`HistorySheet`。现为手写全屏 `Stack` + `design_dim` 遮罩 + 手算 `scrollMaxHeightVp()`；迁移后可删这些样板，并获得下拉关闭、系统毛玻璃、键盘/安全区避让。需改造：各浮层的 `@Local show*` 状态改为 `bindSheet` 的 `isShow` 绑定，保持关闭时的状态清理与 `onBackPress` 链（`dismissTopGlobalOverlay`）。
-2. **菜单 → `.bindMenu()` / `.bindContextMenu()`**：`TreeItemMenuSheet`（长按/三点菜单）与 FAB 气泡菜单（`fabMenuOverlay`）；2in1 上获得右键菜单与 Esc 关闭。
-3. **对话框**：`DialogHost` 评估迁到 `promptAction.openCustomDialog` / `CustomDialog`；删除撤销等轻提示可用 `HdsSnackBar`。
-4. **残余黑色实心小块**：`SettingsSheet.themeChip` 等改 `SegmentButtonV2` 或 `design_accent_weak` + `design_accent`。
-5. **可选**：底部悬浮栏评估升级官方 `HdsTabs`（`barFloatingStyle`，6.1.0(23)+）；笔记列表项评估 `HdsListItemCard` + 侧滑（`HdsSwipeActionOptions`）。
-6. **补验证**：阅读页向下滚动时顶栏由透明变毛玻璃（P1 验证时测试笔记过短未滚动）；5557 Mate 90 Pro 未复测。
+### 下一步（P2，已于 2026-12-11 全部完成/评估归档）
+1. ~~**半模态浮层 → 官方 `.bindSheet()`**~~ → **已完成**：`SettingsSheet`/`VaultManagerSheet`/`TemplateSheet`/`TrashSheet`/`SyncSettingsSheet`/`HistorySheet`/`CalendarSheet`/`QuickNoteSheet`/`HandwriteSheet`/`RecentNotesPanel`/`SearchOverlay`/`CommandPalette`/`QuickSwitcher`/`WysiwygTableSheet` 全量迁移。
+2. ~~**菜单 → `.bindMenu()` / `.bindContextMenu()`**~~ → **已完成**：`TreeItemMenuSheet`（`de70ffa`）与 FAB 气泡菜单均已迁移系统 `ContextMenu`。
+3. ~~**对话框**~~ → **已完成**：`DialogHost` 迁移至 `promptAction.openCustomDialog`（`ComponentContent`）；删除撤销接入 `HdsSnackBar`。
+4. ~~**残余黑色实心小块**~~ → **已完成**：`SettingsSheet`、`DesignIndex.tagSortPill`、`SearchOverlay.tagSortChip` 均已改 `design_accent_weak` + `design_accent`。
+5. ~~**可选**~~ → **已评估保留现状**：`HdsTabs` 与 `HdsListItemCard` 不适配 `Navigation Split` + `railBar` + 莫兰迪三形态卡片设计（详见 2026-12-11 记录）。
+6. ~~**补验证**~~ → **已完成**：`5559` 长笔记阅读滚动顶栏透明→毛玻璃、`5555` Mate 90 Pro 全流程与软键盘避让、`5557` 深色态与 `5563` 2in1 实测通过。
 
 ## 近期变更（2026-12-06，Issue #1 PC 沉浸式适配 M4.5：Navigation Split 化 + 官方断点体系 + 宽分栏内容限宽）
 

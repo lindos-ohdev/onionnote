@@ -1,4 +1,3 @@
-import { DesignMotion } from '@ohos/common';
 import { SearchHit, TagRef } from '@ohos/domain';
 import { HighlightSegment, SearchTextParser } from '@ohos/markdown';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
@@ -31,18 +30,6 @@ export struct SearchOverlay {
   }
 
   build() {
-    Stack() {
-      Column() {
-      }
-      .width('100%')
-      .height('100%')
-      .backgroundColor($r('app.color.design_dim'))
-      .backgroundBlurStyle(BlurStyle.Thin)
-      .transition(DesignMotion.sheetBackdropTransition())
-      .onClick(() => {
-        this.onClose();
-      })
-
       Column() {
         Row({ space: 10 }) {
           SymbolGlyph($r('sys.symbol.magnifyingglass'))
@@ -66,10 +53,24 @@ export struct SearchOverlay {
             .onChange((value: string) => {
               this.onKeywordChange(value);
             })
+          Stack() {
+            SymbolGlyph($r('sys.symbol.xmark'))
+              .fontSize(16)
+              .fontColor([$r('app.color.design_text_secondary')])
+              .width(18)
+              .height(18)
+          }
+          .width(32)
+          .height(32)
+          .borderRadius(16)
+          .backgroundColor($r('app.color.design_surface_solid'))
+          .alignContent(Alignment.Center)
+          .onClick(() => {
+            this.onClose();
+          })
         }
         .width('100%')
-        .padding({ left: 16, right: 16 })
-        .borderRadius({ topLeft: 24, topRight: 24 })
+        .padding({ left: 16, right: 12, top: 4, bottom: 4 })
         .backgroundColor($r('app.color.design_elevated'))
 
         Row({ space: 8 }) {
@@ -98,18 +99,9 @@ export struct SearchOverlay {
           this.hitList()
         }
       }
-      .width('90%')
-      .constraintSize({ maxWidth: 560 })
-      .height('68%')
-      .borderRadius(24)
-      .backgroundColor($r('app.color.design_surface_solid'))
-      .border({ width: 1, color: $r('app.color.design_stroke') })
-      .shadow({ radius: 32, color: $r('app.color.design_shadow'), offsetY: 10 })
+      .width('100%')
+      .height('100%')
       .alignItems(HorizontalAlign.Start)
-      .transition(DesignMotion.sheetCardTransition(0.94))
-    }
-    .width('100%')
-    .height('100%')
   }
 
   /** 模式 chip（全文 / 标签 / 属性）。 */
@@ -246,6 +238,10 @@ export struct SearchOverlay {
     .align(Alignment.Top)
     .scrollBar(BarState.Off)
     .edgeEffect(EdgeEffect.Spring)
+    .nestedScroll({
+      scrollForward: NestedScrollMode.PARENT_FIRST,
+      scrollBackward: NestedScrollMode.SELF_FIRST
+    })
   }
 
   /** 命中列表。 */
@@ -298,7 +294,11 @@ export struct SearchOverlay {
     }
     .layoutWeight(1)
     .width('100%')
-    .padding(6)
+    .padding(8)
+    .nestedScroll({
+      scrollForward: NestedScrollMode.PARENT_FIRST,
+      scrollBackward: NestedScrollMode.SELF_FIRST
+    })
   }
 
   /** 提取浮层高亮词列表（全文模式走组合语法解析，属性模式取键值）。 */
@@ -369,13 +369,13 @@ export struct SearchOverlay {
   tagSortChip(mode: number, label: Resource) {
     Text(label)
       .fontSize(11)
-      .fontWeight(this.searchVm.tagSortMode === mode ? FontWeight.Bold : FontWeight.Medium)
+      .fontWeight(this.searchVm.tagSortMode === mode ? FontWeight.Medium : FontWeight.Normal)
       .fontColor(this.searchVm.tagSortMode === mode ?
-        $r('app.color.design_surface_solid') : $r('app.color.design_text_secondary'))
+        $r('app.color.design_accent') : $r('app.color.design_text_secondary'))
       .padding({ left: 8, right: 8, top: 3, bottom: 3 })
       .borderRadius(10)
       .backgroundColor(this.searchVm.tagSortMode === mode ?
-        $r('app.color.design_text_primary') : $r('app.color.design_elevated'))
+        $r('app.color.design_accent_weak') : $r('app.color.design_elevated'))
       .onClick(() => {
         this.searchVm.setTagSortMode(mode);
       })

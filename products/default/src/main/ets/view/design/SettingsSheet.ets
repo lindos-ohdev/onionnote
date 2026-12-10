@@ -410,11 +410,11 @@ export struct SettingsSheet {
     Text(label)
       .fontSize(12)
       .fontWeight(this.vm.newNoteLocationMode === mode ? FontWeight.Medium : FontWeight.Normal)
-      .fontColor(this.vm.newNoteLocationMode === mode ? $r('app.color.design_surface_solid') :
+      .fontColor(this.vm.newNoteLocationMode === mode ? $r('app.color.design_accent') :
         $r('app.color.design_text_secondary'))
       .padding({ left: 12, right: 12, top: 6, bottom: 6 })
       .borderRadius(14)
-      .backgroundColor(this.vm.newNoteLocationMode === mode ? $r('app.color.design_text_primary') :
+      .backgroundColor(this.vm.newNoteLocationMode === mode ? $r('app.color.design_accent_weak') :
         $r('app.color.design_elevated'))
       .hoverEffect(HoverEffect.Highlight)
       .onClick(() => {
@@ -441,11 +441,11 @@ export struct SettingsSheet {
     Text(label)
       .fontSize(12)
       .fontWeight(this.vm.themeMode === mode ? FontWeight.Medium : FontWeight.Normal)
-      .fontColor(this.vm.themeMode === mode ? $r('app.color.design_surface_solid') :
+      .fontColor(this.vm.themeMode === mode ? $r('app.color.design_accent') :
         $r('app.color.design_text_secondary'))
       .padding({ left: 12, right: 12, top: 6, bottom: 6 })
       .borderRadius(14)
-      .backgroundColor(this.vm.themeMode === mode ? $r('app.color.design_text_primary') :
+      .backgroundColor(this.vm.themeMode === mode ? $r('app.color.design_accent_weak') :
         $r('app.color.design_elevated'))
       .hoverEffect(HoverEffect.Highlight)
       .onClick(() => {

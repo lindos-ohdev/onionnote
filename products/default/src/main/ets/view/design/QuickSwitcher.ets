@@ -1,4 +1,3 @@
-import { DesignMotion } from '@ohos/common';
 import { NoteRow } from '@ohos/domain';
 import { SearchViewModel } from '../../viewmodel/SearchViewModel';
 
@@ -13,18 +12,6 @@ export struct QuickSwitcher {
   @Event onClose: () => void = (): void => {};
 
   build() {
-    Stack() {
-      Column() {
-      }
-      .width('100%')
-      .height('100%')
-      .backgroundColor($r('app.color.design_dim'))
-      .backgroundBlurStyle(BlurStyle.Thin)
-      .transition(DesignMotion.sheetBackdropTransition())
-      .onClick(() => {
-        this.onClose();
-      })
-
       Column() {
         Row({ space: 10 }) {
           SymbolGlyph($r('sys.symbol.doc_plaintext'))
@@ -49,8 +36,8 @@ export struct QuickSwitcher {
               this.searchVm.updateQuickKeyword(value);
             })
           if (this.searchVm.quickKeyword.length > 0) {
-            SymbolGlyph($r('sys.symbol.xmark'))
-              .fontSize(14)
+            SymbolGlyph($r('sys.symbol.xmark_circle_fill'))
+              .fontSize(16)
               .fontColor([$r('app.color.design_text_secondary')])
               .width(18)
               .height(18)
@@ -58,15 +45,28 @@ export struct QuickSwitcher {
                 this.searchVm.updateQuickKeyword('');
               })
           }
+          Stack() {
+            SymbolGlyph($r('sys.symbol.xmark'))
+              .fontSize(16)
+              .fontColor([$r('app.color.design_text_secondary')])
+              .width(18)
+              .height(18)
+          }
+          .width(32)
+          .height(32)
+          .borderRadius(16)
+          .backgroundColor($r('app.color.design_surface_solid'))
+          .alignContent(Alignment.Center)
+          .onClick(() => {
+            this.onClose();
+          })
         }
         .width('100%')
-        .padding({ left: 16, right: 16 })
-        .borderRadius({ topLeft: 24, topRight: 24 })
+        .padding({ left: 16, right: 12, top: 4, bottom: 4 })
         .backgroundColor($r('app.color.design_elevated'))
 
         Divider()
           .color($r('app.color.design_divider'))
-          .margin({ top: 4 })
 
         List() {
           ForEach(this.searchVm.quickItems, (note: NoteRow) => {
@@ -97,21 +97,14 @@ export struct QuickSwitcher {
         }
         .layoutWeight(1)
         .width('100%')
-        .padding(6)
+        .padding(8)
+        .nestedScroll({
+          scrollForward: NestedScrollMode.PARENT_FIRST,
+          scrollBackward: NestedScrollMode.SELF_FIRST
+        })
       }
-      .width('90%')
-      .constraintSize({ maxWidth: 520 })
-      .height('58%')
-      .margin({ top: '10%' })
-      .borderRadius(24)
-      .backgroundColor($r('app.color.design_surface_solid'))
-      .border({ width: 1, color: $r('app.color.design_stroke') })
-      .shadow({ radius: 32, color: $r('app.color.design_shadow'), offsetY: 10 })
+      .width('100%')
+      .height('100%')
       .alignItems(HorizontalAlign.Start)
-      .transition(DesignMotion.sheetCardTransition(0.94))
-    }
-    .width('100%')
-    .height('100%')
-    .alignContent(Alignment.Top)
   }
 }

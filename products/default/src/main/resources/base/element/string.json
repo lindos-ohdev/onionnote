@@ -677,6 +677,10 @@
       "value": "已移入回收站"
     },
     {
+      "name": "action_undo",
+      "value": "撤销"
+    },
+    {
       "name": "msg_trash_failed",
       "value": "移入回收站失败"
     },

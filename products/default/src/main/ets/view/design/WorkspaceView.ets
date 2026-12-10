@@ -10,7 +10,7 @@ import { SearchViewModel } from '../../viewmodel/SearchViewModel';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
 import { CalendarSheet } from './CalendarSheet';
 import { CommandPalette } from './CommandPalette';
-import { CreateVaultRequest, DesignDialogKind, DialogHost } from './DialogHost';
+import { DesignDialogHandle, DesignDialogKind, DialogHostParams } from './DialogHost';
 import { EditorPane } from './EditorPane';
 import { HandwriteSheet } from './HandwriteSheet';
 import { HistorySheet } from './HistorySheet';
@@ -61,9 +61,6 @@ export struct WorkspaceView {
   @Event onEditorKeyboardMode: (active: boolean) => void = (active: boolean): void => {};
   @Event onOpenTag: (tag: string) => void = (tag: string): void => {};
   @Event onNoteMutated: () => void = (): void => {};
-  /** 无仓库引导：新建仓库（含 WebDAV 配置）上抛 @Entry 落库。 */
-  @Event onRequestCreateVault: (request: CreateVaultRequest) => void =
-    (_request: CreateVaultRequest): void => {};
   /** 无仓库引导：打开 WebDAV 同步设置。 */
   @Event onRequestSync: () => void = (): void => {};
   /** 外部 Markdown 只读预览：导入当前仓库（editAfter 表示导入后进入编辑态）。 */
@@ -84,10 +81,8 @@ export struct WorkspaceView {
   /** 内容区实际宽高（边缘手势保留区 / 三栏并排阈值判定）。 */
   @Local contentWidth: number = 0;
   @Local contentHeight: number = 0;
-  /** 当前对话框场景（DesignDialogKind.NONE 表示无）。 */
-  @Local dialogKind: string = DesignDialogKind.NONE;
-  /** 对话框显式目标路径（为空时沿用当前已选笔记）。 */
-  @Local dialogTargetPath: string = '';
+  /** 系统自定义弹窗句柄（重命名 / 新建目录 / 移动）。 */
+  private dialogHandle: DesignDialogHandle = new DesignDialogHandle();
   /** 回收站浮层。 */
   @Local showTrashSheet: boolean = false;
   /** 历史版本浮层。 */
@@ -145,6 +140,7 @@ export struct WorkspaceView {
   }
 
   aboutToDisappear(): void {
+    this.dialogHandle.close();
     this.vm.onScrollToHeading = (heading: string): void => {};
     this.vm.onNoteCreated = (path: string): void => {};
     this.vm.onPreviewAttachment = (_uri: string): void => {};
@@ -180,6 +176,108 @@ export struct WorkspaceView {
       },
       onNoteMutated: (): void => {
         this.onNoteMutated();
+      }
+    })
+  }
+
+  /** 月历半模态内容。 */
+  @Builder
+  calendarSheetBuilder() {
+    CalendarSheet({
+      vm: this.vm,
+      onClose: (): void => {
+        this.showCalendarSheet = false;
+      },
+      onNoteMutated: (): void => {
+        this.onNoteMutated();
+      }
+    })
+  }
+
+  /** 手写速记半模态内容。 */
+  @Builder
+  handwriteSheetBuilder() {
+    HandwriteSheet({
+      onSave: (data: ArrayBuffer): void => {
+        this.saveHandwrite(data);
+      },
+      onClose: (): void => {
+        this.showHandwriteSheet = false;
+      }
+    })
+  }
+
+  /** 快速闪念半模态内容。 */
+  @Builder
+  quickNoteSheetBuilder() {
+    QuickNoteSheet({
+      vm: this.vm,
+      onClose: (): void => {
+        this.showQuickNoteSheet = false;
+      },
+      onNoteMutated: (): void => {
+        this.onNoteMutated();
+      }
+    })
+  }
+
+  /** 命令面板半模态内容。 */
+  @Builder
+  commandPaletteBuilder() {
+    CommandPalette({
+      commands: this.commands,
+      onRun: (command: AppCommand): void => {
+        this.showCommandPalette = false;
+        command.action();
+      },
+      onClose: (): void => {
+        this.showCommandPalette = false;
+      }
+    })
+  }
+
+  /** 快速切换半模态内容。 */
+  @Builder
+  quickSwitcherBuilder() {
+    QuickSwitcher({
+      searchVm: this.searchVm,
+      onOpenNote: (path: string): void => {
+        this.openNoteFromQuickSwitcher(path);
+      },
+      onClose: (): void => {
+        this.showQuickSwitcher = false;
+        this.splitPickMode = false;
+      }
+    })
+  }
+
+  /** 最近访问半模态内容。 */
+  @Builder
+  recentPanelBuilder() {
+    RecentNotesPanel({
+      vm: this.vm,
+      onOpenNote: (path: string): void => {
+        this.showRecentPanel = false;
+        this.openNoteFrom(path);
+      },
+      onClose: (): void => {
+        this.showRecentPanel = false;
+      }
+    })
+  }
+
+  /** 全文搜索半模态内容。 */
+  @Builder
+  searchOverlayBuilder() {
+    SearchOverlay({
+      vm: this.vm,
+      searchVm: this.searchVm,
+      onOpenNote: (path: string): void => {
+        this.showSearchOverlay = false;
+        this.openNoteFrom(path);
+      },
+      onClose: (): void => {
+        this.showSearchOverlay = false;
       }
     })
   }
@@ -238,27 +336,7 @@ export struct WorkspaceView {
       })
       .hitTestBehavior(HitTestMode.Default)
 
-      // ===== 弹层（对话框 / 回收站 / 历史 / 日历 / 手写 / 闪念 / 命令面板 / 快切 / 最近 / 搜索）=====
-
-      if (this.dialogKind !== DesignDialogKind.NONE) {
-        DialogHost({
-          kind: this.dialogKind,
-          targetPath: this.dialogTargetPath,
-          vm: this.vm,
-          onClose: (): void => {
-            this.animAssign((): void => {
-              this.dialogKind = DesignDialogKind.NONE;
-              this.dialogTargetPath = '';
-            });
-          },
-          onNoteMutated: (): void => {
-            this.onNoteMutated();
-          },
-          onCreateVault: (request: CreateVaultRequest): void => {
-            this.onRequestCreateVault(request);
-          }
-        })
-      }
+      // ===== 弹层（对话框由 openCustomDialog 托管；其余半模态由 bindSheet 托管）=====
 
       // 回收站半模态（系统 bindSheet；返回键与下拉关闭由半模态自身消费）
       Column()
@@ -288,113 +366,111 @@ export struct WorkspaceView {
           width: this.isWide ? 460 : '100%'
         })
 
-      if (this.showCalendarSheet) {
-        CalendarSheet({
-          vm: this.vm,
-          onClose: (): void => {
-            this.animAssign((): void => {
-              this.showCalendarSheet = false;
-            });
-          },
-          onNoteMutated: (): void => {
-            this.onNoteMutated();
-          }
+      // 日历半模态
+      Column()
+        .width(0)
+        .height(0)
+        .bindSheet(this.showCalendarSheet!!, this.calendarSheetBuilder(), {
+          preferType: SheetType.BOTTOM,
+          detents: [SheetSize.FIT_CONTENT, SheetSize.LARGE],
+          backgroundColor: $r('app.color.design_surface_solid'),
+          maskColor: $r('app.color.design_dim'),
+          blurStyle: BlurStyle.Thin,
+          showClose: false,
+          width: this.isWide ? 460 : '100%'
         })
-      }
 
-      if (this.showHandwriteSheet) {
-        HandwriteSheet({
-          onSave: (data: ArrayBuffer): void => {
-            this.saveHandwrite(data);
-          },
-          onClose: (): void => {
-            this.animAssign((): void => {
-              this.showHandwriteSheet = false;
-            });
+      // 手写速记半模态（拦截 SLIDE_DOWN，避免画布向下笔迹误关面板）
+      Column()
+        .width(0)
+        .height(0)
+        .bindSheet(this.showHandwriteSheet!!, this.handwriteSheetBuilder(), {
+          preferType: SheetType.BOTTOM,
+          detents: [520, SheetSize.LARGE],
+          backgroundColor: $r('app.color.design_surface_solid'),
+          maskColor: $r('app.color.design_dim'),
+          blurStyle: BlurStyle.Thin,
+          showClose: false,
+          width: this.isWide ? 540 : '100%',
+          onWillDismiss: (action: DismissSheetAction): void => {
+            if (action.reason !== DismissReason.SLIDE_DOWN) {
+              action.dismiss();
+            }
           }
         })
-      }
 
-      if (this.showQuickNoteSheet) {
-        QuickNoteSheet({
-          vm: this.vm,
-          onClose: (): void => {
-            this.animAssign((): void => {
-              this.showQuickNoteSheet = false;
-            });
-          },
-          onNoteMutated: (): void => {
-            this.onNoteMutated();
-          }
+      // 快速闪念半模态
+      Column()
+        .width(0)
+        .height(0)
+        .bindSheet(this.showQuickNoteSheet!!, this.quickNoteSheetBuilder(), {
+          preferType: SheetType.BOTTOM,
+          detents: [SheetSize.FIT_CONTENT],
+          backgroundColor: $r('app.color.design_surface_solid'),
+          maskColor: $r('app.color.design_dim'),
+          blurStyle: BlurStyle.Thin,
+          showClose: false,
+          width: this.isWide ? 460 : '100%'
         })
-      }
 
-      if (this.showCommandPalette) {
-        CommandPalette({
-          commands: this.commands,
-          onRun: (command: AppCommand): void => {
-            this.animAssign((): void => {
-              this.showCommandPalette = false;
-            });
-            command.action();
-          },
-          onClose: (): void => {
-            this.animAssign((): void => {
-              this.showCommandPalette = false;
-            });
-          }
+      // 命令面板半模态
+      Column()
+        .width(0)
+        .height(0)
+        .bindSheet(this.showCommandPalette!!, this.commandPaletteBuilder(), {
+          preferType: SheetType.CENTER,
+          detents: [SheetSize.MEDIUM, SheetSize.LARGE],
+          backgroundColor: $r('app.color.design_surface_solid'),
+          maskColor: $r('app.color.design_dim'),
+          blurStyle: BlurStyle.Thin,
+          showClose: false,
+          width: this.isWide ? 520 : '100%'
         })
-      }
 
-      if (this.showQuickSwitcher) {
-        QuickSwitcher({
-          searchVm: this.searchVm,
-          onOpenNote: (path: string): void => {
-            this.openNoteFromQuickSwitcher(path);
-          },
-          onClose: (): void => {
-            this.animAssign((): void => {
-              this.showQuickSwitcher = false;
-              this.splitPickMode = false;
-            });
+      // 快速切换半模态
+      Column()
+        .width(0)
+        .height(0)
+        .bindSheet(this.showQuickSwitcher!!, this.quickSwitcherBuilder(), {
+          preferType: SheetType.CENTER,
+          detents: [SheetSize.MEDIUM, SheetSize.LARGE],
+          backgroundColor: $r('app.color.design_surface_solid'),
+          maskColor: $r('app.color.design_dim'),
+          blurStyle: BlurStyle.Thin,
+          showClose: false,
+          width: this.isWide ? 520 : '100%',
+          onDisappear: (): void => {
+            this.splitPickMode = false;
           }
         })
-      }
 
-      if (this.showRecentPanel) {
-        RecentNotesPanel({
-          vm: this.vm,
-          onOpenNote: (path: string): void => {
-            this.animAssign((): void => {
-              this.showRecentPanel = false;
-            });
-            this.openNoteFrom(path);
-          },
-          onClose: (): void => {
-            this.animAssign((): void => {
-              this.showRecentPanel = false;
-            });
-          }
+      // 最近访问半模态
+      Column()
+        .width(0)
+        .height(0)
+        .bindSheet(this.showRecentPanel!!, this.recentPanelBuilder(), {
+          preferType: SheetType.BOTTOM,
+          detents: [SheetSize.MEDIUM, SheetSize.LARGE],
+          backgroundColor: $r('app.color.design_surface_solid'),
+          maskColor: $r('app.color.design_dim'),
+          blurStyle: BlurStyle.Thin,
+          showClose: false,
+          width: this.isWide ? 500 : '100%'
         })
-      }
 
-      if (this.showSearchOverlay) {
-        SearchOverlay({
-          vm: this.vm,
-          searchVm: this.searchVm,
-          onOpenNote: (path: string): void => {
-            this.animAssign((): void => {
-              this.showSearchOverlay = false;
-            });
-            this.openNoteFrom(path);
-          },
-          onClose: (): void => {
-            this.animAssign((): void => {
-              this.showSearchOverlay = false;
-            });
-          }
+      // 全文搜索半模态
+      Column()
+        .width(0)
+        .height(0)
+        .bindSheet(this.showSearchOverlay!!, this.searchOverlayBuilder(), {
+          preferType: SheetType.BOTTOM,
+          detents: [SheetSize.LARGE, SheetSize.MEDIUM],
+          backgroundColor: $r('app.color.design_surface_solid'),
+          maskColor: $r('app.color.design_dim'),
+          blurStyle: BlurStyle.Thin,
+          showClose: false,
+          width: this.isWide ? 560 : '100%'
         })
-      }
 
       // 文件树条目菜单（系统 ContextMenu 命令式弹出：⋯ 按钮 / 右键触发）。
       // 零尺寸锚点钉在根容器左上角：锚点下方有空间，菜单不会触发"位置自动调整"，
@@ -1306,57 +1382,11 @@ export struct WorkspaceView {
       this.treeMenuVisible = false;
       return;
     }
-    if (this.dialogKind !== DesignDialogKind.NONE) {
-      this.animAssign((): void => {
-        this.dialogKind = DesignDialogKind.NONE;
-        this.dialogTargetPath = '';
-      });
+    if (this.dialogHandle.isOpen()) {
+      this.dialogHandle.close();
       return;
     }
-    // 回收站 / 历史版本已迁移系统 bindSheet 半模态：返回键由半模态自身消费。
-    if (this.showCalendarSheet) {
-      this.animAssign((): void => {
-        this.showCalendarSheet = false;
-      });
-      return;
-    }
-    if (this.showQuickNoteSheet) {
-      this.animAssign((): void => {
-        this.showQuickNoteSheet = false;
-      });
-      return;
-    }
-    if (this.showHandwriteSheet) {
-      this.animAssign((): void => {
-        this.showHandwriteSheet = false;
-      });
-      return;
-    }
-    if (this.showSearchOverlay) {
-      this.animAssign((): void => {
-        this.showSearchOverlay = false;
-      });
-      return;
-    }
-    if (this.showQuickSwitcher) {
-      this.animAssign((): void => {
-        this.showQuickSwitcher = false;
-        this.splitPickMode = false;
-      });
-      return;
-    }
-    if (this.showRecentPanel) {
-      this.animAssign((): void => {
-        this.showRecentPanel = false;
-      });
-      return;
-    }
-    if (this.showCommandPalette) {
-      this.animAssign((): void => {
-        this.showCommandPalette = false;
-      });
-      return;
-    }
+    // 回收站 / 历史 / 日历 / 闪念 / 手写 / 搜索 / 快切 / 最近 / 命令面板均已迁移系统 bindSheet 半模态：返回键由半模态自身消费。
     if (this.vm.editMode) {
       this.exitEditWithSave();
       return;
@@ -1504,12 +1534,16 @@ export struct WorkspaceView {
     return text.trim();
   }
 
-  /** 打开指定场景对话框。 */
+  /** 打开指定场景对话框（系统 openCustomDialog）。 */
   private openDialog(kind: string, targetPath: string = ''): void {
-    this.animAssign((): void => {
-      this.dialogTargetPath = targetPath;
-      this.dialogKind = kind;
-    });
+    const params: DialogHostParams = new DialogHostParams();
+    params.kind = kind;
+    params.targetPath = targetPath;
+    params.vm = this.vm;
+    params.onNoteMutated = (): void => {
+      this.onNoteMutated();
+    };
+    this.dialogHandle.open(this.getUIContext(), params);
   }
 
   /** 打开重命名对话框（无选中笔记时提示）。 */
@@ -1751,7 +1785,6 @@ export struct WorkspaceView {
   private confirmTrashNote(targetPath: string = ''): void {
     const path: string = targetPath.length > 0 ? targetPath : this.vm.selectedPath;
     confirmTrashNoteAction(this.getUIContext(), this.vm, path, (): void => {
-      this.toast($r('app.string.msg_trash_done'));
       this.onNoteMutated();
       if (!this.isWide && this.vm.selectedPath.length === 0) {
         this.onRequestExit();
@@ -1764,7 +1797,6 @@ export struct WorkspaceView {
   /** 确认删除文件夹并把其内容移入回收站。 */
   private confirmTrashFolder(dirPath: string): void {
     confirmTrashFolderAction(this.getUIContext(), this.vm, dirPath, (): void => {
-      this.toast($r('app.string.msg_trash_folder_done'));
       this.onNoteMutated();
       if (!this.isWide && this.vm.selectedPath.length === 0) {
         this.onRequestExit();

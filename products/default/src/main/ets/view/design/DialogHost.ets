@@ -1,7 +1,10 @@
-import { PromptAction } from '@kit.ArkUI';
-import { DesignMotion } from '@ohos/common';
+import { ComponentContent, PromptAction, UIContext } from '@kit.ArkUI';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { Logger } from '@ohos/common';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
 import { noteTitleFromPath } from './NoteActionHelper';
+
+const LOG: Logger = new Logger('DialogHost');
 
 /** 对话框场景类型。 */
 export class DesignDialogKind {
@@ -35,12 +38,112 @@ export class CreateVaultRequest {
 }
 
 /**
- * Material 3 对话框基座（scrim + 卡片 + 场景插槽）。
+ * Material 3 对话框参数载荷（供 promptAction.openCustomDialog + ComponentContent 使用）。
+ */
+export class DialogHostParams {
+  kind: string = DesignDialogKind.RENAME;
+  targetPath: string = '';
+  vm: VaultViewModel = new VaultViewModel();
+  initialWithSync: boolean = false;
+  initialSyncUrl: string = '';
+  initialSyncUser: string = '';
+  initialSyncPass: string = '';
+  initialSyncRoot: string = '';
+  initialSkipCert: boolean = false;
+  onClose: () => void = (): void => {};
+  onNoteMutated: () => void = (): void => {};
+  onCreateVault: (request: CreateVaultRequest) => void = (_request: CreateVaultRequest): void => {};
+}
+
+@Builder
+function buildDialogHostCard(params: DialogHostParams) {
+  DialogHost({
+    kind: params.kind,
+    targetPath: params.targetPath,
+    vm: params.vm,
+    initialWithSync: params.initialWithSync,
+    initialSyncUrl: params.initialSyncUrl,
+    initialSyncUser: params.initialSyncUser,
+    initialSyncPass: params.initialSyncPass,
+    initialSyncRoot: params.initialSyncRoot,
+    initialSkipCert: params.initialSkipCert,
+    onClose: params.onClose,
+    onNoteMutated: params.onNoteMutated,
+    onCreateVault: params.onCreateVault
+  })
+}
+
+/**
+ * 系统自定义弹窗句柄（封装 openCustomDialog / closeCustomDialog 与节点生命周期销毁）。
+ * 支持蒙层点击关闭、系统返回键 / Esc 关闭与软键盘自动避让。
+ */
+export class DesignDialogHandle {
+  private contentNode: ComponentContent<DialogHostParams> | null = null;
+  private uiContext: UIContext | null = null;
+
+  public isOpen(): boolean {
+    return this.contentNode !== null;
+  }
+
+  public open(uiContext: UIContext, params: DialogHostParams, onClosed?: () => void): void {
+    this.close();
+    const origClose: () => void = params.onClose;
+    params.onClose = (): void => {
+      this.close();
+      origClose();
+    };
+    const node: ComponentContent<DialogHostParams> =
+      new ComponentContent<DialogHostParams>(uiContext, wrapBuilder(buildDialogHostCard), params);
+    this.contentNode = node;
+    this.uiContext = uiContext;
+    uiContext.getPromptAction().openCustomDialog(node, {
+      alignment: DialogAlignment.Center,
+      maskColor: $r('app.color.design_dim'),
+      autoCancel: true,
+      onDidDisappear: (): void => {
+        if (this.contentNode === node) {
+          this.contentNode = null;
+        }
+        try {
+          node.dispose();
+        } catch (_err) {
+        }
+        if (onClosed !== undefined) {
+          onClosed();
+        }
+      }
+    }).catch((error: BusinessError): void => {
+      LOG.error(`openCustomDialog failed, code=${error.code}, message=${error.message}`);
+      if (this.contentNode === node) {
+        this.contentNode = null;
+      }
+      try {
+        node.dispose();
+      } catch (_err) {
+      }
+      if (onClosed !== undefined) {
+        onClosed();
+      }
+    });
+  }
+
+  public close(): void {
+    const node: ComponentContent<DialogHostParams> | null = this.contentNode;
+    const ui: UIContext | null = this.uiContext;
+    if (node === null || ui === null) {
+      return;
+    }
+    this.contentNode = null;
+    ui.getPromptAction().closeCustomDialog(node).catch((error: BusinessError): void => {
+      LOG.warn(`closeCustomDialog skipped/failed, code=${error.code}, message=${error.message}`);
+    });
+  }
+}
+
+/**
+ * Material 3 对话框卡片（由 openCustomDialog 系统弹窗托管蒙层、键盘避让与返回关闭）。
  *
  * 场景：新建仓库（含 WebDAV 4 字段开关）/ 重命名 / 新建文件夹 / 移动目录选择。
- * 组件按需挂载（父级 if 条件渲染），每次打开均为全新实例，内部状态在
- * aboutToAppear 按场景预填。重命名 / 文件夹 / 移动直接操作 vm；
- * 新建仓库经 onCreateVault 上抛 @Entry（涉及 syncVm 与自动同步定时器）。
  */
 @ComponentV2
 export struct DialogHost {
@@ -73,13 +176,9 @@ export struct DialogHost {
   @Local skipCertVerify: boolean = false;
   /** 移动场景：目标目录列表。 */
   @Local moveDirs: string[] = [];
-  @Local viewportHeightVp: number = 0;
 
   private scrollMaxHeightVp(): number {
-    if (this.viewportHeightVp <= 0) {
-      return 320;
-    }
-    return Math.max(80, Math.floor(this.viewportHeightVp * 0.84) - 148);
+    return 260;
   }
 
   aboutToAppear(): void {
@@ -110,18 +209,6 @@ export struct DialogHost {
   }
 
   build() {
-    Stack() {
-      Column() {
-      }
-      .width('100%')
-      .height('100%')
-      .backgroundColor($r('app.color.design_dim'))
-      .backgroundBlurStyle(BlurStyle.Thin)
-      .transition(DesignMotion.sheetBackdropTransition())
-      .onClick(() => {
-        this.onClose();
-      })
-
       Column() {
         Text(this.dialogTitle())
           .fontSize(18)
@@ -167,23 +254,13 @@ export struct DialogHost {
         .width('100%')
         .margin({ top: 16 })
       }
-      .width('84%')
-      .constraintSize({ maxWidth: 460, maxHeight: '84%' })
+      .width('86%')
+      .constraintSize({ maxWidth: 460 })
       .padding(24)
       .borderRadius(28)
       .backgroundColor($r('app.color.design_surface_solid'))
       .border({ width: 1, color: $r('app.color.design_stroke') })
       .shadow({ radius: 32, color: $r('app.color.design_shadow'), offsetY: 10 })
-      .transition(DesignMotion.sheetCardTransition(0.90))
-    }
-    .width('100%')
-    .height('100%')
-    .onAreaChange((_oldArea: Area, newArea: Area): void => {
-      const h: number = Number(newArea.height);
-      if (h > 0 && Math.abs(h - this.viewportHeightVp) >= 1) {
-        this.viewportHeightVp = h;
-      }
-    })
   }
 
   // ==================== 场景内容 ====================

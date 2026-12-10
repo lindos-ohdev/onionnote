@@ -8,7 +8,7 @@ export { PropDao } from './src/main/ets/db/PropDao';
 export { SearchDao } from './src/main/ets/db/SearchDao';
 export { SyncStateDao, SyncBaseline, SyncBaselineRow } from './src/main/ets/db/SyncStateDao';
 
-export { VaultManager, FileStatInfo, VaultBackupInfo, TrashFolderResult } from './src/main/ets/manager/VaultManager';
+export { VaultManager, FileStatInfo, VaultBackupInfo, TrashFolderResult, TrashMoveRecord } from './src/main/ets/manager/VaultManager';
 export { BookmarkStorage } from './src/main/ets/manager/BookmarkStorage';
 export { VaultPath } from './src/main/ets/manager/VaultPath';
 export { ZipTransfer } from './src/main/ets/manager/ZipTransfer';

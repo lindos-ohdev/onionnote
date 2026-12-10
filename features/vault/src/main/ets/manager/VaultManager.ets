@@ -439,7 +439,11 @@ export class VaultManager {
     for (const file of files) {
       const absFile: string = VaultPath.absolute(vault.rootPath, file);
       if (fileIo.accessSync(absFile)) {
-        this.moveFileToTrashDir(vault, absFile, VaultPath.basename(file));
+        const trashRel: string = this.moveFileToTrashDir(vault, absFile, VaultPath.basename(file));
+        const record: TrashMoveRecord = new TrashMoveRecord();
+        record.trashPath = trashRel;
+        record.originalPath = file;
+        result.moves.push(record);
       }
       await NoteDao.removeByPath(this.context, vault.id, file);
     }
@@ -480,6 +484,35 @@ export class VaultManager {
     await this.refreshNote(vault, restored);
     await VaultDao.touch(this.context, vault.id);
     return restored;
+  }
+
+  /**
+   * 从回收站把笔记恢复到原相对路径（撤销删除用；父目录不存在时重建）。
+   * 目标同名已存在时在原目录内追加序号，避免覆盖；返回恢复后的相对路径。
+   */
+  public async restoreNoteTo(vault: VaultInfo, trashRelativePath: string,
+    originalRelativePath: string): Promise<string> {
+    const trashAbs: string = VaultPath.absolute(vault.rootPath, trashRelativePath);
+    if (!fileIo.accessSync(trashAbs)) {
+      return '';
+    }
+    const normalized: string = VaultPath.normalize(originalRelativePath);
+    if (normalized.length === 0 || normalized === '.' || normalized === VaultManager.TRASH_DIR ||
+      normalized.startsWith(`${VaultManager.TRASH_DIR}/`) || normalized.split('/').includes('..')) {
+      return '';
+    }
+    const lastSlash: number = normalized.lastIndexOf('/');
+    if (lastSlash > 0) {
+      const parentAbs: string = VaultPath.absolute(vault.rootPath, normalized.substring(0, lastSlash));
+      if (!fileIo.accessSync(parentAbs)) {
+        fileIo.mkdirSync(parentAbs, true);
+      }
+    }
+    const target: string = VaultManager.uniqueRestoredName(vault.rootPath, normalized);
+    fileIo.renameSync(trashAbs, VaultPath.absolute(vault.rootPath, target));
+    await this.refreshNote(vault, target);
+    await VaultDao.touch(this.context, vault.id);
+    return target;
   }
 
   /** 清空回收站：删除 .trash 下所有内容，返回删除的文件数。 */
@@ -1067,8 +1100,15 @@ export class VaultBackupInfo {
   sizeBytes: number = 0;
 }
 
-/** 删除文件夹结果：成功标志及被移入回收站的相对文件路径集合。 */
+/** 单个文件的回收站移动记录：撤销删除时按 originalPath 原路恢复。 */
+export class TrashMoveRecord {
+  trashPath: string = '';
+  originalPath: string = '';
+}
+
+/** 删除文件夹结果：成功标志、被移入回收站的相对文件路径集合及可撤销的移动记录。 */
 export class TrashFolderResult {
   ok: boolean = false;
   files: string[] = [];
+  moves: TrashMoveRecord[] = [];
 }

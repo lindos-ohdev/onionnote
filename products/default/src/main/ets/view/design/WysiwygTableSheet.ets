@@ -55,13 +55,9 @@ export struct WysiwygTableSheet {
   @Local private sourceMode: boolean = false;
   @Local private sourceDraft: string = '';
   @Local private gridContainerWidthVp: number = 0;
-  @Local private viewportHeightVp: number = 0;
 
   private bodyMaxHeightVp(): number {
-    if (this.viewportHeightVp <= 0) {
-      return 280;
-    }
-    return Math.max(80, Math.floor(this.viewportHeightVp * 0.84) - 232);
+    return 260;
   }
 
   private nextUid: number = 1;
@@ -238,26 +234,7 @@ export struct WysiwygTableSheet {
   }
 
   build() {
-    Stack({ alignContent: Alignment.Center }) {
-      Column()
-        .width('100%')
-        .height('100%')
-        .backgroundColor($r('app.color.design_dim'))
-        .backgroundBlurStyle(BlurStyle.Thin)
-        .onClick(() => {
-          this.onCancel();
-        })
-
-      this.cardContent()
-    }
-    .width('100%')
-    .height('100%')
-    .onAreaChange((_oldArea: Area, newArea: Area): void => {
-      const h: number = Number(newArea.height);
-      if (h > 0 && Math.abs(h - this.viewportHeightVp) >= 1) {
-        this.viewportHeightVp = h;
-      }
-    })
+    this.cardContent()
   }
 
   @Builder
@@ -375,13 +352,8 @@ export struct WysiwygTableSheet {
       .width('100%')
       .flexShrink(0)
     }
-    .padding(20)
-    .width('92%')
-    .constraintSize({ maxWidth: 560, maxHeight: '84%' })
-    .borderRadius(DesignTokens.RADIUS_SHEET)
-    .backgroundColor($r('app.color.design_surface_solid'))
-    .shadow({ radius: 32, color: $r('app.color.design_shadow'), offsetY: 10 })
-    .onClick(() => {})
+    .padding({ left: 20, right: 20, top: 18, bottom: 20 })
+    .width('100%')
   }
 
   @Builder

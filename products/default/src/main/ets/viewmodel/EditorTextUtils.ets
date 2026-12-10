@@ -267,3 +267,10 @@ export class EditorTextUtils {
     return null;
   }
 }
+
+/** 从相对路径提取展示标题（笔记去掉 .md 扩展名，目录取最后一段）。 */
+export function noteTitleFromPath(path: string): string {
+  const slash: number = path.lastIndexOf('/');
+  const base: string = slash >= 0 ? path.substring(slash + 1) : path;
+  return base.toLowerCase().endsWith('.md') ? base.substring(0, base.length - 3) : base;
+}

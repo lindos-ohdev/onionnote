@@ -1,4 +1,5 @@
-import { TemplateRenderResult } from '@ohos/vault';
+import { TemplateRenderResult, TrashMoveRecord } from '@ohos/vault';
+import { showTrashUndoSnackBar } from './NoteActionHelper';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
 
 /** 模板显示名：去掉路径前缀与 .md / .markdown 扩展名。 */
@@ -670,11 +671,17 @@ export struct TemplateSheet {
         value: $r('app.string.action_trash'),
         fontColor: $r('app.color.design_danger'),
         action: (): void => {
-          this.vm.deleteTemplate(path).then((ok: boolean): void => {
-            if (ok) {
+          this.vm.deleteTemplate(path).then((undo: TrashMoveRecord | null): void => {
+            if (undo !== null) {
               this.reloadTemplates();
               this.onNoteMutated();
-              this.toast($r('app.string.msg_trash_done'));
+              showTrashUndoSnackBar(this.getUIContext(), this.vm, $r('app.string.msg_trash_done'),
+                [undo], (): void => {
+                  this.reloadTemplates();
+                  this.onNoteMutated();
+                }, (msg: ResourceStr): void => {
+                  this.toast(msg);
+                });
             }
           });
         }

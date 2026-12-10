@@ -52,7 +52,7 @@ import {
 } from '../view/design/NoteActionHelper';
 import { WorkspaceView, WorkspaceBackSignal } from '../view/design/WorkspaceView';
 import { OnboardView } from '../view/design/OnboardView';
-import { CreateVaultRequest, DesignDialogKind, DialogHost } from '../view/design/DialogHost';
+import { CreateVaultRequest, DesignDialogHandle, DesignDialogKind, DialogHostParams } from '../view/design/DialogHost';
 import { SearchViewModel, TagSortMode } from '../viewmodel/SearchViewModel';
 import { SyncViewModel } from '../viewmodel/SyncViewModel';
 import { SyncHandoffHint } from '../viewmodel/SyncHandoffHelper';
@@ -203,9 +203,6 @@ struct DesignIndex {
   @Local templateSheetMode: string = ''; // 模板中心浮层模式（'' 关闭 / 'create' 新建 / 'insert' 光标插入）
   @Local searchKeyword: string = '';       // 搜索页：关键词
   @Local searchRows: DesignSearchRow[] = [];// 搜索页：命中结果（含高亮分段）
-  @Local showFabMenu: boolean = false;     // FAB 长按气泡菜单
-  @Local fabLongPressConsumed: boolean = false; // 长按已消费标志（防误触发 click）
-  private fabLongPressTimer: number = -1;      // FAB 防误触标志的延时清除定时器
   @Local showSyncPanel: boolean = false;   // 同步设置浮层（全局，首页/工作台共用）
   @Local dismissedMissingCredVaultIds: number[] = []; // 本会话内手动关闭「密码缺失提示条」的仓库 ID 集合
   @Local settingsSheetMode: number = SettingsSheetMode.NONE; // 外观与维护浮层模式（-1 关闭 / 0 外观与阅读 / 1 备份与维护 / 2 关于 / 3 编辑与新建）
@@ -222,12 +219,12 @@ struct DesignIndex {
   private homeMenuAnchorX: number = 0;     // 零尺寸锚点窗口位置（onAreaChange 跟踪，offset=触发点-锚点）
   private homeMenuAnchorY: number = 0;
   private homeMenuPlace: Placement = Placement.BottomLeft; // 菜单展开方向：下方不足时切 TopLeft 向上展开
-  @Local homeDialogKind: string = DesignDialogKind.NONE; // 首页重命名/新建子目录/移动对话框
-  @Local homeDialogTargetPath: string = ''; // 首页对话框目标笔记路径
+  @Local homeDialogOpen: boolean = false; // 首页重命名/新建子目录/移动对话框开关
   @Local homePreviewImageUri: string = ''; // 首页/抽屉点击图片附件时的全屏预览 URI
   @Local widthBp: string = 'sm';           // 官方宽度断点三档：sm <600 / md <840 / lg ≥840（vp）
-  @Local showCreateVaultDialog: boolean = false; // 新建仓库对话框
-  @Local createVaultInitialWithSync: boolean = false; // 新建仓库弹窗是否默认展开 WebDAV 配置
+  @Local showCreateVaultDialog: boolean = false; // 新建仓库对话框开关
+  private vaultDialogHandle: DesignDialogHandle = new DesignDialogHandle();
+  private homeDialogHandle: DesignDialogHandle = new DesignDialogHandle();
   private pendingExternalImport: boolean = false; // 建库完成后自动导入外部预览文件
   private pendingExternalEditAfter: boolean = false; // 导入后是否立即进入编辑态
   @Local keyboardHeight: number = 0;       // 键盘高度（vp，NONE 避让下让位）
@@ -545,6 +542,8 @@ struct DesignIndex {
 
   aboutToDisappear(): void {
     this.disposed = true;
+    this.vaultDialogHandle.close();
+    this.homeDialogHandle.close();
     AbilityContextHolder.onShortcutAction = null;
     AbilityContextHolder.onOpenUri = null;
     AbilityContextHolder.onForeground = null;
@@ -554,10 +553,6 @@ struct DesignIndex {
     if (this.itemLongPressTimer >= 0) {
       clearTimeout(this.itemLongPressTimer);
       this.itemLongPressTimer = -1;
-    }
-    if (this.fabLongPressTimer >= 0) {
-      clearTimeout(this.fabLongPressTimer);
-      this.fabLongPressTimer = -1;
     }
     if (this.searchDebounceId >= 0) {
       clearTimeout(this.searchDebounceId);
@@ -596,8 +591,7 @@ struct DesignIndex {
       this.templateSheetMode = '';
       this.templateSheetOpen = false;
       this.homeMenuVisible = false;
-      this.homeDialogKind = DesignDialogKind.NONE;
-      this.homeDialogTargetPath = '';
+      this.homeDialogHandle.close();
       this.itemLongPressConsumed = false;
       // 搜索状态按仓库闭包：残留旧仓库的搜索结果会引导 openWorkspace
       // 打开新仓库里不存在的路径，编辑保存后会在新仓库凭空创建该文件。
@@ -636,7 +630,6 @@ struct DesignIndex {
     this.drawerDragDeltaVp = 0;
     this.currentFolderPath = '';
     this.showVaultManager = false;
-    this.showFabMenu = false;
     this.templateSheetMode = '';
     this.templateSheetOpen = false;
     if (this.navPathStack.size() > 0) {
@@ -665,11 +658,8 @@ struct DesignIndex {
       });
       return true;
     }
-    if (this.homeDialogKind !== DesignDialogKind.NONE) {
-      DesignMotion.animateSheet(this.getUIContext(), () => {
-        this.homeDialogKind = DesignDialogKind.NONE;
-        this.homeDialogTargetPath = '';
-      });
+    if (this.homeDialogHandle.isOpen()) {
+      this.homeDialogHandle.close();
       return true;
     }
     if (this.homeMenuVisible) {
@@ -678,10 +668,8 @@ struct DesignIndex {
     }
     // 回收站 / 模板中心 / 仓库管理 / 同步设置 / 外观维护已迁移到系统 bindSheet 半模态：
     // 返回键由半模态自身消费，此处不再逐个关闭。
-    if (this.showCreateVaultDialog) {
-      DesignMotion.animateSheet(this.getUIContext(), () => {
-        this.showCreateVaultDialog = false;
-      });
+    if (this.vaultDialogHandle.isOpen()) {
+      this.vaultDialogHandle.close();
       return true;
     }
     return false;
@@ -694,10 +682,6 @@ struct DesignIndex {
     }
     if (this.showFolderDrawer) {
       this.closeFolderDrawer();
-      return true;
-    }
-    if (this.showFabMenu) {
-      this.toggleFabMenu();
       return true;
     }
     if (this.currentTabIndex === 0 && this.filesSegment === 0 && this.currentFolderPath.length > 0) {
@@ -861,30 +845,7 @@ struct DesignIndex {
         })
       }
 
-      // ===== 全局浮层（首页 / 引导页 / 工作台共用）=====
-
-      // 新建仓库对话框（含 WebDAV 同步配置；已有其他仓库时不预填其它仓库凭据）
-      if (this.showCreateVaultDialog) {
-        DialogHost({
-          kind: DesignDialogKind.CREATE_VAULT,
-          vm: this.vm,
-          initialWithSync: this.createVaultInitialWithSync,
-          initialSyncUrl: this.vm.vaults.length === 0 ? this.syncVm.serverUrl : '',
-          initialSyncUser: this.vm.vaults.length === 0 ? this.syncVm.username : '',
-          initialSyncPass: this.vm.vaults.length === 0 ? this.syncVm.password : '',
-          initialSyncRoot: this.vm.vaults.length === 0 ? this.syncVm.remoteRoot : 'onionnote',
-          initialSkipCert: this.vm.vaults.length === 0 ? this.syncVm.skipCertVerify : false,
-          onClose: (): void => {
-            DesignMotion.animateSheet(this.getUIContext(), () => {
-              this.showCreateVaultDialog = false;
-              this.createVaultInitialWithSync = false;
-            });
-          },
-          onCreateVault: (request: CreateVaultRequest): void => {
-            this.createVaultFromDialog(request);
-          }
-        })
-      }
+      // ===== 全局浮层（首页 / 引导页 / 工作台共用；新建仓库与首页对话框已迁至 openCustomDialog）=====
 
       // 同步设置半模态（系统 bindSheet；配置保存与定时器重建在 onDisappear 统一兜底，
       // 同时覆盖右上角关闭、下拉关闭与外部强制关闭三条路径）
@@ -995,24 +956,6 @@ struct DesignIndex {
           }
         })
 
-      // 首页重命名 / 新建子文件夹 / 移动对话框
-      if (this.homeDialogKind !== DesignDialogKind.NONE) {
-        DialogHost({
-          kind: this.homeDialogKind,
-          targetPath: this.homeDialogTargetPath,
-          vm: this.vm,
-          onClose: (): void => {
-            DesignMotion.animateSheet(this.getUIContext(), () => {
-              this.homeDialogKind = DesignDialogKind.NONE;
-              this.homeDialogTargetPath = '';
-            });
-          },
-          onNoteMutated: (): void => {
-            this.onHomeNoteMutated();
-          }
-        })
-      }
-
       if (this.homePreviewImageUri.length > 0) {
         ImagePreviewOverlay({
           uri: this.homePreviewImageUri,
@@ -1093,9 +1036,6 @@ struct DesignIndex {
           },
           onNoteMutated: (): void => {
             this.syncNowIfAuto();
-          },
-          onRequestCreateVault: (request: CreateVaultRequest): void => {
-            this.createVaultFromDialog(request);
           },
           onRequestSync: (): void => {
             this.showSyncPanel = true;
@@ -1562,14 +1502,6 @@ struct DesignIndex {
         // 底部悬浮分离式毛玻璃胶囊 + 毛玻璃 FAB
         this.bottomBar()
       }
-
-      // FAB 长按气泡菜单（含遮罩）
-      if (this.showFabMenu) {
-        this.overlayScrim(() => {
-          this.toggleFabMenu();
-        })
-        this.fabMenuOverlay()
-      }
     }
     .width('100%')
     .height('100%')
@@ -1724,7 +1656,7 @@ struct DesignIndex {
     .margin({ bottom: BAR_BOTTOM_VP + this.bottomInset })
   }
 
-  /** 毛玻璃悬浮 FAB（短按快速闪念笔记 / 长按气泡菜单）：窄屏底栏与宽屏 rail 共用。 */
+  /** 毛玻璃悬浮 FAB（短按快速闪念笔记 / 长按或右键弹系统气泡菜单）：窄屏底栏与宽屏 rail 共用。 */
   @Builder
   fabButton(sizeVp: number) {
     Stack() {
@@ -1748,42 +1680,18 @@ struct DesignIndex {
     .hoverEffect(HoverEffect.Scale)
     .accessibilityText($r('app.string.action_new_note'))
     .onClick(() => {
-      // 长按释放后的 click 由消费标志吞掉
-      if (this.fabLongPressConsumed) {
-        this.fabLongPressConsumed = false;
-        if (this.fabLongPressTimer >= 0) {
-          clearTimeout(this.fabLongPressTimer);
-          this.fabLongPressTimer = -1;
-        }
-        return;
-      }
-      if (this.showFabMenu) {
-        this.toggleFabMenu();
-        return;
-      }
       if (this.vm.vaults.length === 0) {
         this.openCreateVaultDialog(false);
         return;
       }
       this.createNoteAndJump();
     })
-    .gesture(
-      LongPressGesture({ repeat: false, duration: 320 })
-        .onAction((_event: GestureEvent) => {
-          if (this.showFabMenu) {
-            this.toggleFabMenu();
-          } else {
-            this.fabLongPressConsumed = true;
-            this.toggleFabMenu();
-          }
-        })
-        .onActionEnd((_event: GestureEvent) => {
-          this.scheduleClearFabLongPressConsumed();
-        })
-        .onActionCancel(() => {
-          this.scheduleClearFabLongPressConsumed();
-        })
-    )
+    // 系统 ContextMenu（旧签名 + ResponseType.LongPress 才有内建长按/右键触发；
+    // isShow 双向绑定重载是纯状态驱动、不响应长按，实测踩坑）。
+    // 长按时长为系统默认（与其他系统菜单一致）；菜单关闭与外部点击由系统托管。
+    .bindContextMenu(this.fabMenuBuilder(), ResponseType.LongPress, {
+      placement: Placement.Top
+    })
   }
 
   // ==================== 笔记页 ====================
@@ -2643,17 +2551,17 @@ struct DesignIndex {
   tagSortPill(mode: number, label: Resource) {
     Text(label)
       .fontSize(11)
-      .fontWeight(this.searchVm.tagSortMode === mode ? FontWeight.Bold : FontWeight.Medium)
+      .fontWeight(this.searchVm.tagSortMode === mode ? FontWeight.Medium : FontWeight.Normal)
       .fontColor(this.searchVm.tagSortMode === mode ?
-        $r('app.color.design_surface_solid') : $r('app.color.design_text_secondary'))
+        $r('app.color.design_accent') : $r('app.color.design_text_secondary'))
       .padding({ left: 9, right: 9, top: 4, bottom: 4 })
       .borderRadius(11)
       .backgroundColor(this.searchVm.tagSortMode === mode ?
-        $r('app.color.design_text_primary') : $r('app.color.design_elevated'))
+        $r('app.color.design_accent_weak') : $r('app.color.design_elevated'))
       .border({
         width: 1,
         color: this.searchVm.tagSortMode === mode ?
-          $r('app.color.design_stroke') : $r('app.color.design_stroke')
+          $r('app.color.design_accent') : $r('app.color.design_stroke')
       })
       .onClick(() => {
         if (this.searchVm.tagSortMode === mode) {
@@ -3474,66 +3382,21 @@ struct DesignIndex {
 
   // ==================== FAB 气泡菜单 ====================
 
+  /** FAB 系统 ContextMenu 内容：日记 / 新建笔记 / 模板中心三项。 */
   @Builder
-  fabMenuOverlay() {
-    // 全屏透明容器：空白区点击穿透到遮罩，菜单靠 padding 定位在 FAB 上方
-    Column() {
-      Column({ space: 8 }) {
-        ForEach(this.bubbleActions, (action: DesignBubbleAction, index: number) => {
-          Row({ space: 10 }) {
-            SymbolGlyph(action.symbol)
-              .fontSize(18)
-              .fontColor([$r('app.color.design_accent')])
-              .width(20)
-              .height(20)
-            Text(action.label)
-              .fontSize(14)
-              .fontWeight(FontWeight.Medium)
-              .fontColor($r('app.color.design_text_primary'))
-          }
-          .padding({ left: 16, right: 18, top: 10, bottom: 10 })
-          .borderRadius(22)
-          .backgroundColor($r('app.color.design_glass_bg'))
-          .backgroundBlurStyle(BlurStyle.Regular)
-          .border({ width: 1, color: $r('app.color.design_glass_stroke') })
-          .shadow({ radius: 16, color: $r('app.color.design_shadow'), offsetY: 6 })
-          .transition(TransitionEffect.OPACITY
-            .combine(TransitionEffect.scale({ x: 0.6, y: 0.6 }))
-            .animation({ delay: index * 40, curve: curves.springMotion(0.4, 0.8) }))
+  fabMenuBuilder() {
+    Menu() {
+      ForEach(this.bubbleActions, (action: DesignBubbleAction) => {
+        MenuItem({
+          symbolStartIcon: new SymbolGlyphModifier(action.symbol)
+            .fontColor([$r('app.color.design_accent')]),
+          content: action.label
+        })
           .onClick(() => {
             this.onBubbleAction(action.keyId);
           })
-        }, (action: DesignBubbleAction) => action.keyId)
-      }
+      }, (action: DesignBubbleAction) => action.keyId)
     }
-    .width('100%')
-    .height('100%')
-    .justifyContent(FlexAlign.End)
-    // 宽屏 FAB 位于左侧 rail 底部（菜单从 rail 左缘向上展开）；窄屏 FAB 位于右下角
-    .alignItems(this.isWide ? HorizontalAlign.Start : HorizontalAlign.End)
-    .padding({
-      left: this.isWide ? 12 : 0,
-      right: this.isWide ? 0 : BAR_SIDE_VP,
-      bottom: this.isWide
-        ? this.bottomInset + 16 + RAIL_FAB_VP + 8
-        : BAR_BOTTOM_VP + this.bottomInset + FAB_SIZE_VP + BAR_GAP_VP + 8
-    })
-    .hitTestBehavior(HitTestMode.Transparent)
-  }
-
-  // ==================== 遮罩 ====================
-
-  @Builder
-  overlayScrim(onTap: () => void) {
-    Column() {
-    }
-    .width('100%')
-    .height('100%')
-    .backgroundColor($r('app.color.design_dim'))
-    .transition(DesignMotion.sheetBackdropTransition())
-    .onClick(() => {
-      onTap();
-    })
   }
 
   // ==================== 私有逻辑 ====================
@@ -3780,7 +3643,7 @@ struct DesignIndex {
     return this.showCreateVaultDialog || this.showSyncPanel || this.showVaultManager ||
       this.showHomeTrashSheet || this.templateSheetMode.length > 0 ||
       this.settingsSheetMode !== SettingsSheetMode.NONE || this.homeMenuVisible ||
-      this.homeDialogKind !== DesignDialogKind.NONE || this.homePreviewImageUri.length > 0;
+      this.homeDialogOpen || this.homePreviewImageUri.length > 0;
   }
 
   /** NONE 避让是否生效（页面不被压缩，需手动让出键盘高度）。 */
@@ -3936,14 +3799,13 @@ struct DesignIndex {
 
   /** 打开外部文件前先收起可能遮挡正文的首页弹层/弹窗。 */
   private dismissAllModalsForExternal(): void {
-    this.showFabMenu = false;
     this.showSyncPanel = false;
     this.showVaultManager = false;
     this.settingsSheetMode = SettingsSheetMode.NONE;
     this.settingsSheetOpen = false;
-    this.showCreateVaultDialog = false;
+    this.vaultDialogHandle.close();
     this.homeMenuVisible = false;
-    this.homeDialogKind = DesignDialogKind.NONE;
+    this.homeDialogHandle.close();
     this.templateSheetMode = '';
     this.templateSheetOpen = false;
   }
@@ -4220,16 +4082,8 @@ struct DesignIndex {
     }
   }
 
-  /** FAB 气泡菜单开关。 */
-  private toggleFabMenu(): void {
-    DesignMotion.animateSheet(this.getUIContext(), () => {
-      this.showFabMenu = !this.showFabMenu;
-    });
-  }
-
   /** 气泡菜单动作分发。 */
   private onBubbleAction(keyId: string): void {
-    this.toggleFabMenu();
     if (this.vm.vaults.length === 0) {
       this.openCreateVaultDialog(false);
       return;
@@ -4504,20 +4358,8 @@ struct DesignIndex {
     }, 180);
   }
 
-  /** FAB 长按抬手后延时清除防误触标志；若无后续 click 也能自愈，避免吞掉下一次正常点击。 */
-  private scheduleClearFabLongPressConsumed(): void {
-    if (this.fabLongPressTimer >= 0) {
-      clearTimeout(this.fabLongPressTimer);
-    }
-    this.fabLongPressTimer = setTimeout((): void => {
-      this.fabLongPressConsumed = false;
-      this.fabLongPressTimer = -1;
-    }, 180);
-  }
-
   /** 统一点击守护：刚结束长按时吞掉抬手点击，其余情况正常执行。 */
-  private handleCardTap(action: () => void): void {
-    if (this.itemLongPressConsumed) {
+  private handleCardTap(action: () => void): void {    if (this.itemLongPressConsumed) {
       this.itemLongPressConsumed = false;
       return;
     }
@@ -4669,18 +4511,24 @@ struct DesignIndex {
     }
   }
 
-  /** 打开首页重命名 / 新建子目录 / 移动笔记对话框（不强行进入工作台）。 */
+  /** 打开首页重命名 / 新建子目录 / 移动笔记对话框（系统 openCustomDialog）。 */
   private openHomeDialog(kind: string, targetPath: string): void {
-    DesignMotion.animateSheet(this.getUIContext(), () => {
-      this.homeDialogTargetPath = targetPath;
-      this.homeDialogKind = kind;
+    const params: DialogHostParams = new DialogHostParams();
+    params.kind = kind;
+    params.targetPath = targetPath;
+    params.vm = this.vm;
+    params.onNoteMutated = (): void => {
+      this.onHomeNoteMutated();
+    };
+    this.homeDialogOpen = true;
+    this.homeDialogHandle.open(this.getUIContext(), params, (): void => {
+      this.homeDialogOpen = false;
     });
   }
 
   /** 首页确认将笔记移入回收站。 */
   private confirmTrashHomeNote(path: string): void {
     confirmTrashNoteAction(this.getUIContext(), this.vm, path, (): void => {
-      this.toast($r('app.string.msg_trash_done'));
       this.onHomeNoteMutated();
     }, (msg: ResourceStr): void => {
       this.toast(msg);
@@ -4694,7 +4542,6 @@ struct DesignIndex {
         const lastSlash: number = dirPath.lastIndexOf('/');
         this.currentFolderPath = lastSlash > 0 ? dirPath.substring(0, lastSlash) : '';
       }
-      this.toast($r('app.string.msg_trash_folder_done'));
       this.onHomeNoteMutated();
     }, (msg: ResourceStr): void => {
       this.toast(msg);
@@ -4732,11 +4579,23 @@ struct DesignIndex {
     }
   }
 
-  /** 打开新建仓库对话框（withSync 控制是否默认展开 WebDAV 同步配置）。 */
+  /** 打开新建仓库对话框（系统 openCustomDialog；withSync 控制是否默认展开 WebDAV 同步配置）。 */
   private openCreateVaultDialog(withSync: boolean): void {
-    DesignMotion.animateSheet(this.getUIContext(), () => {
-      this.createVaultInitialWithSync = withSync;
-      this.showCreateVaultDialog = true;
+    const params: DialogHostParams = new DialogHostParams();
+    params.kind = DesignDialogKind.CREATE_VAULT;
+    params.vm = this.vm;
+    params.initialWithSync = withSync;
+    params.initialSyncUrl = this.vm.vaults.length === 0 ? this.syncVm.serverUrl : '';
+    params.initialSyncUser = this.vm.vaults.length === 0 ? this.syncVm.username : '';
+    params.initialSyncPass = this.vm.vaults.length === 0 ? this.syncVm.password : '';
+    params.initialSyncRoot = this.vm.vaults.length === 0 ? this.syncVm.remoteRoot : 'onionnote';
+    params.initialSkipCert = this.vm.vaults.length === 0 ? this.syncVm.skipCertVerify : false;
+    params.onCreateVault = (request: CreateVaultRequest): void => {
+      this.createVaultFromDialog(request);
+    };
+    this.showCreateVaultDialog = true;
+    this.vaultDialogHandle.open(this.getUIContext(), params, (): void => {
+      this.showCreateVaultDialog = false;
     });
   }
 

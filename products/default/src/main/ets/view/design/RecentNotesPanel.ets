@@ -1,4 +1,3 @@
-import { DesignMotion } from '@ohos/common';
 import { RecentNoteItem, VaultViewModel } from '../../viewmodel/VaultViewModel';
 
 /**
@@ -15,18 +14,6 @@ export struct RecentNotesPanel {
   }
 
   build() {
-    Stack() {
-      Column() {
-      }
-      .width('100%')
-      .height('100%')
-      .backgroundColor($r('app.color.design_dim'))
-      .backgroundBlurStyle(BlurStyle.Thin)
-      .transition(DesignMotion.sheetBackdropTransition())
-      .onClick(() => {
-        this.onClose();
-      })
-
       Column() {
         Row({ space: 10 }) {
           SymbolGlyph($r('sys.symbol.clock'))
@@ -35,22 +22,29 @@ export struct RecentNotesPanel {
             .width(20)
             .height(20)
           Text($r('app.string.recent_notes_title'))
-            .fontSize(16)
+            .fontSize(17)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.design_text_primary'))
             .layoutWeight(1)
-          SymbolGlyph($r('sys.symbol.xmark'))
-            .fontSize(15)
-            .fontColor([$r('app.color.design_text_secondary')])
-            .width(30)
-            .height(30)
-            .padding(8)
-            .onClick(() => {
-              this.onClose();
-            })
+          Stack() {
+            SymbolGlyph($r('sys.symbol.xmark'))
+              .fontSize(16)
+              .fontColor([$r('app.color.design_text_secondary')])
+              .width(18)
+              .height(18)
+          }
+          .width(32)
+          .height(32)
+          .borderRadius(16)
+          .backgroundColor($r('app.color.design_elevated'))
+          .alignContent(Alignment.Center)
+          .onClick(() => {
+            this.onClose();
+          })
         }
         .width('100%')
-        .padding({ left: 16, right: 10, top: 14, bottom: 10 })
+        .alignItems(VerticalAlign.Center)
+        .padding({ left: 20, right: 20, top: 18, bottom: 12 })
 
         Divider()
           .color($r('app.color.design_divider'))
@@ -102,23 +96,16 @@ export struct RecentNotesPanel {
           }
           .layoutWeight(1)
           .width('100%')
-          .padding(6)
+          .padding(8)
+          .nestedScroll({
+            scrollForward: NestedScrollMode.PARENT_FIRST,
+            scrollBackward: NestedScrollMode.SELF_FIRST
+          })
         }
       }
-      .width('90%')
-      .constraintSize({ maxWidth: 520 })
-      .height('58%')
-      .margin({ top: '10%' })
-      .borderRadius(24)
-      .backgroundColor($r('app.color.design_surface_solid'))
-      .border({ width: 1, color: $r('app.color.design_stroke') })
-      .shadow({ radius: 32, color: $r('app.color.design_shadow'), offsetY: 10 })
+      .width('100%')
+      .height('100%')
       .alignItems(HorizontalAlign.Start)
-      .transition(DesignMotion.sheetCardTransition(0.94))
-    }
-    .width('100%')
-    .height('100%')
-    .alignContent(Alignment.Top)
   }
 
   /** 访问时间文案：今天只显示时间，其余显示月-日 时间。 */

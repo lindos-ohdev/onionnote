@@ -1,5 +1,4 @@
 import { image } from '@kit.ImageKit';
-import { DesignMotion } from '@ohos/common';
 
 /**
  * Material 3 手写速记浮层：ArkUI Canvas 采集笔迹（手指 / 手写笔），
@@ -22,18 +21,6 @@ export struct HandwriteSheet {
   private canvasHeight: number = 420;
 
   build() {
-    Stack() {
-      Column() {
-      }
-      .width('100%')
-      .height('100%')
-      .backgroundColor($r('app.color.design_dim'))
-      .backgroundBlurStyle(BlurStyle.Thin)
-      .transition(DesignMotion.sheetBackdropTransition())
-      .onClick(() => {
-        this.onClose();
-      })
-
       Column() {
         Row() {
           Text($r('app.string.handwrite_title'))
@@ -98,18 +85,9 @@ export struct HandwriteSheet {
             this.handleTouch(event);
           })
       }
-      .width('90%')
-      .constraintSize({ maxWidth: 520 })
-      .height('62%')
-      .padding(16)
-      .borderRadius(28)
-      .backgroundColor($r('app.color.design_surface_solid'))
-      .border({ width: 1, color: $r('app.color.design_stroke') })
-      .shadow({ radius: 32, color: $r('app.color.design_shadow'), offsetY: 10 })
-      .transition(DesignMotion.sheetCardTransition(0.92))
-    }
-    .width('100%')
-    .height('100%')
+      .width('100%')
+      .height('100%')
+      .padding({ left: 16, right: 16, top: 18, bottom: 20 })
   }
 
   /** 触摸绘制笔迹。 */

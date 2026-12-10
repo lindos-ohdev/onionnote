@@ -1,6 +1,10 @@
 import { UIContext } from '@kit.ArkUI';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { HdsSnackBar, SnackBarIconOptions, SnackBarMessageOptions,
+  SnackBarOperationOptions, SnackBarOperationType } from '@kit.UIDesignKit';
+import { TrashMoveRecord } from '@ohos/vault';
 import { Logger, MoreDotsIcon } from '@ohos/common';
+import { noteTitleFromPath } from '../../viewmodel/EditorTextUtils';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
 
 const LOG: Logger = new Logger('OnionNoteAction');
@@ -58,12 +62,7 @@ export function ThreeDotsIcon(dotSize: number, _gap: number, color: Resource, ic
   })
 }
 
-/** 从相对路径提取展示标题（笔记去掉 .md 扩展名，目录取最后一段）。 */
-export function noteTitleFromPath(path: string): string {
-  const slash: number = path.lastIndexOf('/');
-  const base: string = slash >= 0 ? path.substring(slash + 1) : path;
-  return base.toLowerCase().endsWith('.md') ? base.substring(0, base.length - 3) : base;
-}
+export { noteTitleFromPath } from '../../viewmodel/EditorTextUtils';
 
 /** 通过系统分享面板把笔记分享为 Markdown 文件（微信/华为分享等）；失败轻提示（首页与工作台共用）。 */
 export function shareNoteAction(vm: VaultViewModel, path: string,
@@ -89,9 +88,47 @@ export function saveNoteAsAction(vm: VaultViewModel, path: string,
   });
 }
 
-/** 二次确认后将指定笔记移入回收站（首页与工作台共用）。 */
+/**
+ * 删除成功后弹出带「撤销」按钮的 HDS SnackBar（默认 5s 自动消失）。
+ * 点击撤销把记录集合内的文件从回收站按原路径恢复，成功后回调 onMutated 刷新界面。
+ */
+export function showTrashUndoSnackBar(ui: UIContext, vm: VaultViewModel, title: ResourceStr,
+  moves: TrashMoveRecord[], onMutated: () => void, onError: (msg: ResourceStr) => void): void {
+  const snackBar: HdsSnackBar = new HdsSnackBar(ui);
+  const icon: SnackBarIconOptions = {
+    icon: $r('sys.symbol.trash')
+  };
+  const message: SnackBarMessageOptions = {
+    title: title
+  };
+  let operation: SnackBarOperationOptions = {
+    operationType: SnackBarOperationType.CLOSE_BUTTON_ONLY
+  };
+  if (moves.length > 0) {
+    operation = {
+      operationType: SnackBarOperationType.TEXT_ONLY,
+      content: $r('app.string.action_undo'),
+      onContentClick: (): void => {
+        vm.undoTrash(moves).then((ok: boolean): void => {
+          if (ok) {
+            onMutated();
+            try {
+              ui.getPromptAction().showToast({ message: $r('app.string.trash_restored') });
+            } catch (_error) {
+            }
+          } else {
+            onError($r('app.string.msg_restore_failed'));
+          }
+        });
+      }
+    };
+  }
+  snackBar.show(icon, message, operation);
+}
+
+/** 二次确认后将指定笔记移入回收站（首页与工作台共用），成功后弹带撤销的 SnackBar。 */
 export function confirmTrashNoteAction(ui: UIContext, vm: VaultViewModel, path: string,
-  onSuccess: () => void, onError: (msg: ResourceStr) => void): void {
+  onMutated: () => void, onError: (msg: ResourceStr) => void): void {
   if (path.length === 0) {
     onError($r('app.string.msg_no_note_selected'));
     return;
@@ -107,12 +144,13 @@ export function confirmTrashNoteAction(ui: UIContext, vm: VaultViewModel, path: 
       value: $r('app.string.action_trash'),
       fontColor: $r('app.color.design_danger'),
       action: (): void => {
-        vm.trashNote(path).then((ok: boolean): void => {
-          if (!ok) {
+        vm.trashNote(path).then((undo: TrashMoveRecord | null): void => {
+          if (undo === null) {
             onError($r('app.string.msg_trash_failed'));
             return;
           }
-          onSuccess();
+          onMutated();
+          showTrashUndoSnackBar(ui, vm, $r('app.string.msg_trash_done'), [undo], onMutated, onError);
         });
       }
     },
@@ -120,9 +158,9 @@ export function confirmTrashNoteAction(ui: UIContext, vm: VaultViewModel, path: 
   });
 }
 
-/** 二次确认后将指定文件夹及其内所有笔记移入回收站并删除目录（首页与工作台共用）。 */
+/** 二次确认后将指定文件夹及其内所有笔记移入回收站并删除目录（首页与工作台共用），成功后弹带撤销的 SnackBar。 */
 export function confirmTrashFolderAction(ui: UIContext, vm: VaultViewModel, dirPath: string,
-  onSuccess: () => void, onError: (msg: ResourceStr) => void): void {
+  onMutated: () => void, onError: (msg: ResourceStr) => void): void {
   if (dirPath.length === 0) {
     return;
   }
@@ -143,12 +181,13 @@ export function confirmTrashFolderAction(ui: UIContext, vm: VaultViewModel, dirP
       value: $r('app.string.action_delete_folder'),
       fontColor: $r('app.color.design_danger'),
       action: (): void => {
-        vm.trashFolder(dirPath).then((ok: boolean): void => {
-          if (!ok) {
+        vm.trashFolder(dirPath).then((undoMoves: TrashMoveRecord[] | null): void => {
+          if (undoMoves === null) {
             onError($r('app.string.msg_trash_folder_failed'));
             return;
           }
-          onSuccess();
+          onMutated();
+          showTrashUndoSnackBar(ui, vm, $r('app.string.msg_trash_folder_done'), undoMoves, onMutated, onError);
         });
       }
     },
