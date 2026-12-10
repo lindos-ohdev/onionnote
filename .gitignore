@@ -21,6 +21,7 @@
 /.tmp-verify
 /build-profile.signed.json5
 .tmp-ui/
+.tmp_research/
 /.deveco/
 /dist/
 
