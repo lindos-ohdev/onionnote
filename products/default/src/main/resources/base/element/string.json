@@ -986,23 +986,23 @@
     },
     {
       "name": "bookmark_section",
-      "value": "书签"
+      "value": "收藏"
     },
     {
       "name": "bookmark_add",
-      "value": "加入书签"
+      "value": "加入收藏"
     },
     {
       "name": "bookmark_remove",
-      "value": "取消书签"
+      "value": "取消收藏"
     },
     {
       "name": "msg_bookmark_added",
-      "value": "已加入书签"
+      "value": "已加入收藏"
     },
     {
       "name": "msg_bookmark_removed",
-      "value": "已从书签移除"
+      "value": "已从收藏移除"
     },
     {
       "name": "backup_section",

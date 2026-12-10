@@ -351,14 +351,22 @@ struct DesignIndex {
     return '1fr 1fr 1fr';
   }
 
-  /** 笔记页顶部官方 TabSegmentButtonV2 项列表（含笔记数与收藏数）。 */
+  /**
+   * 笔记页顶部官方 TabSegmentButtonV2 项实例（含笔记数与收藏数）。
+   * TabSegmentButtonV2 在挂载时绑定 items 内的 item 对象，之后整体替换 items 参数不会刷新文案；
+   * 因此持久持有同一实例，在 @Computed 内原地更新 @Trace text 驱动刷新
+   * （SegmentButtonV2Item 为 @ObservedV2、text 为 @Trace，原地变更为官方支持的动态更新路径）。
+   */
+  private readonly filesSegmentItemsCache: SegmentButtonV2Items = new SegmentButtonV2Items([
+    { text: $r('app.string.files_seg_shelf', 0) },
+    { text: $r('app.string.files_seg_bookmarks', 0) }
+  ]);
+
   @Computed
   get filesSegmentItems(): SegmentButtonV2Items {
-    const opts: SegmentButtonV2ItemOptions[] = [
-      { text: $r('app.string.files_seg_shelf', this.scopedNotes.length) },
-      { text: $r('app.string.files_seg_bookmarks', this.vm.bookmarks.length) }
-    ];
-    return new SegmentButtonV2Items(opts);
+    this.filesSegmentItemsCache[0].text = $r('app.string.files_seg_shelf', this.scopedNotes.length);
+    this.filesSegmentItemsCache[1].text = $r('app.string.files_seg_bookmarks', this.vm.bookmarks.length);
+    return this.filesSegmentItemsCache;
   }
 
   /** 搜索页顶部官方模式分段控件项列表（全文 / 标签 / 属性）。 */
