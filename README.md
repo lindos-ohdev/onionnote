@@ -6,7 +6,7 @@
 
 **HarmonyOS 原生 · 本地优先 · 双链 Markdown 知识库应用**
 
-[![Version](https://img.shields.io/badge/version-v1.6.1-6F5BD6?style=flat-square)](AppScope/app.json5)
+[![Version](https://img.shields.io/badge/version-v1.6.2-6F5BD6?style=flat-square)](AppScope/app.json5)
 [![Platform](https://img.shields.io/badge/HarmonyOS-API%2024%2B%20(%E5%85%BC%E5%AE%B9%2026.0.0)-262321?style=flat-square)](#构建与运行)
 [![ArkTS](https://img.shields.io/badge/ArkTS-ComponentV2%20%2B%20Trace-556F5A?style=flat-square)](#技术架构与模块结构)
 [![Local-First](https://img.shields.io/badge/Storage-Local--First%20%2B%20WebDAV-7A6842?style=flat-square)](#五webdav-流式安全同步与本地快照备份)
@@ -15,7 +15,7 @@
 面向 HarmonyOS 生态的本地优先（Local-First）Markdown 知识库与双链笔记应用。<br/>
 纯血 ArkTS 原生渲染与所见即所得写作 · HiDPI 表格与矢量图表 · 毫秒级 RDB / FTS5 中文检索引擎 · WebDAV 流式增量同步 · 全场景多端自适应。
 
-[**华为应用市场邀请测试**](https://appgallery.huawei.com/link/invite-test-wap?taskId=63a53feca5f05dfae0962755a6788e46&invitationCode=6FXXXyK3tnD) · [**GitHub Release (v1.6.1)**](https://github.com/lindos-ohdev/onionnote/releases/tag/v1.6.1) · [界面预览](#界面预览) · [核心特性](#核心特性) · [架构设计](#技术架构与模块结构) · [构建与运行](#构建与运行)
+[**华为应用市场邀请测试**](https://appgallery.huawei.com/link/invite-test-wap?taskId=63a53feca5f05dfae0962755a6788e46&invitationCode=6FXXXyK3tnD) · [**GitHub Release (v1.6.2)**](https://github.com/lindos-ohdev/onionnote/releases/tag/v1.6.2) · [界面预览](#界面预览) · [核心特性](#核心特性) · [架构设计](#技术架构与模块结构) · [构建与运行](#构建与运行)
 
 <br/>
 
@@ -30,7 +30,7 @@
 | 渠道 | 适用对象与说明 | 获取入口 |
 |---|---|---|
 | **华为应用市场（AppGallery 邀请测试）** | 推荐终端用户直接使用，官方商店通道分发与自动更新（当前处于公开邀请测试阶段） | [**加入邀请测试体验**](https://appgallery.huawei.com/link/invite-test-wap?taskId=63a53feca5f05dfae0962755a6788e46&invitationCode=6FXXXyK3tnD)<br/>`https://appgallery.huawei.com/link/invite-test-wap?taskId=63a53feca5f05dfae0962755a6788e46&invitationCode=6FXXXyK3tnD` |
-| **GitHub Releases（未签名包）** | 供开发者源码对照、模拟器调试或自行配置个人签名证书重签安装（严禁分发调试签名包） | [`onionnote-1.6.1-unsigned.hap`](https://github.com/lindos-ohdev/onionnote/releases/download/v1.6.1/onionnote-1.6.1-unsigned.hap)（[v1.6.1 发布页](https://github.com/lindos-ohdev/onionnote/releases/tag/v1.6.1)） |
+| **GitHub Releases（未签名包）** | 供开发者源码对照、模拟器调试或自行配置个人签名证书重签安装（严禁分发调试签名包） | [`onionnote-1.6.2-unsigned.hap`](https://github.com/lindos-ohdev/onionnote/releases/download/v1.6.2/onionnote-1.6.2-unsigned.hap)（[v1.6.2 发布页](https://github.com/lindos-ohdev/onionnote/releases/tag/v1.6.2)） |
 
 ---
 
@@ -38,7 +38,7 @@
 
 | 项目 | 说明 |
 |---|---|
-| **当前版本** | `v1.6.1`（`versionCode: 1000801`） |
+| **当前版本** | `v1.6.2`（`versionCode: 1000802`） |
 | **应用包名** | `com.mrsong.onionnote`（`vendor: mrsong`） |
 | **入口与扩展能力** | `DefaultAbility`、桌面服务卡片（`FormExtensionAbility`）、系统 `.md` / 纯文本分享接收（`ShareExtensionAbility`）、系统文件「打开方式」（`file` scheme `viewData` / `editData`）、应用数据备份恢复（`DefaultBackupAbility`）与桌面长按快捷方式 |
 | **适配设备形态** | 手机（Phone）、折叠屏 / 阔直屏（Foldable）、平板（Tablet）与 PC / 2in1 键盘操作 |
@@ -179,7 +179,7 @@ products/default (UI · ViewModel · 能力扩展)
 <summary><b>展开查看完整工程目录结构</b></summary>
 
 ```text
-AppScope/                         应用级配置与版本信息（v1.6.1, versionCode: 1000801）
+AppScope/                         应用级配置与版本信息（v1.6.2, versionCode: 1000802）
 common/                           HAR：通用 UI、响应式工具、统一动效与硬件加密存储
   constants/                      CommonConstants
   ui/                             EmptyState、FileTreeView、FileTreeDataSource、MoreDotsIcon
@@ -254,7 +254,7 @@ hdc install -r products/default/build/default/outputs/default/default-default-si
 hdc shell aa start -a DefaultAbility -b com.mrsong.onionnote
 ```
 
-> 上架合规与安全说明：GitHub Release 仅发布未签名包 `onionnote-1.6.1-unsigned.hap`，不包含开发者签名证书与任何敏感凭据；终端用户请优先通过 [**华为应用市场邀请测试**](https://appgallery.huawei.com/link/invite-test-wap?taskId=63a53feca5f05dfae0962755a6788e46&invitationCode=6FXXXyK3tnD) 获取官方签名体验包。
+> 上架合规与安全说明：GitHub Release 仅发布未签名包 `onionnote-1.6.2-unsigned.hap`，不包含开发者签名证书与任何敏感凭据；终端用户请优先通过 [**华为应用市场邀请测试**](https://appgallery.huawei.com/link/invite-test-wap?taskId=63a53feca5f05dfae0962755a6788e46&invitationCode=6FXXXyK3tnD) 获取官方签名体验包。
 
 ---
 
@@ -262,6 +262,7 @@ hdc shell aa start -a DefaultAbility -b com.mrsong.onionnote
 
 | 版本 | 核心里程碑 |
 |---|---|
+| **`v1.6.2`** | **HDS 系统组件化升级、Obsidian 阅读排版对齐与稳定性/属性修复**：1）笔记/搜索/更多顶栏接入 `HdsNavigation` 沉浸光感模糊与 `TabSegmentButtonV2`，全部半模态迁至系统 `.bindSheet()`，弹窗改 `openCustomDialog`、长按菜单改 `ContextMenu`、删笔记接入 5 秒 `HdsSnackBar` 撤销；2）阅读态引入块间距计算（[`MdBlockSpacing`](features/markdown/src/main/ets/render/MdBlockSpacing.ets)）与轻量 `<br/>` 间隔，并保留行内空格与空列表项；3）新增快捷工具栏 `Tab` / `⇧Tab` 缩进、新建笔记默认目录自定义及阅读双击快速编辑；4）根治 [`BlockParser`](features/markdown/src/main/ets/parser/BlockParser.ets) 对 Unicode 空白符列表死循环 OOM 崩溃；5）重构 [`NoteInfoPanel`](products/default/src/main/ets/view/NoteInfoPanel.ets) 拆出 `NotePropertyRow` + 串行写盘队列，修复列表属性不刷新与覆盖问题。 |
 | **`v1.6.1`** | **按仓同步隔离、模板工作流重构与多端弹窗/导航体验精修**：1）按仓隔离 WebDAV 同步配置与定时巡检、重构 Obsidian 风格模板中心并修复长标题顶栏越界；2）百分比受限弹窗统一视口自适应滚动高度修复键盘弹出越界，并将通用图标迁入 `common` 模块；3）将模板中心提升为全局浮层（移除 `WorkspaceLaunchSignal`），并补齐窄屏空工作台自动退栈守卫与兜底顶栏；4）清理不可达图谱页与冗余资源，沉淀架构红线与提交前自动化门禁。 |
 | **`v1.6.0`** | **全场景沉浸分栏与交互重塑、全文组合检索及零仓库首启门户重构**：1）M3 2in1 沉浸式窗口（`ImmersiveWindow`）与 M4.5 `Navigation Split` 宽屏自适应分栏、Split 顶栏按钮对齐与 2in1 悬浮编辑 FAB、书架 2/3/4 列响应式网格；2）全文组合查询（空格 `AND`、`OR`、`-排除`、`"精确短语"`、`path:`、`#tag`）与多词分段高亮；3）退后台草稿静默落盘与所见编辑器实时导出防丢失、四向动态避让区（含摄像头挖孔）与深浅状态栏对比度同步、外观字号实时预览与空间毛玻璃细节打磨；4）[`OnboardView`](products/default/src/main/ets/view/design/OnboardView.ets) 提升为零仓库顶层全屏首启门户、冷启防闪烁、`从 WebDAV 同步恢复` 闭环并清理冗余引导包袱。 |
 | **`v1.5.8`** | **编辑器行内图片渲染/剪贴修复与笔记分享/另存为**：flattener 新增 imageTarget 使列表/引用等行内场景图片以 `ImageSpan` 渲染（未解析回退文本）；长按图片剪切/复制写纯文本剪贴板，粘贴端整行 `![[x.png]]` 通用转换为原子图片行（外部来源同样生效）；新建仓库/移动弹窗键盘避让修复；笔记详情标题统一 `VaultPath.basename` 与列表/树一致；新增笔记系统分享（`general.markdown`）与另存为（`DocumentViewPicker`），入口挂编辑器菜单与文件树长按菜单，操作前自动落盘脏草稿。 |
