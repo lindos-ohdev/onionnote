@@ -49,17 +49,17 @@ devecocli run --skip-build               # 装机运行（必须先 build 成功
 
 | 设备 | 连接 | 说明 |
 |---|---|---|
-| Huawei_2in1_Foldable 二合一折叠模拟器 | `127.0.0.1:5555` | 展开 3296x2472 @288dpi（1.8px/vp，~1831vp lg 自由窗口）；折叠/外屏 2472x1648；M4.5 Split 主测机型 |
-| Mate 90 Pro 手机模拟器 | `127.0.0.1:5557` | 1280x2832 @560dpi（3.5px/vp，~366vp sm），窄屏形态（底部悬浮导航栏 + 键盘避让问题的高发机型） |
-| Mate X7 折叠屏模拟器 | `127.0.0.1:5559` | 展开 2210x2416 ~737vp md；折叠态 1080x2444 ~360vp 可复现窄屏布局 |
-| MateBook Pro 2in1 模拟器 | `127.0.0.1:5561` | 自由窗口默认 ~829vp md，宽屏固定面板形态 |
+| Mate 90 Pro 手机模拟器 | `127.0.0.1:5555` | 1280x2832 @560dpi（3.5px/vp，~366vp sm），窄屏形态（底部悬浮导航栏 + 键盘避让问题的高发机型） |
+| Mate X7 折叠屏模拟器 | `127.0.0.1:5557` | 展开 2210x2416 ~737vp md；折叠态 1080x2444 ~360vp 可复现窄屏布局 |
+| Huawei_2in1_Foldable 二合一折叠模拟器 | `127.0.0.1:5559` | 展开 3296x2472 @288dpi（1.8px/vp，~1831vp lg 自由窗口）；折叠/外屏 2472x1648；M4.5 Split 主测机型 |
+| MateBook Pro 2in1 模拟器 | `127.0.0.1:5563` | 自由窗口默认 ~829vp md，宽屏固定面板形态 |
 | MatePad Pro 13 平板模拟器 | （当前未启动） | 2880x1920，宽屏固定面板形态 |
 | 真机（无线调试） | `192.168.3.149:42073` | 端口可能变化；`hdc tconn <ip:port>` 重连（nova 14 Ultra） |
 
 - 启动应用：`hdc -t <dev> shell aa start -a DefaultAbility -b com.mrsong.onionnote`（**没有** EntryAbility，用错报 10104001）。
 - 多设备在线时 devecocli 子命令必须带 `--device`。
 - 用户要求：**UI 功能验证尽量在三台模拟器上都做**。
-- **模拟器端口会变**：`devecocli emulator list` 的 Name↔Serial 映射以实际输出为准（2026-12-06 实测 5555=Huawei_2in1_Foldable、5557=Mate 90 Pro、5559=Mate X7、5561=MateBook Pro、MatePad Pro 13 停止，与 2026-11-11 旧记录相反；分辨率/密度权威来源 `%LOCALAPPDATA%\Huawei\Emulator26.0\productConfig.json`）。
+- **模拟器端口会变**：`devecocli emulator list` 的 Name↔Serial 映射以实际输出为准（2026-12-11 实测 5555=Mate 90 Pro、5557=Mate X7、5559=Huawei_2in1_Foldable、5563=MateBook Pro，与 2026-12-06 记录再次轮换；分辨率/密度权威来源 `%LOCALAPPDATA%\Huawei\Emulator26.0\productConfig.json`）。
 - 折叠屏模拟器可用 `devecocli emulator fold --target <serial> open|close` 切换形态（折叠态即窄屏布局）。
 - **注入状态（2026-12-06 实测）**：四台模拟器 `uitest uiInput click` 均正常；`uinput -T -m x1 y1 x2 y2 ms` 拖拽注入正常（可驱动自由窗口移动/边缘 resize）。2026-11-11「触摸注入均无响应」的结论已过时（当时可能未重启模拟器）。注意 `uitest dumpLayout` 会包含**隐藏节点**（关闭态抽屉等），a11y 树≠视觉渲染，布局判定须以截图像素采样或几何坐标为准。
 - **验证前核对安装时间**：模拟器可能残留旧包（曾致限宽 A/B 误判——设备上是 13:08 旧包而源码已到 18:27）。验证新功能前先 `hdc -t <dev> shell bm dump -n com.mrsong.onionnote` 核对 installTime，必要时 `hdc -t <dev> install -r products\default\build\default\outputs\default\default-default-signed.hap` 重装。
@@ -77,6 +77,13 @@ devecocli run --skip-build               # 装机运行（必须先 build 成功
 - 可直接访问应用沙箱：`hdc shell ls /data/app/el2/100/base/com.mrsong.onionnote/haps/default/files/vaults/<id>_<name>/`；**真机不行**。
 - 测试数据注入：`hdc file send 本地.md 沙箱内已有笔记路径` 覆盖内容 → `aa force-stop` → 重启应用。必须**覆盖 DB 中已登记的笔记**，新文件不会被索引。
 - 真机锁屏自动解锁：power-shell wakeup + setmode 602 → 双击屏重试人脸 → 上滑。
+
+## 任务文档先行制度（2026-12-11 定稿，勿回退）
+
+- **开工前**：非平凡任务（涉及多文件改动、架构决策、或预计跨会话）必须先在 `doc/TASKS.md` 建立任务条目（模板见该文件）：目标、范围、方案要点、分步清单（含状态）、风险与回滚点。平凡的单词修改/文档润色不强制。
+- **过程中**：每完成一个子步骤、或状态变化（阻塞、换方案、放弃），**立即**更新条目并刷新「最新进度」字段；严禁积攒到收尾一次性补写。这是 agent 崩溃 / 会话中断后接手者恢复上下文的第一凭据——接手顺序：`doc/TASKS.md`（进行中任务）→ 本文档 → `doc/DEVELOPMENT.md` 近期变更 → 代码。
+- **收尾**：完成的条目标记「已完成」，摘要并入 `doc/DEVELOPMENT.md` 当日「近期变更」小节（audit-guard 门禁 11 比对提交日期）；未完成则保留条目并注明「进行中 + 下一步」，严禁静默遗弃。
+- 与架构红线 10「会话补记」互补：补记管**结果**（提交日必须有当日小节），本制度管**过程**（任务进行中随时可被接手）。
 
 ## 代码规范（ArkTS 严格模式）
 
