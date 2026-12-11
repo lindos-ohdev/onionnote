@@ -20,7 +20,7 @@
 ## 进行中
 
 ### [2026-12-11] P0 零风险清债：死方法删除 + noteTitle 统一 + NoteInfoSheet 合并
-- 状态：进行中
+- 状态：已完成
 - 目标：执行 2026-12-11 架构复盘报告的 P0 清理项，消除零引用死代码与最易混淆的命名重复。
 - 范围：`products/default` 的 VaultViewModel、WorkspaceView、NoteInfoSheet/NoteInfoPanel 及其引用点；**不做** God-file/上帝 VM 拆分、不删 .mysidian 兼容、不动迁移链。
 - 方案要点：
@@ -32,9 +32,9 @@
   - [x] P0-2 统一 noteTitle 纯函数（WorkspaceView.noteTitleOf / DesignIndex 私有包装删除，全部走 EditorTextUtils.noteTitleFromPath，NoteActionHelper 再导出不变）
   - [x] P0-3 合并 NoteInfoSheet（VM 绑定并入 WorkspaceView.infoPanelContent + confirmRemoveProperty，文件已删，全仓 0 残留引用；showGraphTab 缺省 false 现状行为保留）
   - [x] arkts_check（一次性覆盖全部改动 .ets）+ devecocli build（均通过，2026-12-11）
-  - [ ] DEVELOPMENT.md 补记 + 询问是否提交
+  - [x] DEVELOPMENT.md 补记 + 询问是否提交（用户确认，提交 9e3b432）
 - 风险与回滚：纯删除/合并，无行为变更；回滚点为本次提交前 HEAD（6c52060）。NoteInfoSheet 若合并后发现运行期引用（动态 import/字符串路由）立即恢复——已预检 main_pages.json 仅注册 DesignIndex，无路由引用。
-- 最新进度：2026-12-11 三项清理全部完成，arkts_check 0 错误、build SUCCESS（27s）；待用户确认提交。
+- 最新进度：2026-12-11 全部完成并提交（9e3b432，净 -80 行）。
 
 ## 已完成
 
