@@ -2308,7 +2308,7 @@ struct DesignIndex {
         seen.add(path);
         result.push({
           path: path,
-          title: this.noteTitleFromPath(path),
+          title: resolveNoteTitle(path),
           openedAt: 0
         });
       }
@@ -2359,7 +2359,7 @@ struct DesignIndex {
       const openedAt: number | undefined = recentTimeByPath.get(path);
       result.push({
         path: path,
-        title: this.noteTitleFromPath(path),
+        title: resolveNoteTitle(path),
         openedAt: openedAt !== undefined ? openedAt : 0
       });
     }
@@ -2370,7 +2370,7 @@ struct DesignIndex {
       seen.add(path);
       result.push({
         path: path,
-        title: this.noteTitleFromPath(path),
+        title: resolveNoteTitle(path),
         openedAt: 0
       });
     }
@@ -2437,7 +2437,7 @@ struct DesignIndex {
       const openedAt: number | undefined = recentTimeByPath.get(path);
       result.push({
         path: path,
-        title: this.noteTitleFromPath(path),
+        title: resolveNoteTitle(path),
         openedAt: openedAt !== undefined ? openedAt : 0
       });
     }
@@ -2706,10 +2706,6 @@ struct DesignIndex {
         this.openItemMenu(path, isDir, event.windowX, event.windowY);
       });
     })
-  }
-
-  private noteTitleFromPath(path: string): string {
-    return resolveNoteTitle(path);
   }
 
   // ==================== 搜索页 ====================

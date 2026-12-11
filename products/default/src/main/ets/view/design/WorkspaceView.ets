@@ -1,7 +1,7 @@
 import { SymbolGlyphModifier } from '@kit.ArkUI';
 import { picker } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { MdBlock, MdBlockType, OutlineEntry, VaultInfo } from '@ohos/domain';
+import { MdBlock, MdBlockType, MdPropType, OutlineEntry, VaultInfo } from '@ohos/domain';
 import { VaultPath } from '@ohos/vault';
 import { DesignMotion, FileTreeView, Logger } from '@ohos/common';
 import { MdDocumentView, MdDocumentViewController, MdInlineFlattener } from '@ohos/markdown';
@@ -14,14 +14,14 @@ import { DesignDialogHandle, DesignDialogKind, DialogHostParams } from './Dialog
 import { EditorPane } from './EditorPane';
 import { HandwriteSheet } from './HandwriteSheet';
 import { HistorySheet } from './HistorySheet';
-import { NoteInfoSheet } from './NoteInfoSheet';
+import { NoteInfoPanel } from '../NoteInfoPanel';
 import { QuickNoteSheet } from './QuickNoteSheet';
 import { QuickSwitcher } from './QuickSwitcher';
 import { RecentNotesPanel } from './RecentNotesPanel';
 import { SearchOverlay } from './SearchOverlay';
 import { TrashSheet } from './TrashSheet';
 import { ImagePreviewOverlay } from './ImagePreviewOverlay';
-import { confirmTrashFolderAction, confirmTrashNoteAction, saveNoteAsAction, shareNoteAction,
+import { confirmTrashFolderAction, confirmTrashNoteAction, noteTitleFromPath, saveNoteAsAction, shareNoteAction,
   ThreeDotsIcon } from './NoteActionHelper';
 
 const LOG: Logger = new Logger('WorkspaceView');
@@ -909,7 +909,7 @@ export struct WorkspaceView {
               $r('app.color.design_accent') : $r('app.color.design_text_secondary')])
             .width(16)
             .height(16)
-          Text(this.noteTitleOf(path))
+          Text(noteTitleFromPath(path))
             .fontSize(13)
             .fontColor(path === this.vm.selectedPath ?
               $r('app.color.design_text_primary') : $r('app.color.design_text_secondary'))
@@ -1180,11 +1180,27 @@ export struct WorkspaceView {
     this.treeMenuVisible = true;
   }
 
-  /** 信息面板内容（宽屏固定栏 / 宽屏浮动栏 / 窄屏覆盖层共用）。 */
+  /** 信息面板内容（宽屏固定栏 / 宽屏浮动栏 / 窄屏覆盖层共用）：
+   *  大纲 / 反链 / 标签 / 属性 / 图谱五页签，数据统一取自 VaultViewModel，
+   *  属性删除二次确认内置，打开笔记 / 标签 / 大纲定位在本地处理。 */
   @Builder
   infoPanelContent() {
-    NoteInfoSheet({
-      vm: this.vm,
+    NoteInfoPanel({
+      outlineEntries: this.vm.outline,
+      backlinks: this.vm.backlinks,
+      unlinked: this.vm.unlinked,
+      tags: this.vm.noteTags,
+      properties: this.vm.noteProperties,
+      graph: this.vm.graph,
+      currentTab: this.vm.infoTabIndex,
+      onTabChange: (index: number): void => {
+        this.vm.setInfoTab(index);
+        if (index === 1) {
+          this.vm.loadUnlinked();
+        } else if (index === 4) {
+          this.vm.loadGraph();
+        }
+      },
       onOpenNote: (path: string): void => {
         this.openNoteFrom(path);
       },
@@ -1193,8 +1209,44 @@ export struct WorkspaceView {
       },
       onOutlineClick: (entry: OutlineEntry): void => {
         this.scrollToOutlineEntry(entry);
+      },
+      onUpdateProperty: (key: string, value: string, listValue: string[]): void => {
+        this.vm.updateProperty(key, value, listValue);
+      },
+      onAddProperty: (key: string, type: MdPropType): void => {
+        this.vm.addProperty(key, type);
+      },
+      onRemoveProperty: (key: string): void => {
+        this.confirmRemoveProperty(key);
+      },
+      onLinkMention: (path: string, title: string): void => {
+        this.vm.linkMention(path, title);
+      },
+      onOpenGraphNode: (path: string): void => {
+        this.openNoteFrom(path);
       }
     })
+  }
+
+  /** 删除属性前二次确认（属性删除立即落盘，不可撤销）。 */
+  private confirmRemoveProperty(key: string): void {
+    this.getUIContext().showAlertDialog({
+      title: $r('app.string.props_delete'),
+      message: key,
+      primaryButton: {
+        value: $r('app.string.dialog_cancel'),
+        action: (): void => {
+        }
+      },
+      secondaryButton: {
+        value: $r('app.string.dialog_confirm'),
+        fontColor: $r('app.color.design_danger'),
+        action: (): void => {
+          this.vm.removeProperty(key);
+        }
+      },
+      alignment: DialogAlignment.Bottom
+    });
   }
 
   /** 分屏第二栏：只读预览参考笔记（平板 / 折叠屏 / 2in1 宽态）。 */
@@ -1354,13 +1406,6 @@ export struct WorkspaceView {
     .onClick(() => {
       this.vm.startEdit();
     })
-  }
-
-  /** 从相对路径提取无扩展名标题。 */
-  private noteTitleOf(path: string): string {
-    const slash: number = path.lastIndexOf('/');
-    const file: string = slash >= 0 ? path.substring(slash + 1) : path;
-    return file.endsWith('.md') ? file.substring(0, file.length - 3) : file;
   }
 
   // ==================== 布局判定与交互 ====================

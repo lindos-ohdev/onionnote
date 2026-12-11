@@ -28,13 +28,13 @@
   - P0-2 `WorkspaceView.noteTitleOf`:1360 废弃，统一走 `EditorTextUtils.noteTitleFromPath`
   - P0-3 `NoteInfoSheet`（81 行纯事件转发包装）并入 `NoteInfoPanel` 消费点，删除包装文件
 - 分步清单：
-  - [ ] P0-1 删 4 个死方法
-  - [ ] P0-2 统一 noteTitle 纯函数
-  - [ ] P0-3 合并 NoteInfoSheet
-  - [ ] arkts_check（一次性覆盖全部改动 .ets）+ devecocli build
+  - [x] P0-1 删 4 个死方法（连带清理死机制：@Trace canGoBack、noteHistory 字段及 6 处维护写入、openNoteInternal recordHistory 参数）
+  - [x] P0-2 统一 noteTitle 纯函数（WorkspaceView.noteTitleOf / DesignIndex 私有包装删除，全部走 EditorTextUtils.noteTitleFromPath，NoteActionHelper 再导出不变）
+  - [x] P0-3 合并 NoteInfoSheet（VM 绑定并入 WorkspaceView.infoPanelContent + confirmRemoveProperty，文件已删，全仓 0 残留引用；showGraphTab 缺省 false 现状行为保留）
+  - [x] arkts_check（一次性覆盖全部改动 .ets）+ devecocli build（均通过，2026-12-11）
   - [ ] DEVELOPMENT.md 补记 + 询问是否提交
-- 风险与回滚：纯删除/合并，无行为变更；回滚点为本次提交前 HEAD。NoteInfoSheet 若合并后发现运行期引用（动态 import/字符串路由）立即恢复——已预检 main_pages.json 仅注册 DesignIndex，无路由引用。
-- 最新进度：2026-12-11 开工，条目建立，开始 P0-1。
+- 风险与回滚：纯删除/合并，无行为变更；回滚点为本次提交前 HEAD（6c52060）。NoteInfoSheet 若合并后发现运行期引用（动态 import/字符串路由）立即恢复——已预检 main_pages.json 仅注册 DesignIndex，无路由引用。
+- 最新进度：2026-12-11 三项清理全部完成，arkts_check 0 错误、build SUCCESS（27s）；待用户确认提交。
 
 ## 已完成
 

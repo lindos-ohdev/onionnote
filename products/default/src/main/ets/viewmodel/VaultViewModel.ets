@@ -94,8 +94,6 @@ export class VaultViewModel {
   @Trace noteContent: string = '';
   @Trace document: MdDocument = new MdDocument();
   @Trace busy: boolean = false;
-  /** 是否有可返回的历史笔记（供底部迷你栏按钮禁用态）。 */
-  @Trace canGoBack: boolean = false;
   /** 最近访问的笔记（当前仓库）。 */
   @Trace recentNotes: RecentNoteItem[] = [];
   /** 当前仓库的书签置顶笔记相对路径列表。 */
@@ -153,7 +151,6 @@ export class VaultViewModel {
   private uiContext: UIContext | null = null;
   private tree: FileNode[] = [];
   private expandedPaths: string[] = [];
-  private noteHistory: string[] = [];
   /** 笔记打开令牌：快速连续打开时旧请求据此放弃，防止竞态覆盖。 */
   private openToken: number = 0;
   /** Dataview 查询结果缓存（key: 查询文本|当前笔记路径）。 */
@@ -624,27 +621,9 @@ export class VaultViewModel {
     this.refreshTreeItems();
   }
 
-  /** 打开笔记；索引已在导入/保存时建立，此处仅在缺失时补建。 */
+  /** 打开笔记。 */
   public async openNote(path: string): Promise<void> {
-    await this.openNoteInternal(path, true);
-  }
-
-  /** 是否存在可返回的历史笔记。 */
-  public canGoBackNote(): boolean {
-    return this.noteHistory.length > 0;
-  }
-
-  /** 返回上一个打开的笔记；无历史时返回 false。 */
-  public async goBackNote(): Promise<boolean> {
-    const previous: string = this.noteHistory.length > 0
-      ? this.noteHistory[this.noteHistory.length - 1] : '';
-    if (previous.length === 0) {
-      return false;
-    }
-    this.noteHistory.pop();
-    this.canGoBack = this.noteHistory.length > 0;
-    await this.openNoteInternal(previous, false);
-    return true;
+    await this.openNoteInternal(path);
   }
 
   /** 加载当前仓库最近访问的笔记列表。 */
@@ -1059,13 +1038,8 @@ export class VaultViewModel {
     await this.loadRecentNotes();
   }
 
-  /** 重命名 / 移动后同步导航状态中的旧路径（返回历史 + 最近访问）。 */
+  /** 重命名 / 移动后同步最近访问记录中的旧路径。 */
   private async rewritePathRefs(oldPath: string, newPath: string): Promise<void> {
-    for (let index = 0; index < this.noteHistory.length; index++) {
-      if (this.noteHistory[index] === oldPath) {
-        this.noteHistory[index] = newPath;
-      }
-    }
     if (this.context === null) {
       return;
     }
@@ -1086,16 +1060,11 @@ export class VaultViewModel {
     }
   }
 
-  /** 移除被删除笔记或目录下的导航历史、书签与最近访问残留记录。 */
+  /** 移除被删除笔记或目录下的书签与最近访问残留记录。 */
   private async removePathRefs(paths: Set<string>, dirPrefix: string = ''): Promise<void> {
     const matches = (target: string): boolean => {
       return paths.has(target) || (dirPrefix.length > 0 && target.startsWith(dirPrefix));
     };
-    const nextHistory: string[] = this.noteHistory.filter((item: string): boolean => !matches(item));
-    if (nextHistory.length !== this.noteHistory.length) {
-      this.noteHistory = nextHistory;
-      this.canGoBack = nextHistory.length > 0;
-    }
     if (BookmarkCodec.applyDelete(this.bookmarkDoc, matches, Date.now())) {
       await this.persistBookmarks(true);
     }
@@ -1363,7 +1332,7 @@ export class VaultViewModel {
     return true;
   }
 
-  private async openNoteInternal(path: string, recordHistory: boolean): Promise<void> {
+  private async openNoteInternal(path: string): Promise<void> {
     const manager: VaultManager | null = this.manager;
     if (manager === null) {
       return;
@@ -1380,13 +1349,6 @@ export class VaultViewModel {
     }
     if (token !== this.openToken) {
       return;
-    }
-    if (recordHistory && this.selectedPath.length > 0 && this.selectedPath !== path) {
-      this.noteHistory.push(this.selectedPath);
-      if (this.noteHistory.length > 50) {
-        this.noteHistory.shift();
-      }
-      this.canGoBack = true;
     }
     const content: string = await manager.readNote(this.currentVault, path);
     if (token !== this.openToken) {
@@ -1844,7 +1806,7 @@ export class VaultViewModel {
     await this.rewritePathRefs(path, newPath);
     if (this.selectedPath === path) {
       // 重开改名后的笔记：不记入返回历史（旧路径已不存在，压栈会导致返回打开死路径）。
-      await this.openNoteInternal(newPath, false);
+      await this.openNoteInternal(newPath);
       if (resumeEdit && this.selectedPath === newPath) {
         // 编辑态改名：改名前草稿已随旧路径落盘，此处恢复编辑会话继续编辑。
         this.startEdit();
@@ -1912,7 +1874,7 @@ export class VaultViewModel {
     await this.rewritePathRefs(path, target);
     if (this.selectedPath === path) {
       // 重开移动后的笔记：不记入返回历史（旧路径已不存在，压栈会导致返回打开死路径）。
-      await this.openNoteInternal(target, false);
+      await this.openNoteInternal(target);
       if (resumeEdit && this.selectedPath === target) {
         // 编辑态移动：移动前草稿已随旧路径落盘，此处恢复编辑会话继续编辑。
         this.startEdit();
@@ -2610,12 +2572,9 @@ export class VaultViewModel {
     }
   }
 
-  /** 清空以路径为键、不含仓库 id 的导航状态：返回历史与分屏第二栏。
-   *  切库/删库时必须调用，否则「返回」会尝试在仓库 B 中打开仓库 A 的路径，
-   *  分屏栏继续显示已不可达的旧仓库内容。 */
+  /** 清空分屏第二栏导航状态。
+   *  切库/删库时必须调用，否则分屏栏继续显示已不可达的旧仓库内容。 */
   private clearNavigationState(): void {
-    this.noteHistory = [];
-    this.canGoBack = false;
     this.closeSecondary();
   }
 
