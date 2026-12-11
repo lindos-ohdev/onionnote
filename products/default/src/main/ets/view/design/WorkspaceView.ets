@@ -1186,6 +1186,7 @@ export struct WorkspaceView {
   @Builder
   infoPanelContent() {
     NoteInfoPanel({
+      noteKey: this.vm.selectedPath,
       outlineEntries: this.vm.outline,
       backlinks: this.vm.backlinks,
       unlinked: this.vm.unlinked,

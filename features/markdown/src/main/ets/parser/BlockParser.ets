@@ -81,9 +81,17 @@ export class BlockParser {
       }
       if (this.isListItem(trimmed)) {
         const result: BlockParseResult = this.parseList(lines, index);
-        this.pushBlock(blocks, result.block, pendingBlankLines);
+        if (result.next > index) {
+          this.pushBlock(blocks, result.block, pendingBlankLines);
+          pendingBlankLines = 0;
+          index = result.next;
+          continue;
+        }
+        // 兜底防死循环：任何块解析未推进游标时退化为段落，确保主循环严格前进。
+        const fallback: BlockParseResult = this.parseParagraph(lines, index);
+        this.pushBlock(blocks, fallback.block, pendingBlankLines);
         pendingBlankLines = 0;
-        index = result.next;
+        index = Math.max(index + 1, fallback.next);
         continue;
       }
       if (trimmed.startsWith('$$')) {
@@ -225,7 +233,7 @@ export class BlockParser {
         break;
       }
       const lineNoEnd: string = raw.trimStart().trimEnd();
-      const match: RegExpExecArray | null = /^([-*+]|\d+[.)])(?:[ \t](.*))?$/.exec(lineNoEnd);
+      const match: RegExpExecArray | null = BlockParser.matchListMarker(lineNoEnd);
       if (match === null) {
         // 软换行懒续行：非空、非新块起始、非表格行的普通文本并入上一项
         // （修复前会在此断开列表，把列表项的后半段渲染成独立段落）。
@@ -247,6 +255,9 @@ export class BlockParser {
       }
       if (indent > baseIndent && depth <= 32) {
         const nested: BlockParseResult = this.parseList(lines, index, depth + 1);
+        if (nested.next <= index) {
+          break;
+        }
         if (block.items.length > 0) {
           const parent: MdListItem = block.items[block.items.length - 1];
           for (const child of nested.block.items) {
@@ -507,8 +518,13 @@ export class BlockParser {
     return /^(-\s*){3,}$/.test(trimmed) || /^(\*\s*){3,}$/.test(trimmed) || /^(_\s*){3,}$/.test(trimmed);
   }
 
+  /** 列表项标记与内容统一匹配（与 CommonMark / 编辑器对齐，避免 isListItem 与 parseList 正则分裂）。 */
+  private static matchListMarker(trimmed: string): RegExpExecArray | null {
+    return /^([-*+]|\d+[.)])(?:[ \t](.*))?$/.exec(trimmed);
+  }
+
   private isListItem(trimmed: string): boolean {
-    return /^([-*+]|\d+[.)])(?:\s+|$)/.test(trimmed);
+    return BlockParser.matchListMarker(trimmed) !== null;
   }
 
   private isTableDelimiter(trimmed: string): boolean {

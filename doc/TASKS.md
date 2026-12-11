@@ -38,6 +38,24 @@
 
 ## 已完成
 
+### [2026-12-11] 修复 Nova 14 真机 BlockParser 死循环 OOM 崩溃与 NoteInfoPanel 属性编辑缺陷
+- 状态：已完成
+- 目标：定位并根治 Nova 14 Ultra 真机启动 OOM 崩溃；从第一性原理重新审视并修复 `NoteInfoPanel` 列表/标量属性编辑不刷新与数据覆盖问题。
+- 范围：`features/markdown`（`BlockParser.ets` + `LocalUnit.test.ets`）、`products/default`（`NoteInfoPanel.ets` + `WorkspaceView.ets` + `VaultViewModel.ets`）。
+- 方案要点：
+  - 真机崩溃：`BlockParser.isListItem`（`\s+`）与 `BlockParser.parseList`（`[ \t]`）对 `\u00A0` / `\u3000` 等 Unicode 空白符判定不一致且主循环无步进不变量保护 → 死循环分配至 JS 堆 ~400MB OOM。已统一 `BlockParser.matchListMarker` 并加固 `parse()` / `parseList()` 严格步进不变量。
+  - 属性编辑：外层 `ForEach` 改值键会导致重建失焦、`BOOLEAN` Switch 重绑风险且无法解决全局共用 `@Local listInput`、内层 `pv_${key}_${itemIndex}` 删首项错位及异步读写并发丢数据。已拆出 `@ObservedV2 PropertyRowModel` + `@ComponentV2 NotePropertyRow`（稳定行实例、`@Trace` 就地刷新、行内独立输入、内层键值含项、切笔记 `generation` 重置、`Toggle` 幂等保护）并在 `VaultViewModel` 串行化属性读写队列 + 代际/笔记上下文校验。
+- 分步清单：
+  - [x] 连接 Nova 14 真机抓取 `jscrash` Faultlogger 定位 `BlockParser.parseList` OOM 根因
+  - [x] 检查 `WysiwygCodec` 与 `VaultViewModel.saveProperties` 并完成一/二/三阶推演与反例自检
+  - [x] 修复 `BlockParser.ets` 并新增 Unicode 空白符列表回归单测
+  - [x] 重构 `NoteInfoPanel.ets`、`WorkspaceView.ets` 与 `VaultViewModel.ets` 属性更新串行队列
+  - [x] 通过 `devecocli check arkts`、`markdown`/`vault`/`default` 单测及 `devecocli build`
+  - [x] 在 `5555`/`5557`/`5559` 三台模拟器及 Nova 14 Ultra 真机完成安装启动、连续添加/删除/切换笔记属性全流程实测（零崩溃、即时刷新）
+  - [x] 更新 `TASKS.md`/`DEVELOPMENT.md` 并通过 `audit-guard.ps1`
+- 风险与回滚：已合入代码均经构建与单测验证；真机历史安装需匹配签名或先备份后重装。回滚点为 `9e3b432`。
+- 最新进度：2026-12-11 全部完成，待用户确认后决定是否提交。
+
 ### [2026-12-11] 全仓架构复盘、认知成本评估与近 5 日 PR 性能审查
 - 状态：已完成
 - 目标：梳理 Git 历史与架构演变，区分有意设计/历史遗留/可删包袱，评估新人接手认知成本，复盘近 5 日最重提交的性能风险，并沉淀「任务文档先行」规则。

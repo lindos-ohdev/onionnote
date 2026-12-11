@@ -792,5 +792,14 @@ export default function markdownParserTest() {
       expect(spaced.blocks[1].items[0].inlines[0].text).assertEqual('  多项空格');
       expect(spaced.blocks[2].inlines[0].text).assertEqual('  引用多空格');
     });
+
+    it('doesNotHangOnListMarkerWithUnicodeWhitespace', 0, () => {
+      // 回归测试（Nova 14 真机 OOM 根因）：`-` / `1.` 后接 NBSP(\u00A0) 或全角空格(\u3000) 时，
+      // isListItem 与 parseList 必须一致按普通段落消费，不得死循环分配内存。
+      const md: string = '-\u00A0不换行空格列表\n1.\u3000全角空格有序\n-\n*\tTab 列表\n\n> 正文';
+      const doc = MarkdownParser.parse(md);
+      expect(doc.blocks.length >= 3).assertTrue();
+      expect(doc.blocks[0].type).assertEqual(MdBlockType.PARAGRAPH);
+    });
   });
 }

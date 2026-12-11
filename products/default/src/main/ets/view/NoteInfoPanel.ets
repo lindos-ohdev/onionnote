@@ -1,6 +1,19 @@
 import { BacklinkItem, GraphData, MdPropType, MdProperty, OutlineEntry, UnlinkedMention } from '@ohos/domain';
 import { GraphView } from './GraphView';
 
+/** 属性行可观察模型：保持外层 ForEach 节点身份稳定，通过 @Trace 就地刷新行内绑定，避免失焦重建。 */
+@ObservedV2
+class PropertyRowModel {
+  public readonly key: string;
+  @Trace public property: MdProperty;
+  @Trace public generation: number = 0;
+
+  constructor(property: MdProperty) {
+    this.key = property.key;
+    this.property = property;
+  }
+}
+
 /**
  * 笔记信息面板：自定义页签栏承载 大纲 / 反链 / 标签 / 属性 / 图谱。
  *
@@ -9,6 +22,7 @@ import { GraphView } from './GraphView';
  */
 @ComponentV2
 export struct NoteInfoPanel {
+  @Param noteKey: string = '';
   @Param outlineEntries: OutlineEntry[] = [];
   @Param backlinks: BacklinkItem[] = [];
   @Param unlinked: UnlinkedMention[] = [];
@@ -35,17 +49,53 @@ export struct NoteInfoPanel {
   @Event onOpenGraphNode: (path: string) => void = (path: string): void => {};
   @Param showGraphTab: boolean = false;
   private tabsController: TabsController = new TabsController();
-  /** 正在编辑的属性 key。 */
-  @Local editingKey: string = '';
-  @Local editValue: string = '';
-  /** 列表属性新增项。 */
-  @Local listInput: string = '';
+  /** 与 properties 同步的行模型缓存（复用同 key 节点，切笔记时重置行内输入态）。 */
+  @Local private rowModels: PropertyRowModel[] = [];
   /** 是否正在新增属性。 */
   @Local addingProp: boolean = false;
   /** 新增属性的名称。 */
   @Local newPropKey: string = '';
   /** 新增属性的类型序号：0 文本 / 1 开关 / 2 列表。 */
   @Local newPropTypeIndex: number = 0;
+
+  aboutToAppear(): void {
+    this.syncRowModels();
+  }
+
+  @Monitor('noteKey')
+  onNoteKeyChanged(): void {
+    this.addingProp = false;
+    this.newPropKey = '';
+    this.newPropTypeIndex = 0;
+    this.syncRowModels(true);
+  }
+
+  @Monitor('properties')
+  onPropertiesChanged(): void {
+    this.syncRowModels(false);
+  }
+
+  private syncRowModels(resetDraft: boolean = false): void {
+    const prevByKey: Map<string, PropertyRowModel> = new Map<string, PropertyRowModel>();
+    for (const existing of this.rowModels) {
+      prevByKey.set(existing.key, existing);
+    }
+    const next: PropertyRowModel[] = [];
+    for (const property of this.properties) {
+      const reused: PropertyRowModel | undefined = prevByKey.get(property.key);
+      if (reused !== undefined) {
+        prevByKey.delete(property.key);
+        reused.property = property;
+        if (resetDraft) {
+          reused.generation++;
+        }
+        next.push(reused);
+      } else {
+        next.push(new PropertyRowModel(property));
+      }
+    }
+    this.rowModels = next;
+  }
 
   build() {
     Column() {
@@ -300,15 +350,23 @@ export struct NoteInfoPanel {
   propertiesView() {
     Scroll() {
       Column() {
-        if (this.properties.length === 0) {
+        if (this.rowModels.length === 0) {
           Text($r('app.string.empty_props'))
             .fontSize(13)
             .fontColor($r('app.color.design_text_secondary'))
             .padding({ top: 6 })
         } else {
-          ForEach(this.properties, (property: MdProperty, index: number) => {
-            this.propertyRow(property)
-          }, (property: MdProperty, index: number): string => `prop_${property.key}`)
+          ForEach(this.rowModels, (model: PropertyRowModel, index: number) => {
+            NotePropertyRow({
+              model: model,
+              onUpdateProperty: (key: string, value: string, listValue: string[]): void => {
+                this.onUpdateProperty(key, value, listValue);
+              },
+              onRemoveProperty: (key: string): void => {
+                this.onRemoveProperty(key);
+              }
+            })
+          }, (model: PropertyRowModel, index: number): string => `prop_${model.key}`)
         }
         if (this.addingProp) {
           this.newPropertyForm()
@@ -425,170 +483,6 @@ export struct NoteInfoPanel {
     this.newPropTypeIndex = 0;
   }
 
-  /** 单个属性的可交互表单行。 */
-  @Builder
-  propertyRow(property: MdProperty) {
-    Column() {
-      Row() {
-        Text(property.key)
-          .fontSize(13)
-          .fontColor($r('app.color.design_text_secondary'))
-          .layoutWeight(1)
-        SymbolGlyph($r('sys.symbol.xmark'))
-          .fontSize(12)
-          .fontColor([$r('app.color.design_text_secondary')])
-          .width(18)
-          .height(18)
-          .margin({ right: 6 })
-          .onClick(() => {
-            this.onRemoveProperty(property.key);
-          })
-        if (property.type === MdPropType.BOOLEAN) {
-          Toggle({ type: ToggleType.Switch, isOn: property.value === 'true' })
-            .selectedColor($r('app.color.design_accent'))
-            .onChange((isOn: boolean): void => {
-              this.onUpdateProperty(property.key, isOn ? 'true' : 'false', []);
-            })
-        }
-      }
-      .width('100%')
-      .alignItems(VerticalAlign.Center)
-
-      if (property.type === MdPropType.MAP) {
-        // 嵌套 map：按原始块只读展示，避免误当列表/标量编辑导致内容丢失。
-        Text(property.rawBlock)
-          .fontSize(12)
-          .fontColor($r('app.color.design_text_primary'))
-          .width('100%')
-          .margin({ top: 4 })
-          .padding({ left: 8, right: 8, top: 6, bottom: 6 })
-          .borderRadius(8)
-          .backgroundColor($r('app.color.design_elevated'))
-          .copyOption(CopyOptions.LocalDevice)
-      } else if (property.type === MdPropType.LIST) {
-        Flex({ wrap: FlexWrap.Wrap }) {
-          ForEach(property.listValue, (item: string, itemIndex: number) => {
-            Row() {
-              Text(item)
-                .fontSize(12)
-                .fontColor($r('app.color.design_text_primary'))
-              SymbolGlyph($r('sys.symbol.xmark'))
-                .fontSize(12)
-                .fontColor([$r('app.color.design_text_secondary')])
-                .width(16)
-                .height(16)
-                .margin({ left: 4 })
-                .onClick(() => {
-                  this.removeListItem(property, itemIndex);
-                })
-            }
-            .padding({ left: 8, right: 6, top: 3, bottom: 3 })
-            .borderRadius(10)
-            .backgroundColor($r('app.color.design_elevated'))
-            .margin({ right: 6, top: 6 })
-          }, (item: string, itemIndex: number): string => `pv_${property.key}_${itemIndex}`)
-        }
-        .width('100%')
-        Row() {
-          TextInput({ placeholder: $r('app.string.props_new_item'), text: this.listInput })
-            .fontSize(12)
-            .height(34)
-            .padding({ left: 10, right: 10 })
-            .borderRadius(10)
-            .layoutWeight(1)
-            .backgroundColor($r('app.color.design_elevated'))
-            .border({ width: 1, color: $r('app.color.design_stroke') })
-            .placeholderColor($r('app.color.design_text_secondary'))
-            .fontColor($r('app.color.design_text_primary'))
-            .caretColor($r('app.color.design_accent'))
-            .onChange((value: string): void => {
-              this.listInput = value;
-            })
-          Button($r('app.string.props_add'))
-            .type(ButtonType.Capsule)
-            .height(32)
-            .fontSize(12)
-            .backgroundColor($r('app.color.design_elevated'))
-            .fontColor($r('app.color.design_text_primary'))
-            .margin({ left: 6 })
-            .onClick(() => {
-              this.addListItem(property);
-            })
-        }
-        .width('100%')
-        .margin({ top: 6 })
-      } else if (property.type !== MdPropType.BOOLEAN) {
-        if (this.editingKey === property.key) {
-          Row() {
-            TextInput({ text: this.editValue })
-              .fontSize(13)
-              .height(34)
-              .padding({ left: 10, right: 10 })
-              .borderRadius(10)
-              .layoutWeight(1)
-              .backgroundColor($r('app.color.design_elevated'))
-              .border({ width: 1, color: $r('app.color.design_stroke') })
-              .fontColor($r('app.color.design_text_primary'))
-              .caretColor($r('app.color.design_accent'))
-              .onChange((value: string): void => {
-                this.editValue = value;
-              })
-              .onSubmit(() => {
-                this.commitEdit(property);
-              })
-            Text($r('app.string.props_save'))
-              .fontSize(12)
-              .fontWeight(FontWeight.Medium)
-              .fontColor($r('app.color.design_accent'))
-              .padding({ left: 8, right: 4 })
-              .onClick(() => {
-                this.commitEdit(property);
-              })
-            Text($r('app.string.dialog_cancel'))
-              .fontSize(12)
-              .fontColor($r('app.color.design_text_secondary'))
-              .padding({ left: 4 })
-              .onClick(() => {
-                this.editingKey = '';
-              })
-          }
-          .width('100%')
-          .margin({ top: 4 })
-        } else {
-          Row() {
-            Text(this.propertyValue(property))
-              .fontSize(13)
-              .fontColor($r('app.color.design_text_primary'))
-              .layoutWeight(1)
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-            if (this.isDateLike(property.value)) {
-              Text($r('app.string.props_pick_date'))
-                .fontSize(12)
-                .fontColor($r('app.color.design_accent'))
-                .padding({ left: 8, right: 8, top: 3, bottom: 3 })
-                .borderRadius(8)
-                .backgroundColor($r('app.color.design_accent_weak'))
-                .onClick(() => {
-                  this.pickDate(property);
-                })
-            }
-          }
-          .width('100%')
-          .margin({ top: 4 })
-          .onClick(() => {
-            this.editingKey = property.key;
-            this.editValue = property.value;
-          })
-        }
-      }
-    }
-    .width('100%')
-    .alignItems(HorizontalAlign.Start)
-    .padding({ top: 8, bottom: 8 })
-    .border({ width: { bottom: 1 }, color: $r('app.color.design_divider') })
-  }
-
   /** 局部关系图谱。 */
   @Builder
   graphView() {
@@ -613,40 +507,256 @@ export struct NoteInfoPanel {
     .alignItems(HorizontalAlign.Center)
     .justifyContent(FlexAlign.Center)
   }
+}
 
-  private propertyValue(property: MdProperty): string {
-    if (property.listValue.length > 0) {
-      return property.listValue.join(', ');
-    }
-    return property.value;
+/** 单个属性行独立子组件：持有各自输入草稿与编辑态，通过 PropertyRowModel.@Trace 就地刷新。 */
+@ComponentV2
+struct NotePropertyRow {
+  @Param model: PropertyRowModel = new PropertyRowModel(new MdProperty());
+  @Event onUpdateProperty: (key: string, value: string, listValue: string[]) => void =
+    (key: string, value: string, listValue: string[]): void => {};
+  @Event onRemoveProperty: (key: string) => void = (key: string): void => {};
+  @Local private editing: boolean = false;
+  @Local private editValue: string = '';
+  @Local private listInput: string = '';
+
+  @Monitor('model.generation')
+  onGenerationChanged(): void {
+    this.editing = false;
+    this.editValue = '';
+    this.listInput = '';
   }
 
-  /** 提交标量属性编辑。 */
-  private commitEdit(property: MdProperty): void {
-    this.editingKey = '';
-    this.onUpdateProperty(property.key, this.editValue, []);
+  build() {
+    Column() {
+      Row() {
+        Text(this.model.property.key)
+          .fontSize(13)
+          .fontColor($r('app.color.design_text_secondary'))
+          .layoutWeight(1)
+        SymbolGlyph($r('sys.symbol.xmark'))
+          .fontSize(12)
+          .fontColor([$r('app.color.design_text_secondary')])
+          .width(18)
+          .height(18)
+          .margin({ right: 6 })
+          .onClick(() => {
+            this.onRemoveProperty(this.model.property.key);
+          })
+        if (this.model.property.type === MdPropType.BOOLEAN) {
+          Toggle({ type: ToggleType.Switch, isOn: this.model.property.value === 'true' })
+            .selectedColor($r('app.color.design_accent'))
+            .onChange((isOn: boolean): void => {
+              const nextValue: string = isOn ? 'true' : 'false';
+              const currentValue: string = this.model.property.value === 'true' ? 'true' : 'false';
+              if (nextValue === currentValue) {
+                return;
+              }
+              this.model.property = NotePropertyRow.withScalarValue(this.model.property, nextValue);
+              this.onUpdateProperty(this.model.property.key, nextValue, []);
+            })
+        }
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+
+      if (this.model.property.type === MdPropType.MAP) {
+        // 嵌套 map：按原始块只读展示，避免误当列表/标量编辑导致内容丢失。
+        Text(this.model.property.rawBlock)
+          .fontSize(12)
+          .fontColor($r('app.color.design_text_primary'))
+          .width('100%')
+          .margin({ top: 4 })
+          .padding({ left: 8, right: 8, top: 6, bottom: 6 })
+          .borderRadius(8)
+          .backgroundColor($r('app.color.design_elevated'))
+          .copyOption(CopyOptions.LocalDevice)
+      } else if (this.model.property.type === MdPropType.LIST) {
+        Flex({ wrap: FlexWrap.Wrap }) {
+          ForEach(this.model.property.listValue, (item: string, itemIndex: number) => {
+            Row() {
+              Text(item)
+                .fontSize(12)
+                .fontColor($r('app.color.design_text_primary'))
+              SymbolGlyph($r('sys.symbol.xmark'))
+                .fontSize(12)
+                .fontColor([$r('app.color.design_text_secondary')])
+                .width(16)
+                .height(16)
+                .margin({ left: 4 })
+                .onClick(() => {
+                  this.removeListItem(itemIndex);
+                })
+            }
+            .padding({ left: 8, right: 6, top: 3, bottom: 3 })
+            .borderRadius(10)
+            .backgroundColor($r('app.color.design_elevated'))
+            .margin({ right: 6, top: 6 })
+          }, (item: string, itemIndex: number): string => `pv_${this.model.key}_${itemIndex}_${item}`)
+        }
+        .width('100%')
+        Row() {
+          TextInput({ placeholder: $r('app.string.props_new_item'), text: this.listInput })
+            .fontSize(12)
+            .height(34)
+            .padding({ left: 10, right: 10 })
+            .borderRadius(10)
+            .layoutWeight(1)
+            .backgroundColor($r('app.color.design_elevated'))
+            .border({ width: 1, color: $r('app.color.design_stroke') })
+            .placeholderColor($r('app.color.design_text_secondary'))
+            .fontColor($r('app.color.design_text_primary'))
+            .caretColor($r('app.color.design_accent'))
+            .onChange((value: string): void => {
+              this.listInput = value;
+            })
+            .onSubmit(() => {
+              this.addListItem();
+            })
+          Button($r('app.string.props_add'))
+            .type(ButtonType.Capsule)
+            .height(32)
+            .fontSize(12)
+            .backgroundColor($r('app.color.design_elevated'))
+            .fontColor($r('app.color.design_text_primary'))
+            .margin({ left: 6 })
+            .onClick(() => {
+              this.addListItem();
+            })
+        }
+        .width('100%')
+        .margin({ top: 6 })
+      } else if (this.model.property.type !== MdPropType.BOOLEAN) {
+        if (this.editing) {
+          Row() {
+            TextInput({ text: this.editValue })
+              .fontSize(13)
+              .height(34)
+              .padding({ left: 10, right: 10 })
+              .borderRadius(10)
+              .layoutWeight(1)
+              .backgroundColor($r('app.color.design_elevated'))
+              .border({ width: 1, color: $r('app.color.design_stroke') })
+              .fontColor($r('app.color.design_text_primary'))
+              .caretColor($r('app.color.design_accent'))
+              .onChange((value: string): void => {
+                this.editValue = value;
+              })
+              .onSubmit(() => {
+                this.commitEdit();
+              })
+            Text($r('app.string.props_save'))
+              .fontSize(12)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.design_accent'))
+              .padding({ left: 8, right: 4 })
+              .onClick(() => {
+                this.commitEdit();
+              })
+            Text($r('app.string.dialog_cancel'))
+              .fontSize(12)
+              .fontColor($r('app.color.design_text_secondary'))
+              .padding({ left: 4 })
+              .onClick(() => {
+                this.editing = false;
+              })
+          }
+          .width('100%')
+          .margin({ top: 4 })
+        } else {
+          Row() {
+            Text(this.propertyValue())
+              .fontSize(13)
+              .fontColor($r('app.color.design_text_primary'))
+              .layoutWeight(1)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+            if (this.isDateLike(this.model.property.value)) {
+              Text($r('app.string.props_pick_date'))
+                .fontSize(12)
+                .fontColor($r('app.color.design_accent'))
+                .padding({ left: 8, right: 8, top: 3, bottom: 3 })
+                .borderRadius(8)
+                .backgroundColor($r('app.color.design_accent_weak'))
+                .onClick(() => {
+                  this.pickDate();
+                })
+            }
+          }
+          .width('100%')
+          .margin({ top: 4 })
+          .onClick(() => {
+            this.editing = true;
+            this.editValue = this.model.property.value;
+          })
+        }
+      }
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+    .padding({ top: 8, bottom: 8 })
+    .border({ width: { bottom: 1 }, color: $r('app.color.design_divider') })
+  }
+
+  private propertyValue(): string {
+    if (this.model.property.listValue.length > 0) {
+      return this.model.property.listValue.join(', ');
+    }
+    return this.model.property.value;
+  }
+
+  /** 提交标量属性编辑（同步更新行内 @Trace 乐观状态，并上送串行写盘）。 */
+  private commitEdit(): void {
+    const nextValue: string = this.editValue;
+    this.editing = false;
+    this.model.property = NotePropertyRow.withScalarValue(this.model.property, nextValue);
+    this.onUpdateProperty(this.model.property.key, nextValue, []);
   }
 
   /** 追加列表属性项。 */
-  private addListItem(property: MdProperty): void {
+  private addListItem(): void {
     const value: string = this.listInput.trim();
     if (value.length === 0) {
       return;
     }
-    const next: string[] = property.listValue.slice();
+    const current: MdProperty = this.model.property;
+    const next: string[] = current.listValue.slice();
     next.push(value);
     this.listInput = '';
-    this.onUpdateProperty(property.key, '', next);
+    this.model.property = NotePropertyRow.withListValue(current, next);
+    this.onUpdateProperty(current.key, '', next);
   }
 
   /** 删除列表属性项。 */
-  private removeListItem(property: MdProperty, index: number): void {
-    const next: string[] = property.listValue.slice();
+  private removeListItem(index: number): void {
+    const current: MdProperty = this.model.property;
+    const next: string[] = current.listValue.slice();
     if (index < 0 || index >= next.length) {
       return;
     }
     next.splice(index, 1);
-    this.onUpdateProperty(property.key, '', next);
+    this.model.property = NotePropertyRow.withListValue(current, next);
+    this.onUpdateProperty(current.key, '', next);
+  }
+
+  private static withListValue(source: MdProperty, listValue: string[]): MdProperty {
+    const copy: MdProperty = new MdProperty();
+    copy.key = source.key;
+    copy.value = '';
+    copy.listValue = listValue;
+    copy.type = MdPropType.LIST;
+    copy.rawBlock = source.rawBlock;
+    return copy;
+  }
+
+  private static withScalarValue(source: MdProperty, value: string): MdProperty {
+    const copy: MdProperty = new MdProperty();
+    copy.key = source.key;
+    copy.value = value;
+    copy.listValue = [];
+    copy.type = source.type;
+    copy.rawBlock = source.rawBlock;
+    return copy;
   }
 
   /** 判断字符串是否为日期（YYYY-MM-DD）。 */
@@ -655,8 +765,8 @@ export struct NoteInfoPanel {
   }
 
   /** 打开日期选择器。 */
-  private pickDate(property: MdProperty): void {
-    const selected: Date = this.parseDate(property.value);
+  private pickDate(): void {
+    const selected: Date = this.parseDate(this.model.property.value);
     this.getUIContext().showDatePickerDialog({
       start: new Date(2000, 0, 1),
       end: new Date(2100, 0, 1),
@@ -665,7 +775,9 @@ export struct NoteInfoPanel {
         const month: string = value.getMonth() + 1 < 10
           ? `0${value.getMonth() + 1}` : `${value.getMonth() + 1}`;
         const day: string = value.getDate() < 10 ? `0${value.getDate()}` : `${value.getDate()}`;
-        this.onUpdateProperty(property.key, `${value.getFullYear()}-${month}-${day}`, []);
+        const formatted: string = `${value.getFullYear()}-${month}-${day}`;
+        this.model.property = NotePropertyRow.withScalarValue(this.model.property, formatted);
+        this.onUpdateProperty(this.model.property.key, formatted, []);
       }
     });
   }

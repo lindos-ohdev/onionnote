@@ -153,6 +153,8 @@ export class VaultViewModel {
   private expandedPaths: string[] = [];
   /** 笔记打开令牌：快速连续打开时旧请求据此放弃，防止竞态覆盖。 */
   private openToken: number = 0;
+  /** 属性变更串行队列：避免连续点击增删属性时读改写并发丢数据。 */
+  private propertyOpChain: Promise<void> = Promise.resolve();
   /** Dataview 查询结果缓存（key: 查询文本|当前笔记路径）。 */
   private dataViewCache: Map<string, DataViewResult> = new Map();
   /** 仓库内全部文件的相对路径（附件解析用）。 */
@@ -2986,9 +2988,41 @@ export class VaultViewModel {
     return items;
   }
 
+  /** 串行化属性修改：快照触发时的仓库/笔记/代际，防止快速连续增删与切笔记竞态丢数据。 */
+  private enqueuePropertyOp(op: () => Promise<void>): Promise<void> {
+    const run: Promise<void> = this.propertyOpChain.then(async (): Promise<void> => {
+      await op();
+    }, async (): Promise<void> => {
+      await op();
+    });
+    this.propertyOpChain = run;
+    return run;
+  }
+
+  private isSameNoteContext(vaultId: number, path: string, token: number): boolean {
+    return path.length > 0 && this.currentVault.id === vaultId &&
+      this.selectedPath === path && this.openToken === token;
+  }
+
   /** 更新笔记属性（可视化属性编辑器），回写 frontmatter 并保存。 */
-  public async updateProperty(key: string, value: string, listValue: string[]): Promise<void> {
-    const properties: MdProperty[] = await this.currentProperties();
+  public updateProperty(key: string, value: string, listValue: string[]): Promise<void> {
+    const targetVaultId: number = this.currentVault.id;
+    const targetPath: string = this.selectedPath;
+    const targetToken: number = this.openToken;
+    return this.enqueuePropertyOp(async (): Promise<void> => {
+      if (!this.isSameNoteContext(targetVaultId, targetPath, targetToken)) {
+        return;
+      }
+      await this.updatePropertySerialized(key, value, listValue, targetVaultId, targetPath, targetToken);
+    });
+  }
+
+  private async updatePropertySerialized(key: string, value: string, listValue: string[],
+    targetVaultId: number, targetPath: string, targetToken: number): Promise<void> {
+    const properties: MdProperty[] = await this.currentProperties(targetVaultId, targetPath, targetToken);
+    if (!this.isSameNoteContext(targetVaultId, targetPath, targetToken)) {
+      return;
+    }
     let target: MdProperty | null = null;
     for (const property of properties) {
       if (property.key === key) {
@@ -3008,7 +3042,7 @@ export class VaultViewModel {
         created.value = value;
       }
       properties.push(created);
-      await this.saveProperties(properties);
+      await this.saveProperties(properties, [], targetVaultId, targetPath, targetToken);
       return;
     }
     if (target.type === MdPropType.MAP) {
@@ -3022,73 +3056,110 @@ export class VaultViewModel {
     } else {
       target.value = value;
     }
-    await this.saveProperties(properties);
+    await this.saveProperties(properties, [], targetVaultId, targetPath, targetToken);
   }
 
   /** 新增属性（可视化属性编辑器）。 */
-  public async addProperty(key: string, type: MdPropType): Promise<void> {
+  public addProperty(key: string, type: MdPropType): Promise<void> {
     const trimmed: string = key.trim();
     if (trimmed.length === 0) {
-      return;
+      return Promise.resolve();
     }
-    const properties: MdProperty[] = await this.currentProperties();
-    for (const property of properties) {
-      if (property.key === trimmed) {
+    const targetVaultId: number = this.currentVault.id;
+    const targetPath: string = this.selectedPath;
+    const targetToken: number = this.openToken;
+    return this.enqueuePropertyOp(async (): Promise<void> => {
+      if (!this.isSameNoteContext(targetVaultId, targetPath, targetToken)) {
         return;
       }
-    }
-    const created: MdProperty = new MdProperty();
-    created.key = trimmed;
-    created.type = type;
-    if (type === MdPropType.LIST) {
-      created.listValue = [];
-    }
-    properties.push(created);
-    await this.saveProperties(properties);
+      const properties: MdProperty[] = await this.currentProperties(targetVaultId, targetPath, targetToken);
+      if (!this.isSameNoteContext(targetVaultId, targetPath, targetToken)) {
+        return;
+      }
+      for (const property of properties) {
+        if (property.key === trimmed) {
+          return;
+        }
+      }
+      const created: MdProperty = new MdProperty();
+      created.key = trimmed;
+      created.type = type;
+      if (type === MdPropType.LIST) {
+        created.listValue = [];
+      }
+      properties.push(created);
+      await this.saveProperties(properties, [], targetVaultId, targetPath, targetToken);
+    });
   }
 
   /** 删除属性（可视化属性编辑器），嵌套 map 块整块移除。 */
-  public async removeProperty(key: string): Promise<void> {
-    const properties: MdProperty[] = await this.currentProperties();
-    const kept: MdProperty[] = [];
-    for (const property of properties) {
-      if (property.key !== key) {
-        kept.push(property);
+  public removeProperty(key: string): Promise<void> {
+    const targetVaultId: number = this.currentVault.id;
+    const targetPath: string = this.selectedPath;
+    const targetToken: number = this.openToken;
+    return this.enqueuePropertyOp(async (): Promise<void> => {
+      if (!this.isSameNoteContext(targetVaultId, targetPath, targetToken)) {
+        return;
       }
-    }
-    await this.saveProperties(kept, [key]);
+      const properties: MdProperty[] = await this.currentProperties(targetVaultId, targetPath, targetToken);
+      if (!this.isSameNoteContext(targetVaultId, targetPath, targetToken)) {
+        return;
+      }
+      const kept: MdProperty[] = [];
+      for (const property of properties) {
+        if (property.key !== key) {
+          kept.push(property);
+        }
+      }
+      await this.saveProperties(kept, [key], targetVaultId, targetPath, targetToken);
+    });
   }
 
   /** 读取当前笔记的属性集合（副本，可修改后回写）。 */
-  private async currentProperties(): Promise<MdProperty[]> {
+  private async currentProperties(targetVaultId: number, targetPath: string,
+    targetToken: number): Promise<MdProperty[]> {
     const manager: VaultManager | null = this.manager;
-    if (manager === null || this.selectedPath.length === 0) {
+    if (manager === null || !this.isSameNoteContext(targetVaultId, targetPath, targetToken)) {
       return [];
     }
-    const content: string = await manager.readNote(this.currentVault, this.selectedPath);
+    if (this.editMode) {
+      return MarkdownParser.parse(this.draftBuffer).frontmatter.properties;
+    }
+    const content: string = await manager.readNote(this.currentVault, targetPath);
     const document: MdDocument = MarkdownParser.parse(content);
     return document.frontmatter.properties;
   }
 
   /** 把属性集合写回 frontmatter 并保存笔记。 */
-  private async saveProperties(properties: MdProperty[], removedKeys: string[] = []): Promise<void> {
+  private async saveProperties(properties: MdProperty[], removedKeys: string[],
+    targetVaultId: number, targetPath: string, targetToken: number): Promise<void> {
     const manager: VaultManager | null = this.manager;
-    if (manager === null || this.selectedPath.length === 0) {
+    if (manager === null || !this.isSameNoteContext(targetVaultId, targetPath, targetToken)) {
       return;
     }
+    const targetVault: VaultInfo = this.currentVault;
     // 编辑模式下草稿（draftBuffer）是权威内容：以草稿为 base 重建 frontmatter，
     // 防止磁盘旧正文覆盖用户未落盘的正文编辑。
     const base: string = this.editMode
       ? this.draftBuffer
-      : await manager.readNote(this.currentVault, this.selectedPath);
+      : await manager.readNote(targetVault, targetPath);
+    if (!this.isSameNoteContext(targetVaultId, targetPath, targetToken)) {
+      return;
+    }
     const next: string = FrontmatterSerializer.rebuild(base, properties, removedKeys);
-    await manager.writeNote(this.currentVault, this.selectedPath, next);
+    await manager.writeNote(targetVault, targetPath, next);
+    if (!this.isSameNoteContext(targetVaultId, targetPath, targetToken)) {
+      return;
+    }
     this.noteContent = next;
     this.document = MarkdownParser.parse(next);
     if (this.editMode) {
       this.draftBuffer = next;
     }
-    await manager.refreshNote(this.currentVault, this.selectedPath);
+    await manager.refreshNote(targetVault, targetPath);
+    if (!this.isSameNoteContext(targetVaultId, targetPath, targetToken)) {
+      return;
+    }
     await this.reindexCurrentNote();
     await this.refreshNoteInfo();
     await this.refreshSecondaryIfOpen();
