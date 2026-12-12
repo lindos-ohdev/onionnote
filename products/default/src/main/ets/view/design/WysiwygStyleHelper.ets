@@ -3,10 +3,12 @@ import {
   CodeHighlighter,
   CodeToken,
   CodeTokenKind,
+  HrLineMetrics,
   WysiwygBlockKind,
   WysiwygInline,
   WysiwygParagraph,
-  WysiwygSpanKind
+  WysiwygSpanKind,
+  WysiwygTriggers
 } from '@ohos/markdown';
 import { DesignPalette } from '../../viewmodel/DesignPalette';
 import { WysiwygMarginCache } from './WysiwygMarginCache';
@@ -45,6 +47,23 @@ export class DecodedSpanUrl {
   kind: WysiwygSpanKind = WysiwygSpanKind.PLAIN;
   target: string = '';
   originalDisplay: string = '';
+}
+
+/** 所见即所得编辑器排版配置（字号、行高倍率、段距倍率、字距、正文字体、可用行宽）。 */
+export class WysiwygTypography {
+  fontSize: number = 15;
+  lineHeightScale: number = 1.6;
+  paragraphSpacingScale: number = 1.0;
+  letterSpacing: number = 0;
+  proseFontFamily: string = 'HarmonyOS Sans';
+  contentWidthVp: number = 320;
+
+  public static fromFontSize(fontSize: number, contentWidthVp: number = 320): WysiwygTypography {
+    const t: WysiwygTypography = new WysiwygTypography();
+    t.fontSize = fontSize;
+    t.contentWidthVp = contentWidthVp;
+    return t;
+  }
 }
 
 /**
@@ -110,12 +129,29 @@ export class WysiwygStyleHelper {
     return baseFontSize + 1;
   }
 
-  /** 按段落元数据生成默认段落样式（前导图形边距 + 段落间距）。 */
+  /** 水平分隔符适应宽度排版：按可用内容宽计算字号与负字距，确保 20 个 `─` 永不折行且连成一体。 */
+  public static buildHrTextStyle(typo: WysiwygTypography): RichEditorTextStyle {
+    const metrics: HrLineMetrics = WysiwygTriggers.computeHrMetrics(
+      typo.fontSize, typo.contentWidthVp);
+    return {
+      fontSize: metrics.fontSize,
+      lineHeight: metrics.fontSize + 4,
+      letterSpacing: metrics.letterSpacing,
+      fontWeight: FontWeight.Normal,
+      fontStyle: FontStyle.Normal,
+      fontFamily: 'HarmonyOS Sans',
+      fontColor: $r('app.color.design_divider'),
+      decoration: { type: TextDecorationType.None }
+    };
+  }
+
+  /** 按段落元数据生成默认段落样式（前导图形边距 + 区分紧凑换行/空行分段的段落间距）。 */
   public static buildParagraphStyle(meta: WysiwygParagraph, margins: WysiwygMarginCache,
     mgr: resourceManager.ResourceManager | null, baseFontSize: number,
-    spacingOverride: number = -1): RichEditorParagraphStyle {
+    spacingOverride: number = -1, paragraphSpacingScale: number = 1.0): RichEditorParagraphStyle {
     const placeholder: LeadingMarginPlaceholder | undefined = margins.getPlaceholder(
       mgr, meta.kind, meta.indent, meta.ordinal, meta.orderedDelimiter, meta.checked, baseFontSize);
+    const safeScale: number = Math.max(0.5, Math.min(2.0, paragraphSpacingScale));
     const compact: boolean = meta.kind === WysiwygBlockKind.CODE ||
       meta.kind === WysiwygBlockKind.MATH ||
       meta.kind === WysiwygBlockKind.HTML;
@@ -124,7 +160,7 @@ export class WysiwygStyleHelper {
       meta.kind === WysiwygBlockKind.TASK ||
       meta.kind === WysiwygBlockKind.QUOTE ||
       meta.kind === WysiwygBlockKind.CALLOUT;
-    let spacing: number = 8;
+    let spacing: number = Math.round(12 * safeScale);
     if (spacingOverride >= 0) {
       spacing = spacingOverride;
     } else if (compact) {
@@ -132,9 +168,12 @@ export class WysiwygStyleHelper {
     } else if (isListOrQuote) {
       spacing = 4;
     } else if (meta.kind === WysiwygBlockKind.HEADING) {
-      spacing = 10;
+      spacing = meta.tightBreakAfter ? Math.round(6 * safeScale) : Math.round(12 * safeScale);
     } else if (meta.kind === WysiwygBlockKind.HR) {
-      spacing = 10;
+      spacing = Math.round(12 * safeScale);
+    } else if (meta.inlines.length > 0 && meta.tightBreakAfter) {
+      // 单换行紧密续段使用紧凑间距，使 `\n\n` 空行段落间距清晰可辨。
+      spacing = Math.round(3 * safeScale);
     }
     return {
       textAlign: meta.kind === WysiwygBlockKind.HR ? TextAlign.Center : TextAlign.Start,
@@ -146,13 +185,21 @@ export class WysiwygStyleHelper {
 
   /** 构造某个段落在新输入时的默认 RichEditorTextStyle。 */
   public static buildDefaultTextStyle(meta: WysiwygParagraph, baseFontSize: number,
-    colors: WysiwygThemeColors): RichEditorTextStyle {
+    colors: WysiwygThemeColors, typo?: WysiwygTypography): RichEditorTextStyle {
+    const activeTypo: WysiwygTypography = typo !== undefined
+      ? typo : WysiwygTypography.fromFontSize(baseFontSize);
+    const safeLineScale: number = Math.max(1.2, Math.min(2.4, activeTypo.lineHeightScale));
+    const fontFam: string = activeTypo.proseFontFamily.length > 0
+      ? activeTypo.proseFontFamily : 'HarmonyOS Sans';
     if (meta.kind === WysiwygBlockKind.HEADING) {
+      const hSize: number = WysiwygStyleHelper.headingFontSize(meta.level, baseFontSize);
       return {
-        fontSize: WysiwygStyleHelper.headingFontSize(meta.level, baseFontSize),
+        fontSize: hSize,
+        lineHeight: Math.round(hSize * Math.min(1.8, safeLineScale)),
+        letterSpacing: activeTypo.letterSpacing,
         fontWeight: FontWeight.Bold,
         fontStyle: FontStyle.Normal,
-        fontFamily: 'HarmonyOS Sans',
+        fontFamily: fontFam,
         fontColor: meta.level >= 6
           ? $r('app.color.design_text_secondary')
           : $r('app.color.design_text_primary'),
@@ -161,8 +208,11 @@ export class WysiwygStyleHelper {
     }
     if (meta.kind === WysiwygBlockKind.CODE ||
       meta.kind === WysiwygBlockKind.MATH || meta.kind === WysiwygBlockKind.HTML) {
+      const monoSize: number = Math.max(12, baseFontSize - 1);
       return {
-        fontSize: Math.max(12, baseFontSize - 1),
+        fontSize: monoSize,
+        lineHeight: Math.round(monoSize * Math.min(1.5, safeLineScale)),
+        letterSpacing: 0,
         fontWeight: FontWeight.Normal,
         fontStyle: FontStyle.Normal,
         fontFamily: 'monospace',
@@ -174,21 +224,17 @@ export class WysiwygStyleHelper {
       };
     }
     if (meta.kind === WysiwygBlockKind.HR) {
-      return {
-        fontSize: baseFontSize,
-        fontWeight: FontWeight.Normal,
-        fontStyle: FontStyle.Normal,
-        fontFamily: 'HarmonyOS Sans',
-        fontColor: $r('app.color.design_divider'),
-        decoration: { type: TextDecorationType.None }
-      };
+      return WysiwygStyleHelper.buildHrTextStyle(activeTypo);
     }
     if (meta.kind === WysiwygBlockKind.EMBED) {
+      const embSize: number = Math.max(13, baseFontSize - 1);
       return {
-        fontSize: Math.max(13, baseFontSize - 1),
+        fontSize: embSize,
+        lineHeight: Math.round(embSize * safeLineScale),
+        letterSpacing: activeTypo.letterSpacing,
         fontWeight: FontWeight.Medium,
         fontStyle: FontStyle.Normal,
-        fontFamily: 'HarmonyOS Sans',
+        fontFamily: fontFam,
         fontColor: $r('app.color.design_accent'),
         textBackgroundStyle: { color: $r('app.color.design_accent_weak'), radius: 6 },
         decoration: { type: TextDecorationType.None }
@@ -197,9 +243,11 @@ export class WysiwygStyleHelper {
     if (meta.kind === WysiwygBlockKind.TASK && meta.checked) {
       return {
         fontSize: baseFontSize,
+        lineHeight: Math.round(baseFontSize * safeLineScale),
+        letterSpacing: activeTypo.letterSpacing,
         fontWeight: FontWeight.Normal,
         fontStyle: FontStyle.Normal,
-        fontFamily: 'HarmonyOS Sans',
+        fontFamily: fontFam,
         fontColor: $r('app.color.design_text_secondary'),
         decoration: { type: TextDecorationType.LineThrough, color: $r('app.color.design_text_secondary') }
       };
@@ -207,9 +255,11 @@ export class WysiwygStyleHelper {
     if (meta.kind === WysiwygBlockKind.QUOTE || meta.kind === WysiwygBlockKind.CALLOUT) {
       return {
         fontSize: baseFontSize,
+        lineHeight: Math.round(baseFontSize * safeLineScale),
+        letterSpacing: activeTypo.letterSpacing,
         fontWeight: meta.kind === WysiwygBlockKind.CALLOUT ? FontWeight.Medium : FontWeight.Normal,
         fontStyle: FontStyle.Normal,
-        fontFamily: 'HarmonyOS Sans',
+        fontFamily: fontFam,
         fontColor: meta.kind === WysiwygBlockKind.CALLOUT
           ? $r('app.color.design_text_primary') : $r('app.color.design_text_secondary'),
         decoration: { type: TextDecorationType.None }
@@ -217,9 +267,11 @@ export class WysiwygStyleHelper {
     }
     return {
       fontSize: baseFontSize,
+      lineHeight: Math.round(baseFontSize * safeLineScale),
+      letterSpacing: activeTypo.letterSpacing,
       fontWeight: FontWeight.Normal,
       fontStyle: FontStyle.Normal,
-      fontFamily: 'HarmonyOS Sans',
+      fontFamily: fontFam,
       fontColor: $r('app.color.design_text_primary'),
       decoration: { type: TextDecorationType.None }
     };
@@ -227,7 +279,15 @@ export class WysiwygStyleHelper {
 
   /** 为单个 WysiwygInline 生成写入 RichEditor 的文本样式。 */
   public static buildInlineTextStyle(meta: WysiwygParagraph, inline: WysiwygInline,
-    baseFontSize: number, colors: WysiwygThemeColors): RichEditorTextStyle {
+    baseFontSize: number, colors: WysiwygThemeColors, typo?: WysiwygTypography): RichEditorTextStyle {
+    const activeTypo: WysiwygTypography = typo !== undefined
+      ? typo : WysiwygTypography.fromFontSize(baseFontSize);
+    if (meta.kind === WysiwygBlockKind.HR) {
+      return WysiwygStyleHelper.buildHrTextStyle(activeTypo);
+    }
+    const safeLineScale: number = Math.max(1.2, Math.min(2.4, activeTypo.lineHeightScale));
+    const fontFam: string = activeTypo.proseFontFamily.length > 0
+      ? activeTypo.proseFontFamily : 'HarmonyOS Sans';
     const isHeading: boolean = meta.kind === WysiwygBlockKind.HEADING;
     const isCheckedTask: boolean = meta.kind === WysiwygBlockKind.TASK && meta.checked;
     const baseSize: number = isHeading
@@ -248,8 +308,6 @@ export class WysiwygStyleHelper {
       fontColor = $r('app.color.design_text_secondary');
     } else if (meta.kind === WysiwygBlockKind.HEADING && meta.level >= 6) {
       fontColor = $r('app.color.design_text_secondary');
-    } else if (meta.kind === WysiwygBlockKind.HR) {
-      fontColor = $r('app.color.design_divider');
     }
 
     let bg: TextBackgroundStyle | undefined = undefined;
@@ -269,11 +327,14 @@ export class WysiwygStyleHelper {
       decColor = $r('app.color.design_accent');
     }
 
+    const effSize: number = (inline.code || isMath) && !isHeading ? Math.max(12, baseSize - 1) : baseSize;
     return {
-      fontSize: (inline.code || isMath) && !isHeading ? Math.max(12, baseSize - 1) : baseSize,
+      fontSize: effSize,
+      lineHeight: Math.round(effSize * (isHeading ? Math.min(1.8, safeLineScale) : safeLineScale)),
+      letterSpacing: inline.code || isMath ? 0 : activeTypo.letterSpacing,
       fontWeight: isHeading || inline.bold ? FontWeight.Bold : FontWeight.Normal,
       fontStyle: inline.italic ? FontStyle.Italic : FontStyle.Normal,
-      fontFamily: inline.code || isMath ? 'monospace' : 'HarmonyOS Sans',
+      fontFamily: inline.code || isMath ? 'monospace' : fontFam,
       fontColor: fontColor,
       textBackgroundStyle: bg,
       decoration: { type: decType, color: decColor }
@@ -282,7 +343,7 @@ export class WysiwygStyleHelper {
 
   /** 把语法高亮 Token 转为代码块行样式。 */
   public static buildCodeTokenStyle(token: CodeToken, baseFontSize: number,
-    colors: WysiwygThemeColors): RichEditorTextStyle {
+    colors: WysiwygThemeColors, lineHeightScale: number = 1.6): RichEditorTextStyle {
     let color: ResourceColor = $r('app.color.design_text_primary');
     if (token.kind === CodeTokenKind.KEYWORD) {
       color = colors.kwColor;
@@ -295,8 +356,11 @@ export class WysiwygStyleHelper {
     } else if (token.kind === CodeTokenKind.TYPE) {
       color = colors.typeColor;
     }
+    const monoSize: number = Math.max(12, baseFontSize - 1);
     return {
-      fontSize: Math.max(12, baseFontSize - 1),
+      fontSize: monoSize,
+      lineHeight: Math.round(monoSize * Math.max(1.2, Math.min(1.5, lineHeightScale))),
+      letterSpacing: 0,
       fontWeight: FontWeight.Normal,
       fontStyle: FontStyle.Normal,
       fontFamily: 'monospace',

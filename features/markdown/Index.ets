@@ -23,4 +23,5 @@ export { WysiwygBlockKind, WysiwygDocument, WysiwygInline, WysiwygParagraph,
   WysiwygSpanKind } from './src/main/ets/editor/WysiwygModel';
 export { WysiwygCodec } from './src/main/ets/editor/WysiwygCodec';
 export { WysiwygTableAlign, WysiwygTableCodec, WysiwygTableData } from './src/main/ets/editor/WysiwygTableCodec';
-export { BlockTriggerResult, InlineTriggerResult, WysiwygTriggers } from './src/main/ets/editor/WysiwygTriggers';
+export { BlockTriggerResult, HrLineMetrics, InlineTriggerResult, WysiwygTriggers }
+  from './src/main/ets/editor/WysiwygTriggers';

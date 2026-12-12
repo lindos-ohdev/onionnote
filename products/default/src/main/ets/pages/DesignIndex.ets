@@ -462,6 +462,11 @@ struct DesignIndex {
         LOG.error(`refresh after sync failed: ${error.message}`);
       });
     };
+    this.syncVm.onSyncSuccessNotice = (vaultId: number, message: string): void => {
+      if (vaultId === this.vm.currentVault.id) {
+        this.toast(message);
+      }
+    };
     this.syncVm.onNeedsConfirm = (vaultId: number): void => {
       if (vaultId !== this.vm.currentVault.id) {
         return;

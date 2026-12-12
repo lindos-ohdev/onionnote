@@ -65,6 +65,7 @@ export class SyncViewModel {
   @Trace caCertPath: string = '';
   @Trace skipCertVerify: boolean = false;
   @Trace autoSync: boolean = false;
+  @Trace syncSuccessToast: boolean = true;
   @Trace configured: boolean = false;
   @Trace status: SyncStatus = new SyncStatus();
   @Trace conflicts: SyncConflict[] = [];
@@ -83,6 +84,7 @@ export class SyncViewModel {
   private bindSeq: number = 0;
   private static readonly STORE: string = 'onionnote_sync';
   private static readonly MIGRATED_KEY: string = 'perVaultMigrated';
+  private static readonly SYNC_SUCCESS_TOAST_KEY: string = 'syncSuccessToast';
   private static readonly EDIT_DEBOUNCE_MS: number = 1500;
   private static readonly PASSIVE_COOLDOWN_MS: number = 20000;
   private static readonly SILENT_RETRY_MS: number = 8000;
@@ -103,6 +105,8 @@ export class SyncViewModel {
 
   /** 同步完成后回调（携带所属仓库 ID，界面层须校验是否仍为当前仓库）。 */
   public onSyncComplete: ((vaultId: number) => void) | null = null;
+  /** 同步成功轻提示回调（仅在开关开启且手动同步或发生文件变更时触发）。 */
+  public onSyncSuccessNotice: ((vaultId: number, message: string) => void) | null = null;
   /** 同步触发安全闸门暂停时回调（携带所属仓库 ID）。 */
   public onNeedsConfirm: ((vaultId: number, plan: SyncPlanSummary) => void) | null = null;
   /** 同步失败（关键问题）回调（携带所属仓库 ID）。 */
@@ -110,9 +114,32 @@ export class SyncViewModel {
   /** 出现新的未处理冲突回调（携带所属仓库 ID）。 */
   public onNewConflicts: ((vaultId: number, count: number) => void) | null = null;
 
-  /** 初始化上下文（配置按仓库绑定时按需加载）。 */
+  /** 初始化上下文（配置按仓库绑定时按需加载，同时恢复同步成功提示偏好）。 */
   public async init(context: common.Context): Promise<void> {
     this.context = context;
+    try {
+      const store: preferences.Preferences = await preferences.getPreferences(context, SyncViewModel.STORE);
+      const val: preferences.ValueType = await store.get(SyncViewModel.SYNC_SUCCESS_TOAST_KEY, true);
+      if (typeof val === 'boolean') {
+        this.syncSuccessToast = val;
+      }
+    } catch (_err) {
+    }
+  }
+
+  /** 更新同步完成提示开关并持久化。 */
+  public async setSyncSuccessToast(enabled: boolean): Promise<void> {
+    this.syncSuccessToast = enabled;
+    const context: common.Context | null = this.context;
+    if (context === null) {
+      return;
+    }
+    try {
+      const store: preferences.Preferences = await preferences.getPreferences(context, SyncViewModel.STORE);
+      await store.put(SyncViewModel.SYNC_SUCCESS_TOAST_KEY, enabled);
+      await store.flush();
+    } catch (_err) {
+    }
   }
 
   /** 判断指定仓库是否已配置 WebDAV 同步。 */
@@ -416,6 +443,16 @@ export class SyncViewModel {
         session.status.pendingTrashed > 0 || session.conflicts.length > 0 ||
         session.status.bookmarksUpdated)) {
         this.onSyncComplete(vault.id);
+      }
+      const hasChanges: boolean = session.status.pendingUploads > 0 ||
+        session.status.pendingDownloads > 0 || session.status.pendingTrashed > 0 ||
+        session.status.bookmarksUpdated;
+      if (session.status.state === SyncState.SUCCESS && this.syncSuccessToast &&
+        this.onSyncSuccessNotice !== null && (userInitiated || hasChanges)) {
+        const msg: string = this.formatSuccessStatus(session.status);
+        if (msg.length > 0) {
+          this.onSyncSuccessNotice(vault.id, msg);
+        }
       }
       if (!userInitiated && session.status.state === SyncState.FAILED &&
         config.autoSync && !SyncViewModel.isAuthOrConfigError(session.status.message) &&
@@ -826,13 +863,7 @@ export class SyncViewModel {
       return this.resText($r('app.string.sync_status_paused'));
     }
     if (this.status.state === SyncState.SUCCESS) {
-      if (this.status.pendingTrashed > 0 || this.status.skippedRemoteDeletes > 0) {
-        return this.resText($r('app.string.sync_status_success_detail'),
-          this.status.pendingUploads, this.status.pendingDownloads,
-          this.status.pendingTrashed, this.status.skippedRemoteDeletes);
-      }
-      return this.resText($r('app.string.sync_status_success'), this.status.pendingUploads,
-        this.status.pendingDownloads);
+      return this.formatSuccessStatus(this.status);
     }
     if (this.status.state === SyncState.CONFLICT) {
       return this.resText($r('app.string.sync_status_conflict'), this.conflicts.length);
@@ -843,6 +874,14 @@ export class SyncViewModel {
         this.resText($r('app.string.sync_status_failed_plain'));
     }
     return this.resText($r('app.string.sync_status_idle'));
+  }
+
+  private formatSuccessStatus(st: SyncStatus): string {
+    if (st.pendingTrashed > 0 || st.skippedRemoteDeletes > 0) {
+      return this.resText($r('app.string.sync_status_success_detail'),
+        st.pendingUploads, st.pendingDownloads, st.pendingTrashed, st.skippedRemoteDeletes);
+    }
+    return this.resText($r('app.string.sync_status_success'), st.pendingUploads, st.pendingDownloads);
   }
 
   private resText(resource: Resource, ...args: Array<string | number>): string {

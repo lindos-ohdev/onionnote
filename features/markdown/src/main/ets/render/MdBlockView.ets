@@ -27,6 +27,10 @@ export struct MdBlockView {
   private static readonly MAX_EMBED_DEPTH: number = 2;
   @Param block: MdBlock = new MdBlock();
   @Param fontSize: number = 16;
+  @Param lineHeightScale: number = 1.6;
+  @Param paragraphSpacingScale: number = 1.0;
+  @Param letterSpacing: number = 0;
+  @Param proseFontFamily: string = 'HarmonyOS Sans';
   /** 与上一块之间的塌陷顶部间距（由 MdBlockSpacing 计算传入）。 */
   @Param topGap: number = 0;
   /** 嵌入深度：0 表示顶层文档。 */
@@ -168,6 +172,9 @@ export struct MdBlockView {
         MdInlineText({
           segments: MdInlineFlattener.flatten(this.block.inlines),
           fontSize: this.fontSize,
+          lineHeightScale: this.lineHeightScale,
+          letterSpacing: this.letterSpacing,
+          proseFontFamily: this.proseFontFamily,
           onOpenLink: (target: string, kind: string): void => {
             this.onOpenLink(target, kind);
           },
@@ -244,6 +251,9 @@ export struct MdBlockView {
       MdInlineText({
         segments: MdInlineFlattener.flatten(this.block.inlines),
         fontSize: this.headingFontSize(),
+        lineHeightScale: this.lineHeightScale,
+        letterSpacing: this.letterSpacing,
+        proseFontFamily: this.proseFontFamily,
         onOpenLink: (target: string, kind: string): void => {
           this.onOpenLink(target, kind);
         },
@@ -299,6 +309,9 @@ export struct MdBlockView {
           MdInlineText({
             segments: MdInlineFlattener.flatten(item.inlines),
             fontSize: this.fontSize,
+            lineHeightScale: this.lineHeightScale,
+            letterSpacing: this.letterSpacing,
+            proseFontFamily: this.proseFontFamily,
             onOpenLink: (target: string, kind: string): void => {
               this.onOpenLink(target, kind);
             },
@@ -543,6 +556,9 @@ export struct MdBlockView {
             MdInlineText({
               segments: MdInlineFlattener.flatten(task.item.inlines),
               fontSize: this.fontSize,
+              lineHeightScale: this.lineHeightScale,
+              letterSpacing: this.letterSpacing,
+              proseFontFamily: this.proseFontFamily,
               onOpenLink: (target: string, kind: string): void => {
                 this.onOpenLink(target, kind);
               },
@@ -599,6 +615,9 @@ export struct MdBlockView {
             MdInlineText({
               segments: MdInlineFlattener.flatten(this.inlineParser.parse(col)),
               fontSize: this.fontSize,
+              lineHeightScale: this.lineHeightScale,
+              letterSpacing: this.letterSpacing,
+              proseFontFamily: this.proseFontFamily,
               textAlignment: TextAlign.Center,
               forceBold: true,
               onOpenLink: (target: string, kind: string): void => {
@@ -631,6 +650,9 @@ export struct MdBlockView {
             MdInlineText({
               segments: MdInlineFlattener.flatten(this.inlineParser.parse(cell)),
               fontSize: this.fontSize,
+              lineHeightScale: this.lineHeightScale,
+              letterSpacing: this.letterSpacing,
+              proseFontFamily: this.proseFontFamily,
               textAlignment: TextAlign.Start,
               onOpenLink: (target: string, kind: string): void => {
                 this.onOpenLink(target, kind);
@@ -675,6 +697,9 @@ export struct MdBlockView {
         MdInlineText({
           segments: MdInlineFlattener.flatten(this.inlineParser.parse(item)),
           fontSize: this.fontSize,
+          lineHeightScale: this.lineHeightScale,
+          letterSpacing: this.letterSpacing,
+          proseFontFamily: this.proseFontFamily,
           onOpenLink: (target: string, kind: string): void => {
             this.onOpenLink(target, kind);
           },
@@ -740,6 +765,9 @@ export struct MdBlockView {
         MdInlineText({
           segments: MdInlineFlattener.flatten(this.block.inlines),
           fontSize: this.fontSize,
+          lineHeightScale: this.lineHeightScale,
+          letterSpacing: this.letterSpacing,
+          proseFontFamily: this.proseFontFamily,
           onOpenLink: (target: string, kind: string): void => {
             this.onOpenLink(target, kind);
           },
@@ -798,6 +826,9 @@ export struct MdBlockView {
         MdInlineText({
           segments: MdInlineFlattener.flatten(this.block.inlines),
           fontSize: this.fontSize,
+          lineHeightScale: this.lineHeightScale,
+          letterSpacing: this.letterSpacing,
+          proseFontFamily: this.proseFontFamily,
           onOpenLink: (target: string, kind: string): void => {
             this.onOpenLink(target, kind);
           },
@@ -871,6 +902,9 @@ export struct MdBlockView {
             MdInlineText({
               segments: MdInlineFlattener.flatten(this.inlineParser.parse(header)),
               fontSize: this.fontSize,
+              lineHeightScale: this.lineHeightScale,
+              letterSpacing: this.letterSpacing,
+              proseFontFamily: this.proseFontFamily,
               textAlignment: this.cellAlign(index),
               forceBold: true,
               onOpenLink: (target: string, kind: string): void => {
@@ -903,6 +937,9 @@ export struct MdBlockView {
               MdInlineText({
                 segments: MdInlineFlattener.flatten(this.inlineParser.parse(cell)),
                 fontSize: this.fontSize,
+                lineHeightScale: this.lineHeightScale,
+                letterSpacing: this.letterSpacing,
+                proseFontFamily: this.proseFontFamily,
                 textAlignment: this.cellAlign(cellIndex),
                 onOpenLink: (target: string, kind: string): void => {
                   this.onOpenLink(target, kind);
@@ -975,15 +1012,29 @@ export struct MdBlockView {
   imageView() {
     Column() {
       if (this.assetUri.length > 0) {
-        Image(this.assetUri)
-          .width(this.imageWidth())
-          .objectFit(ImageFit.Contain)
-          .borderRadius(8)
-          .onClick(() => {
-            if (this.assetUri.length > 0) {
-              this.onPreviewImage(this.assetUri);
-            }
-          })
+        if (this.isRemoteAsset() && this.block.imageWidth <= 0) {
+          // 远程图片未指定宽度：按自然尺寸渲染（shields.io 徽章等小图不放大），仅封顶容器宽。
+          Image(this.assetUri)
+            .constraintSize({ maxWidth: '100%' })
+            .objectFit(ImageFit.Contain)
+            .borderRadius(8)
+            .onClick(() => {
+              if (this.assetUri.length > 0) {
+                this.onPreviewImage(this.assetUri);
+              }
+            })
+        } else {
+          Image(this.assetUri)
+            .width(this.block.imageWidth > 0 ? this.block.imageWidth : '100%')
+            .constraintSize({ maxWidth: '100%' })
+            .objectFit(ImageFit.Contain)
+            .borderRadius(8)
+            .onClick(() => {
+              if (this.assetUri.length > 0) {
+                this.onPreviewImage(this.assetUri);
+              }
+            })
+        }
       } else {
         Text($r('app.string.md_image_missing'))
           .fontSize(this.fontSize - 2)
@@ -999,6 +1050,11 @@ export struct MdBlockView {
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
+  }
+
+  /** 图片资源是否为远程网络 URI。 */
+  private isRemoteAsset(): boolean {
+    return this.assetUri.startsWith('http://') || this.assetUri.startsWith('https://');
   }
 
   /** 附件卡片（![[报告.pdf]] 等）：显示附件名，点击调用系统查看器打开。 */
@@ -1057,8 +1113,13 @@ export struct MdBlockView {
           MdBlockView({
             block: block,
             fontSize: this.fontSize,
+            lineHeightScale: this.lineHeightScale,
+            paragraphSpacingScale: this.paragraphSpacingScale,
+            letterSpacing: this.letterSpacing,
+            proseFontFamily: this.proseFontFamily,
             topGap: MdBlockSpacing.topGap(
-              index > 0 ? this.embedBlocks[index - 1] : null, block, this.fontSize, false),
+              index > 0 ? this.embedBlocks[index - 1] : null, block, this.fontSize, false,
+              this.paragraphSpacingScale),
             embedDepth: this.embedDepth + 1,
             onOpenLink: (target: string, kind: string): void => {
               this.onOpenLink(target, kind);
@@ -1101,14 +1162,6 @@ export struct MdBlockView {
 
   private pureBreakCount(): number {
     return MdBlockSpacing.pureBreakCount(this.block.rawContent);
-  }
-
-  /** 图片宽度：指定像素宽度时按像素，否则撑满容器。 */
-  private imageWidth(): Length {
-    if (this.block.imageWidth > 0) {
-      return this.block.imageWidth;
-    }
-    return '100%';
   }
 
   private htmlHeight(): number {

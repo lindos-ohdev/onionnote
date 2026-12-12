@@ -454,6 +454,19 @@ export class BlockParser {
     }
     block.target = target;
     block.alt = alias;
+    // 远程目标（http/https）：媒体语法本身已声明图片意图，Obsidian 同样不按扩展名拦截；
+    // shields.io 等徽章 URL 常带查询串甚至无扩展名，按扩展名判定会误入 EMBED 渲染成空块。
+    if (target.startsWith('http://') || target.startsWith('https://')) {
+      block.type = MdBlockType.IMAGE;
+      if (alias.length > 0) {
+        const width: number = Number(alias);
+        if (!Number.isNaN(width) && width > 0) {
+          block.imageWidth = width;
+          block.alt = '';
+        }
+      }
+      return block;
+    }
     if (BlockParser.isAttachmentTarget(target)) {
       block.type = MdBlockType.ATTACHMENT;
       return block;
@@ -474,14 +487,18 @@ export class BlockParser {
     return block;
   }
 
-  /** 目标是否为图片（按扩展名判定）。行内图片渲染（flattener）复用。 */
+  /** 目标是否为图片（按扩展名判定，先剥查询串与锚点，`x.png?v=2` 也能命中）。行内图片渲染（flattener）复用。 */
   public static isImageTarget(target: string): boolean {
     const lower: string = target.toLowerCase();
-    const index: number = lower.lastIndexOf('.');
+    const hash: number = lower.indexOf('#');
+    const withoutHash: string = hash >= 0 ? lower.substring(0, hash) : lower;
+    const query: number = withoutHash.indexOf('?');
+    const clean: string = query >= 0 ? withoutHash.substring(0, query) : withoutHash;
+    const index: number = clean.lastIndexOf('.');
     if (index < 0) {
       return false;
     }
-    const ext: string = lower.substring(index + 1);
+    const ext: string = clean.substring(index + 1);
     return ext === 'png' || ext === 'jpg' || ext === 'jpeg' || ext === 'gif' ||
       ext === 'webp' || ext === 'bmp' || ext === 'svg';
   }

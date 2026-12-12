@@ -445,6 +445,18 @@
       "value": "另存失败"
     },
     {
+      "name": "msg_note_copied",
+      "value": "已复制笔记全文"
+    },
+    {
+      "name": "msg_copy_note_failed",
+      "value": "复制失败"
+    },
+    {
+      "name": "action_copy_all",
+      "value": "复制全文"
+    },
+    {
       "name": "action_share_note",
       "value": "分享"
     },
@@ -1745,6 +1757,14 @@
       "value": "阅读态双击正文区域直接进入编辑模式"
     },
     {
+      "name": "settings_load_remote_images",
+      "value": "加载远程图片"
+    },
+    {
+      "name": "settings_load_remote_images_desc",
+      "value": "显示笔记中引用的网络图片（图床、徽章等），关闭后不联网加载"
+    },
+    {
       "name": "design_more_section_create",
       "value": "快捷创作"
     },
@@ -1799,6 +1819,78 @@
     {
       "name": "settings_editor_interaction_section",
       "value": "阅读与编辑交互"
+    },
+    {
+      "name": "settings_line_height",
+      "value": "正文行高"
+    },
+    {
+      "name": "settings_paragraph_spacing",
+      "value": "段落间距"
+    },
+    {
+      "name": "settings_letter_spacing",
+      "value": "字符间距"
+    },
+    {
+      "name": "settings_custom_font",
+      "value": "正文字体"
+    },
+    {
+      "name": "settings_custom_font_default",
+      "value": "系统默认（HarmonyOS Sans）"
+    },
+    {
+      "name": "settings_custom_font_pick",
+      "value": "导入字体"
+    },
+    {
+      "name": "settings_custom_font_reset",
+      "value": "恢复默认"
+    },
+    {
+      "name": "settings_custom_font_imported",
+      "value": "已启用自定义字体"
+    },
+    {
+      "name": "settings_custom_font_failed",
+      "value": "字体导入失败，仅支持 .ttf / .otf / .ttc"
+    },
+    {
+      "name": "settings_font_preview_second_para",
+      "value": "第二段预览：行高、字距与段落间距实时生效。"
+    },
+    {
+      "name": "settings_daily_note_location",
+      "value": "日记默认保存目录"
+    },
+    {
+      "name": "settings_daily_note_folder_placeholder",
+      "value": "例如 日记 或 Daily Notes（留空存根目录）"
+    },
+    {
+      "name": "settings_daily_note_monthly",
+      "value": "按年月子目录存放"
+    },
+    {
+      "name": "settings_daily_note_monthly_desc",
+      "value": "开启后存至「目录/YYYY-MM/YYYY-MM-DD.md」，关闭则直接放在该目录下"
+    },
+    {
+      "name": "settings_daily_note_saved",
+      "value": "日记目录设置已保存"
+    },
+    {
+      "name": "settings_daily_note_root",
+      "value": "根目录"
+    },
+    {
+      "name": "sync_toast_enabled",
+      "value": "同步完成轻提示"
+    },
+    {
+      "name": "sync_toast_desc",
+      "value": "手动同步或有文件变更完成时弹出简要结果（无变更后台静默）"
     }
   ]
 }

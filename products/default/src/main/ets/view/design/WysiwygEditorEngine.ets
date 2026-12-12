@@ -22,7 +22,8 @@ import {
   DecodedSpanUrl,
   WysiwygImageRecord,
   WysiwygStyleHelper,
-  WysiwygThemeColors
+  WysiwygThemeColors,
+  WysiwygTypography
 } from './WysiwygStyleHelper';
 import { RenderedTableImage, WysiwygTableRenderer } from './WysiwygTableRenderer';
 
@@ -90,6 +91,10 @@ export class WysiwygEditorEngine {
   private resMgr: resourceManager.ResourceManager | null = null;
   private uiCtx: UIContext | null = null;
   private fontSize: number = 15;
+  private lineHeightScale: number = 1.6;
+  private paragraphSpacingScale: number = 1.0;
+  private letterSpacing: number = 0;
+  private proseFontFamily: string = 'HarmonyOS Sans';
   private ready: boolean = false;
 
   public hasFrontmatter: boolean = false;
@@ -173,7 +178,7 @@ export class WysiwygEditorEngine {
     this.onEditTableFn = onEditTable;
   }
 
-  /** 更新编辑器内容可用宽度（横竖屏/分栏尺寸变化时重绘可视化表格以匹配宽度）。 */
+  /** 更新编辑器内容可用宽度（横竖屏/分栏尺寸变化时重绘表格与适配分隔线宽度）。 */
   public setContentWidthVp(widthVp: number): void {
     const normalized: number = Math.max(240, Math.round(widthVp));
     if (Math.abs(normalized - this.contentWidthVp) < 8) {
@@ -183,20 +188,63 @@ export class WysiwygEditorEngine {
     if (this.ready && this.hasTableBlock()) {
       this.refreshRenderedTables();
     }
+    if (this.ready && this.hasHrBlock()) {
+      this.refreshHrLines();
+    }
   }
 
   public setEnvironment(mgr: resourceManager.ResourceManager | null, uiCtx: UIContext | null,
-    fontSize: number): void {
-    const fontChanged: boolean = this.fontSize !== fontSize;
+    fontSize: number, lineHeightScale: number = 1.6, paragraphSpacingScale: number = 1.0,
+    letterSpacing: number = 0, proseFontFamily: string = 'HarmonyOS Sans'): void {
+    const fontFamilyClean: string = proseFontFamily.length > 0 ? proseFontFamily : 'HarmonyOS Sans';
+    const typoChanged: boolean = this.fontSize !== fontSize ||
+      Math.abs(this.lineHeightScale - lineHeightScale) > 0.01 ||
+      Math.abs(this.paragraphSpacingScale - paragraphSpacingScale) > 0.01 ||
+      Math.abs(this.letterSpacing - letterSpacing) > 0.01 ||
+      this.proseFontFamily !== fontFamilyClean;
     this.resMgr = mgr;
     this.uiCtx = uiCtx;
     this.fontSize = fontSize;
+    this.lineHeightScale = lineHeightScale;
+    this.paragraphSpacingScale = paragraphSpacingScale;
+    this.letterSpacing = letterSpacing;
+    this.proseFontFamily = fontFamilyClean;
     const themeChanged: boolean = this.margins.syncTheme(mgr);
-    if (this.ready && (fontChanged || themeChanged)) {
+    if (this.ready && (typoChanged || themeChanged)) {
       const caret: number = this.safeCaret();
       const md: string = this.exportMarkdown();
       this.loadMarkdown(md, caret);
     }
+  }
+
+  private currentTypography(): WysiwygTypography {
+    const typo: WysiwygTypography = new WysiwygTypography();
+    typo.fontSize = this.fontSize;
+    typo.lineHeightScale = this.lineHeightScale;
+    typo.paragraphSpacingScale = this.paragraphSpacingScale;
+    typo.letterSpacing = this.letterSpacing;
+    typo.proseFontFamily = this.proseFontFamily;
+    typo.contentWidthVp = this.contentWidthVp;
+    return typo;
+  }
+
+  private defTextStyle(meta: WysiwygParagraph, colors: WysiwygThemeColors): RichEditorTextStyle {
+    return WysiwygStyleHelper.buildDefaultTextStyle(meta, this.fontSize, colors, this.currentTypography());
+  }
+
+  private inlTextStyle(meta: WysiwygParagraph, inline: WysiwygInline,
+    colors: WysiwygThemeColors): RichEditorTextStyle {
+    return WysiwygStyleHelper.buildInlineTextStyle(
+      meta, inline, this.fontSize, colors, this.currentTypography());
+  }
+
+  private codeTokStyle(token: CodeToken, colors: WysiwygThemeColors): RichEditorTextStyle {
+    return WysiwygStyleHelper.buildCodeTokenStyle(token, this.fontSize, colors, this.lineHeightScale);
+  }
+
+  private paraStyle(meta: WysiwygParagraph, spacingOverride: number = -1): RichEditorParagraphStyle {
+    return WysiwygStyleHelper.buildParagraphStyle(
+      meta, this.margins, this.resMgr, this.fontSize, spacingOverride, this.paragraphSpacingScale);
   }
 
   public setEditorFocused(focused: boolean): void {
@@ -1064,8 +1112,8 @@ export class WysiwygEditorEngine {
     const rawMd: string = `![[${target}]]`;
 
     if (resolved.length === 0) {
-      this.replaceSpanRangeWithPlain(caret, caret, rawMd, WysiwygStyleHelper.buildDefaultTextStyle(
-        this.metas[pIdx], this.fontSize, WysiwygStyleHelper.resolveThemeColors(this.resMgr)), pIdx);
+      this.replaceSpanRangeWithPlain(caret, caret, rawMd,
+        this.defTextStyle(this.metas[pIdx], WysiwygStyleHelper.resolveThemeColors(this.resMgr)), pIdx);
       this.emitImmediateChange();
       return;
     }
@@ -1086,9 +1134,8 @@ export class WysiwygEditorEngine {
       const colors: WysiwygThemeColors = WysiwygStyleHelper.resolveThemeColors(this.resMgr);
       this.richController.addTextSpan('\n', {
         offset: caret + 1,
-        style: WysiwygStyleHelper.buildDefaultTextStyle(this.metas[pIdx + 1], this.fontSize, colors),
-        paragraphStyle: WysiwygStyleHelper.buildParagraphStyle(
-          this.metas[pIdx + 1], this.margins, this.resMgr, this.fontSize)
+        style: this.defTextStyle(this.metas[pIdx + 1], colors),
+        paragraphStyle: this.paraStyle(this.metas[pIdx + 1])
       });
       this.prevPlainText = expectedAfterImg;
       this.richController.setCaretOffset(caret + 2);
@@ -1100,10 +1147,8 @@ export class WysiwygEditorEngine {
       this.metas.splice(pIdx + 1, 0, imgMeta, new WysiwygParagraph());
       this.expectedProgrammaticText = expected;
       const colors: WysiwygThemeColors = WysiwygStyleHelper.resolveThemeColors(this.resMgr);
-      const bodyStyle: RichEditorTextStyle = WysiwygStyleHelper.buildDefaultTextStyle(
-        new WysiwygParagraph(), this.fontSize, colors);
-      const bodyPStyle: RichEditorParagraphStyle = WysiwygStyleHelper.buildParagraphStyle(
-        new WysiwygParagraph(), this.margins, this.resMgr, this.fontSize);
+      const bodyStyle: RichEditorTextStyle = this.defTextStyle(new WysiwygParagraph(), colors);
+      const bodyPStyle: RichEditorParagraphStyle = this.paraStyle(new WysiwygParagraph());
       this.richController.addTextSpan('\n', { offset: insertAt, style: bodyStyle, paragraphStyle: bodyPStyle });
       this.richController.addImageSpan(resolved, {
         offset: insertAt + 1,
@@ -1211,10 +1256,8 @@ export class WysiwygEditorEngine {
     const addSpace: boolean = caret >= curText.length || curText.charAt(caret) !== ' ';
     const inserted: string = addSpace ? `${target} ` : target;
     const nextText: string = `${curText.substring(0, caret)}${inserted}${curText.substring(caret)}`;
-    const linkStyle: RichEditorTextStyle = WysiwygStyleHelper.buildInlineTextStyle(
-      meta, inline, this.fontSize, colors);
-    const defStyle: RichEditorTextStyle = WysiwygStyleHelper.buildDefaultTextStyle(
-      meta, this.fontSize, colors);
+    const linkStyle: RichEditorTextStyle = this.inlTextStyle(meta, inline, colors);
+    const defStyle: RichEditorTextStyle = this.defTextStyle(meta, colors);
     const pStyle: RichEditorParagraphStyle = this.paragraphStyleForIndex(this.metas, pIdx);
     this.isLoadingDocument = true;
     try {
@@ -1284,10 +1327,10 @@ export class WysiwygEditorEngine {
       }
       this.richController.addTextSpan(title, {
         offset: wikiStart,
-        style: WysiwygStyleHelper.buildInlineTextStyle(meta, inline, this.fontSize, colors),
+        style: this.inlTextStyle(meta, inline, colors),
         urlStyle: WysiwygStyleHelper.encodeSpanUrl(WysiwygSpanKind.WIKI_LINK, title, title)
       });
-      const defStyle: RichEditorTextStyle = WysiwygStyleHelper.buildDefaultTextStyle(meta, this.fontSize, colors);
+      const defStyle: RichEditorTextStyle = this.defTextStyle(meta, colors);
       this.richController.addTextSpan(' ', { offset: wikiStart + title.length, style: defStyle });
       this.prevPlainText = nextText;
       this.activeWikiOpenCaret = -1;
@@ -1310,10 +1353,10 @@ export class WysiwygEditorEngine {
       }
       this.richController.addTextSpan(tagText, {
         offset: hashStart,
-        style: WysiwygStyleHelper.buildInlineTextStyle(meta, inline, this.fontSize, colors),
+        style: this.inlTextStyle(meta, inline, colors),
         urlStyle: WysiwygStyleHelper.encodeSpanUrl(WysiwygSpanKind.TAG, cleanTag)
       });
-      const defStyle: RichEditorTextStyle = WysiwygStyleHelper.buildDefaultTextStyle(meta, this.fontSize, colors);
+      const defStyle: RichEditorTextStyle = this.defTextStyle(meta, colors);
       this.richController.addTextSpan(' ', { offset: hashStart + tagText.length, style: defStyle });
       this.prevPlainText = nextText;
       const caretAfter: number = hashStart + tagText.length + 1;
@@ -1353,7 +1396,7 @@ export class WysiwygEditorEngine {
     const pIdx: number = WysiwygTriggers.countNewlines(curText, 0, start);
     const meta: WysiwygParagraph = pIdx < this.metas.length ? this.metas[pIdx] : new WysiwygParagraph();
     const colors: WysiwygThemeColors = WysiwygStyleHelper.resolveThemeColors(this.resMgr);
-    const style: RichEditorTextStyle = WysiwygStyleHelper.buildDefaultTextStyle(meta, this.fontSize, colors);
+    const style: RichEditorTextStyle = this.defTextStyle(meta, colors);
     this.replaceSpanRangeWithPlain(start, end, replacement, style, pIdx);
     this.richController.setSelection(start, start + replacement.length);
     this.emitImmediateChange();
@@ -1386,7 +1429,7 @@ export class WysiwygEditorEngine {
       if (replacement.length > 0) {
         this.richController.addTextSpan(replacement, {
           offset: start,
-          style: WysiwygStyleHelper.buildDefaultTextStyle(meta, this.fontSize, colors)
+          style: this.defTextStyle(meta, colors)
         });
       }
     }
@@ -1437,8 +1480,7 @@ export class WysiwygEditorEngine {
       for (let i: number = 0; i < this.metas.length; i++) {
         const meta: WysiwygParagraph = this.metas[i];
         const pStyle: RichEditorParagraphStyle = this.paragraphStyleForIndex(this.metas, i);
-        const defStyle: RichEditorTextStyle = WysiwygStyleHelper.buildDefaultTextStyle(
-          meta, this.fontSize, colors);
+        const defStyle: RichEditorTextStyle = this.defTextStyle(meta, colors);
         const appendTailNewline: boolean = i < this.metas.length - 1;
         expectedPlain = this.appendParagraphSpans(
           meta, pStyle, defStyle, colors, expectedPlain, -1, appendTailNewline);
@@ -1457,8 +1499,7 @@ export class WysiwygEditorEngine {
       if (activeP >= 0 && activeP < this.metas.length) {
         const m: WysiwygParagraph = this.metas[activeP];
         this.richController.setTypingParagraphStyle(this.paragraphStyleForIndex(this.metas, activeP));
-        this.richController.setTypingStyle(
-          WysiwygStyleHelper.buildDefaultTextStyle(m, this.fontSize, colors));
+        this.richController.setTypingStyle(this.defTextStyle(m, colors));
       }
       this.emitActiveKind();
       this.emitFormatStateAtCaret(clampedCaret, expectedPlain);
@@ -1561,8 +1602,7 @@ export class WysiwygEditorEngine {
       for (let i: number = prefix; i <= newMidEndIdx; i++) {
         const meta: WysiwygParagraph = this.metas[i];
         const pStyle: RichEditorParagraphStyle = this.paragraphStyleForIndex(this.metas, i);
-        const defStyle: RichEditorTextStyle = WysiwygStyleHelper.buildDefaultTextStyle(
-          meta, this.fontSize, colors);
+        const defStyle: RichEditorTextStyle = this.defTextStyle(meta, colors);
         const beforeLen: number = insertCursor;
         const addNl: boolean = i < newMidEndIdx;
         const writtenEnd: string = this.appendParagraphSpans(
@@ -1607,18 +1647,36 @@ export class WysiwygEditorEngine {
     return a.kind === b.kind && a.level === b.level && a.indent === b.indent &&
       a.ordinal === b.ordinal && a.checked === b.checked && a.lang === b.lang &&
       a.calloutType === b.calloutType && a.tableRawMd === b.tableRawMd &&
+      a.tightBreakAfter === b.tightBreakAfter &&
       WysiwygCodec.serializeInlines(a.inlines) === WysiwygCodec.serializeInlines(b.inlines);
   }
 
   private paragraphStyleForIndex(list: WysiwygParagraph[], i: number): RichEditorParagraphStyle {
     const meta: WysiwygParagraph = list[i];
-    const isLastOfCompactGroup: boolean = (meta.kind === WysiwygBlockKind.CODE ||
+    const scale: number = Math.max(0.5, Math.min(2.0, this.paragraphSpacingScale));
+    const isListOrQuote: boolean = meta.kind === WysiwygBlockKind.BULLET ||
+      meta.kind === WysiwygBlockKind.ORDERED || meta.kind === WysiwygBlockKind.TASK ||
+      meta.kind === WysiwygBlockKind.QUOTE || meta.kind === WysiwygBlockKind.CALLOUT;
+    const isCompactGroup: boolean = meta.kind === WysiwygBlockKind.CODE ||
       meta.kind === WysiwygBlockKind.MATH || meta.kind === WysiwygBlockKind.TABLE ||
-      meta.kind === WysiwygBlockKind.HTML) && (i + 1 >= list.length ||
-      list[i + 1].kind !== meta.kind ||
-      (meta.blockGroupId !== 0 && list[i + 1].blockGroupId !== meta.blockGroupId));
-    return WysiwygStyleHelper.buildParagraphStyle(
-      meta, this.margins, this.resMgr, this.fontSize, isLastOfCompactGroup ? 10 : -1);
+      meta.kind === WysiwygBlockKind.HTML;
+    let spacingOverride: number = -1;
+    if (isCompactGroup) {
+      const isLast: boolean = i + 1 >= list.length || list[i + 1].kind !== meta.kind ||
+        (meta.blockGroupId !== 0 && list[i + 1].blockGroupId !== meta.blockGroupId);
+      if (isLast) {
+        spacingOverride = meta.tightBreakAfter ? Math.round(6 * scale) : Math.round(12 * scale);
+      }
+    } else if (isListOrQuote) {
+      const nextDiffGroup: boolean = i + 1 >= list.length ||
+        (meta.kind === WysiwygBlockKind.QUOTE || meta.kind === WysiwygBlockKind.CALLOUT
+          ? list[i + 1].kind !== meta.kind
+          : !WysiwygCodec.isListKind(list[i + 1].kind));
+      if (nextDiffGroup) {
+        spacingOverride = meta.tightBreakAfter ? Math.round(6 * scale) : Math.round(12 * scale);
+      }
+    }
+    return this.paraStyle(meta, spacingOverride);
   }
 
   private appendParagraphSpans(
@@ -1676,7 +1734,7 @@ export class WysiwygEditorEngine {
           this.expectedProgrammaticText = localPlain + tok.text;
           localPlain += tok.text;
           const opts: RichEditorTextSpanOptions = {
-            style: WysiwygStyleHelper.buildCodeTokenStyle(tok, this.fontSize, colors),
+            style: this.codeTokStyle(tok, colors),
             paragraphStyle: pStyle
           };
           if (useOffset) {
@@ -1725,7 +1783,7 @@ export class WysiwygEditorEngine {
         this.expectedProgrammaticText = localPlain + inline.text;
         localPlain += inline.text;
         const tOpts: RichEditorTextSpanOptions = {
-          style: WysiwygStyleHelper.buildInlineTextStyle(meta, inline, this.fontSize, colors),
+          style: this.inlTextStyle(meta, inline, colors),
           paragraphStyle: pStyle,
           urlStyle: WysiwygStyleHelper.encodeSpanUrl(inline.kind, inline.target, inline.originalDisplay)
         };
@@ -1759,7 +1817,7 @@ export class WysiwygEditorEngine {
     const pIdx: number = WysiwygTriggers.countNewlines(curText, 0, caret);
     const meta: WysiwygParagraph = pIdx < this.metas.length ? this.metas[pIdx] : new WysiwygParagraph();
     const colors: WysiwygThemeColors = WysiwygStyleHelper.resolveThemeColors(this.resMgr);
-    const style: RichEditorTextStyle = WysiwygStyleHelper.buildDefaultTextStyle(meta, this.fontSize, colors);
+    const style: RichEditorTextStyle = this.defTextStyle(meta, colors);
     const pair: string = '[[]]';
     const nextText: string = `${curText.substring(0, caret)}${pair}${curText.substring(caret)}`;
     this.expectedProgrammaticText = nextText;
@@ -1792,7 +1850,7 @@ export class WysiwygEditorEngine {
         const colors: WysiwygThemeColors = WysiwygStyleHelper.resolveThemeColors(this.resMgr);
         this.richController.addTextSpan(']]', {
           offset: raEnd,
-          style: WysiwygStyleHelper.buildDefaultTextStyle(meta, this.fontSize, colors)
+          style: this.defTextStyle(meta, colors)
         });
         this.prevPlainText = nextText;
         this.lastCaretOffset = raEnd;
@@ -1892,10 +1950,10 @@ export class WysiwygEditorEngine {
     this.richController.deleteSpans({ start: absStart, end: absEnd });
     this.richController.addTextSpan(display, {
       offset: absStart,
-      style: WysiwygStyleHelper.buildInlineTextStyle(meta, inline, this.fontSize, colors),
+      style: this.inlTextStyle(meta, inline, colors),
       urlStyle: WysiwygStyleHelper.encodeSpanUrl(WysiwygSpanKind.WIKI_LINK, innerRaw, display)
     });
-    const defStyle: RichEditorTextStyle = WysiwygStyleHelper.buildDefaultTextStyle(meta, this.fontSize, colors);
+    const defStyle: RichEditorTextStyle = this.defTextStyle(meta, colors);
     if (addTrailingSpace) {
       this.richController.addTextSpan(' ', {
         offset: absStart + display.length,
@@ -1974,19 +2032,15 @@ export class WysiwygEditorEngine {
       this.richController.deleteSpans({ start: lineStart, end: delEnd });
       this.richController.addTextSpan(WysiwygTriggers.HR_DISPLAY, {
         offset: lineStart,
-        style: WysiwygStyleHelper.buildDefaultTextStyle(targetMeta, this.fontSize, colors),
-        paragraphStyle: WysiwygStyleHelper.buildParagraphStyle(
-          targetMeta, this.margins, this.resMgr, this.fontSize)
+        style: this.defTextStyle(targetMeta, colors),
+        paragraphStyle: this.paraStyle(targetMeta)
       });
-      const plainPStyle: RichEditorParagraphStyle = WysiwygStyleHelper.buildParagraphStyle(
-        newPara, this.margins, this.resMgr, this.fontSize);
-      const plainTStyle: RichEditorTextStyle = WysiwygStyleHelper.buildDefaultTextStyle(
-        newPara, this.fontSize, colors);
+      const plainPStyle: RichEditorParagraphStyle = this.paraStyle(newPara);
+      const plainTStyle: RichEditorTextStyle = this.defTextStyle(newPara, colors);
       this.richController.addTextSpan('\n', {
         offset: lineStart + WysiwygTriggers.HR_DISPLAY.length,
         style: plainTStyle,
-        paragraphStyle: WysiwygStyleHelper.buildParagraphStyle(
-          targetMeta, this.margins, this.resMgr, this.fontSize)
+        paragraphStyle: this.paraStyle(targetMeta)
       });
       this.prevPlainText = expected;
       const nextCaret: number = lineStart + hrInsert.length;
@@ -2016,10 +2070,8 @@ export class WysiwygEditorEngine {
     }
     this.lastCaretOffset = lineStart;
     this.richController.setCaretOffset(lineStart);
-    this.richController.setTypingParagraphStyle(
-      WysiwygStyleHelper.buildParagraphStyle(meta, this.margins, this.resMgr, this.fontSize));
-    this.richController.setTypingStyle(
-      WysiwygStyleHelper.buildDefaultTextStyle(meta, this.fontSize, colors));
+    this.richController.setTypingParagraphStyle(this.paraStyle(meta));
+    this.richController.setTypingStyle(this.defTextStyle(meta, colors));
   }
 
   private applyInlineTrigger(lineIdx: number, lineStart: number, trig: InlineTriggerResult,
@@ -2046,10 +2098,10 @@ export class WysiwygEditorEngine {
     this.richController.deleteSpans({ start: absStart, end: absEnd });
     this.richController.addTextSpan(trig.text, {
       offset: absStart,
-      style: WysiwygStyleHelper.buildInlineTextStyle(meta, inline, this.fontSize, colors),
+      style: this.inlTextStyle(meta, inline, colors),
       urlStyle: WysiwygStyleHelper.encodeSpanUrl(trig.kind, trig.target, trig.text)
     });
-    const defStyle: RichEditorTextStyle = WysiwygStyleHelper.buildDefaultTextStyle(meta, this.fontSize, colors);
+    const defStyle: RichEditorTextStyle = this.defTextStyle(meta, colors);
     if (trig.trailingChar.length > 0) {
       this.richController.addTextSpan(trig.trailingChar, {
         offset: absStart + trig.text.length,
@@ -2150,7 +2202,7 @@ export class WysiwygEditorEngine {
           this.richController.deleteSpans({ start: oldRange[0], end: oldRange[1] });
           this.richController.addTextSpan(WysiwygTriggers.HR_DISPLAY, {
             offset: oldRange[0],
-            style: WysiwygStyleHelper.buildDefaultTextStyle(oldMeta, this.fontSize, colors)
+            style: this.defTextStyle(oldMeta, colors)
           });
           this.prevPlainText = nextText;
           this.applyParagraphVisualStyle(lineIdx, nextText);
@@ -2412,8 +2464,7 @@ export class WysiwygEditorEngine {
       const range: [number, number] = WysiwygTriggers.lineRange(text, startIdx);
       if ((single.kind === WysiwygBlockKind.PARAGRAPH || single.kind === WysiwygBlockKind.CODE) &&
         selStart > range[0]) {
-        const style: RichEditorTextStyle = WysiwygStyleHelper.buildDefaultTextStyle(
-          single, this.fontSize, colors);
+        const style: RichEditorTextStyle = this.defTextStyle(single, colors);
         const nextText: string = `${text.substring(0, selStart)}  ${text.substring(selStart)}`;
         this.expectedProgrammaticText = nextText;
         this.richController.addTextSpan('  ', { offset: selStart, style: style });
@@ -2453,8 +2504,7 @@ export class WysiwygEditorEngine {
       if (m.kind === WysiwygBlockKind.PARAGRAPH || m.kind === WysiwygBlockKind.CODE) {
         const range: [number, number] = WysiwygTriggers.lineRange(working, i);
         if (delta > 0) {
-          const style: RichEditorTextStyle = WysiwygStyleHelper.buildDefaultTextStyle(
-            m, this.fontSize, colors);
+          const style: RichEditorTextStyle = this.defTextStyle(m, colors);
           working = `${working.substring(0, range[0])}  ${working.substring(range[0])}`;
           this.expectedProgrammaticText = working;
           this.richController.addTextSpan('  ', { offset: range[0], style: style });
@@ -2674,7 +2724,7 @@ export class WysiwygEditorEngine {
     inline.strike = flags.strike;
     inline.highlight = flags.highlight;
     inline.code = flags.code;
-    return WysiwygStyleHelper.buildInlineTextStyle(meta, inline, this.fontSize, colors);
+    return this.inlTextStyle(meta, inline, colors);
   }
 
   private inspectInlineFlagsAt(caret: number, curText: string): WysiwygFormatState {
@@ -2818,7 +2868,7 @@ export class WysiwygEditorEngine {
     const pIdx: number = WysiwygTriggers.countNewlines(curText, 0, caret);
     const meta: WysiwygParagraph = pIdx < this.metas.length ? this.metas[pIdx] : new WysiwygParagraph();
     const colors: WysiwygThemeColors = WysiwygStyleHelper.resolveThemeColors(this.resMgr);
-    const style: RichEditorTextStyle = WysiwygStyleHelper.buildDefaultTextStyle(meta, this.fontSize, colors);
+    const style: RichEditorTextStyle = this.defTextStyle(meta, colors);
     this.replaceSpanRangeWithPlain(caret, caret, token, style, pIdx);
     this.lastCaretOffset = caret + token.length;
     this.richController.setCaretOffset(this.lastCaretOffset);
@@ -2834,13 +2884,11 @@ export class WysiwygEditorEngine {
     const colors: WysiwygThemeColors = WysiwygStyleHelper.resolveThemeColors(this.resMgr);
     const hrStyle: WysiwygParagraph = new WysiwygParagraph();
     hrStyle.kind = WysiwygBlockKind.HR;
-    const hrTextStyle: RichEditorTextStyle = WysiwygStyleHelper.buildDefaultTextStyle(hrStyle, this.fontSize, colors);
-    const hrPStyle: RichEditorParagraphStyle = WysiwygStyleHelper.buildParagraphStyle(
-      hrStyle, this.margins, this.resMgr, this.fontSize);
+    const hrTextStyle: RichEditorTextStyle = this.defTextStyle(hrStyle, colors);
+    const hrPStyle: RichEditorParagraphStyle = this.paraStyle(hrStyle);
     const bodyPara: WysiwygParagraph = new WysiwygParagraph();
-    const bodyTextStyle: RichEditorTextStyle = WysiwygStyleHelper.buildDefaultTextStyle(bodyPara, this.fontSize, colors);
-    const bodyPStyle: RichEditorParagraphStyle = WysiwygStyleHelper.buildParagraphStyle(
-      bodyPara, this.margins, this.resMgr, this.fontSize);
+    const bodyTextStyle: RichEditorTextStyle = this.defTextStyle(bodyPara, colors);
+    const bodyPStyle: RichEditorParagraphStyle = this.paraStyle(bodyPara);
 
     if (range[0] === range[1]) {
       this.metas[pIdx] = hrStyle;
@@ -2903,8 +2951,7 @@ export class WysiwygEditorEngine {
     this.tablePixelMaps.set(tMeta.blockGroupId, rendered.pixelMap);
     const colors: WysiwygThemeColors = WysiwygStyleHelper.resolveThemeColors(this.resMgr);
     const bodyPara: WysiwygParagraph = new WysiwygParagraph();
-    const bodyStyle: RichEditorTextStyle = WysiwygStyleHelper.buildDefaultTextStyle(
-      bodyPara, this.fontSize, colors);
+    const bodyStyle: RichEditorTextStyle = this.defTextStyle(bodyPara, colors);
     const emptyLine: boolean = range[0] === range[1];
     const insertIdx: number = emptyLine ? pIdx : pIdx + 1;
     // #10：原三目两分支相同（死代码），等价化简。
@@ -2925,8 +2972,7 @@ export class WysiwygEditorEngine {
     }
 
     const tPStyle: RichEditorParagraphStyle = this.paragraphStyleForIndex(this.metas, insertIdx);
-    const bodyPStyle: RichEditorParagraphStyle = WysiwygStyleHelper.buildParagraphStyle(
-      bodyPara, this.margins, this.resMgr, this.fontSize);
+    const bodyPStyle: RichEditorParagraphStyle = this.paraStyle(bodyPara);
 
     const leadNl: string = emptyLine ? '' : '\n';
     const tailNl: string = isAtEnd ? '\n' : '';
@@ -3150,6 +3196,36 @@ export class WysiwygEditorEngine {
     return false;
   }
 
+  private hasHrBlock(): boolean {
+    for (const meta of this.metas) {
+      if (meta.kind === WysiwygBlockKind.HR) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private refreshHrLines(): void {
+    if (!this.ready || this.isLoadingDocument) {
+      return;
+    }
+    const curText: string = this.prevPlainText;
+    const hrStyle: RichEditorTextStyle = WysiwygStyleHelper.buildHrTextStyle(this.currentTypography());
+    for (let i: number = 0; i < this.metas.length; i++) {
+      if (this.metas[i].kind !== WysiwygBlockKind.HR) {
+        continue;
+      }
+      const range: [number, number] = WysiwygTriggers.lineRange(curText, i);
+      if (range[1] > range[0]) {
+        this.richController.updateSpanStyle({
+          start: range[0],
+          end: range[1],
+          textStyle: hrStyle
+        });
+      }
+    }
+  }
+
   private clearTablePixelMaps(): void {
     for (const pm of this.tablePixelMaps.values()) {
       pm.release();
@@ -3342,7 +3418,7 @@ export class WysiwygEditorEngine {
         this.richController.updateSpanStyle({
           start: s0,
           end: s1,
-          textStyle: WysiwygStyleHelper.buildInlineTextStyle(meta, inline, this.fontSize, colors),
+          textStyle: this.inlTextStyle(meta, inline, colors),
           urlStyle: ts.urlStyle
         });
       }
@@ -3368,7 +3444,7 @@ export class WysiwygEditorEngine {
         this.richController.updateSpanStyle({
           start: cursor,
           end: cursor + len,
-          textStyle: WysiwygStyleHelper.buildCodeTokenStyle(tok, this.fontSize, colors)
+          textStyle: this.codeTokStyle(tok, colors)
         });
         cursor += len;
       }
@@ -3432,8 +3508,7 @@ export class WysiwygEditorEngine {
     this.richController.setTypingParagraphStyle(this.paragraphStyleForIndex(this.metas, pIdx));
 
     const range: [number, number] = WysiwygTriggers.lineRange(curText, pIdx);
-    const defaultStyle: RichEditorTextStyle = WysiwygStyleHelper.buildDefaultTextStyle(
-      meta, this.fontSize, colors);
+    const defaultStyle: RichEditorTextStyle = this.defTextStyle(meta, colors);
     if (caret <= range[0] || meta.kind === WysiwygBlockKind.HEADING ||
       meta.kind === WysiwygBlockKind.CODE || meta.kind === WysiwygBlockKind.TABLE ||
       meta.kind === WysiwygBlockKind.MATH || meta.kind === WysiwygBlockKind.HTML) {
@@ -3453,7 +3528,7 @@ export class WysiwygEditorEngine {
     const curText: string = this.prevPlainText;
     const pStyle: RichEditorParagraphStyle = pIdx < this.metas.length
       ? this.paragraphStyleForIndex(this.metas, pIdx)
-      : WysiwygStyleHelper.buildParagraphStyle(new WysiwygParagraph(), this.margins, this.resMgr, this.fontSize);
+      : this.paraStyle(new WysiwygParagraph());
     const nextText: string = `${curText.substring(0, start)}${text}${curText.substring(end)}`;
     this.expectedProgrammaticText = nextText;
     if (end > start) {

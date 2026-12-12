@@ -54,22 +54,49 @@ export class VaultPath {
   /** 默认日记根目录名。 */
   public static readonly DAILY_ROOT_DIR: string = '日记';
 
-  /** 默认日记相对路径：`日记/YYYY-MM/YYYY-MM-DD.md`。 */
-  public static dailyNotePath(dateKey: string): string {
-    const cleanKey: string = VaultPath.normalize(dateKey).replace(/\.md$/i, '');
-    if (cleanKey.length >= 7) {
-      const monthDir: string = cleanKey.substring(0, 7);
-      return `${VaultPath.DAILY_ROOT_DIR}/${monthDir}/${cleanKey}.md`;
+  /** 规范化日记根目录（去掉首尾斜杠；空串代表仓库根目录）。 */
+  private static cleanDailyFolder(folder: string): string {
+    let clean: string = VaultPath.normalize(folder.trim());
+    while (clean.endsWith('/')) {
+      clean = clean.substring(0, clean.length - 1);
     }
-    return `${VaultPath.DAILY_ROOT_DIR}/${cleanKey}.md`;
+    return clean;
   }
 
-  /** 返回同一天日记的候选路径（新目录格式优先，兼容历史根目录日记）。 */
-  public static dailyNoteCandidates(dateKey: string): string[] {
+  /** 按目录与是否按月分卷拼接日记相对路径。 */
+  public static dailyNotePath(dateKey: string, rootDir: string = VaultPath.DAILY_ROOT_DIR,
+    monthlySubdir: boolean = true): string {
     const cleanKey: string = VaultPath.normalize(dateKey).replace(/\.md$/i, '');
-    const preferred: string = VaultPath.dailyNotePath(cleanKey);
-    const legacy: string = `${cleanKey}.md`;
-    return preferred === legacy ? [preferred] : [preferred, legacy];
+    const cleanDir: string = VaultPath.cleanDailyFolder(rootDir);
+    const segments: string[] = [];
+    if (cleanDir.length > 0) {
+      segments.push(cleanDir);
+    }
+    if (monthlySubdir && cleanKey.length >= 7) {
+      segments.push(cleanKey.substring(0, 7));
+    }
+    segments.push(`${cleanKey}.md`);
+    return segments.join('/');
+  }
+
+  /** 返回同一天日记的候选路径（当前配置优先，兼容同目录平铺/分月、默认 `日记/` 与历史根目录日记）。 */
+  public static dailyNoteCandidates(dateKey: string, rootDir: string = VaultPath.DAILY_ROOT_DIR,
+    monthlySubdir: boolean = true): string[] {
+    const cleanKey: string = VaultPath.normalize(dateKey).replace(/\.md$/i, '');
+    const candidates: string[] = [
+      VaultPath.dailyNotePath(cleanKey, rootDir, monthlySubdir),
+      VaultPath.dailyNotePath(cleanKey, rootDir, !monthlySubdir),
+      VaultPath.dailyNotePath(cleanKey, VaultPath.DAILY_ROOT_DIR, true),
+      VaultPath.dailyNotePath(cleanKey, VaultPath.DAILY_ROOT_DIR, false),
+      `${cleanKey}.md`
+    ];
+    const deduped: string[] = [];
+    for (const candidate of candidates) {
+      if (!deduped.includes(candidate)) {
+        deduped.push(candidate);
+      }
+    }
+    return deduped;
   }
 
   /** 目录名（不含末尾分隔符；若入参为绝对路径则保留前导 `/`）。 */

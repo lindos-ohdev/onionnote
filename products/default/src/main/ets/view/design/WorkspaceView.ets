@@ -1350,6 +1350,10 @@ export struct WorkspaceView {
         document: this.vm.secondaryDocument,
         docKey: this.vm.secondaryPath,
         fontSize: this.vm.fontSize,
+        lineHeightScale: this.vm.lineHeightScale,
+        paragraphSpacingScale: this.vm.paragraphSpacingScale,
+        letterSpacing: this.vm.letterSpacing,
+        proseFontFamily: this.vm.customFontFamily,
         controller: this.secondaryDocController,
         onOpenLink: (target: string, kind: string): void => {
           this.vm.openSecondaryLink(target, kind);

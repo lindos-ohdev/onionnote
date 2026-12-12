@@ -12,7 +12,7 @@ import { VaultViewModel } from '../../viewmodel/VaultViewModel';
 import { CompletionPopup } from './CompletionPopup';
 import { EditorToolbar } from './EditorToolbar';
 import { FindReplaceBar } from './FindReplaceBar';
-import { ThreeDotsIcon } from './NoteActionHelper';
+import { ThreeDotsIcon, copyNoteAction } from './NoteActionHelper';
 import { FindReplaceUtils } from '../../viewmodel/FindReplaceUtils';
 import { SourceFormatActions, SourceTextEdit } from '../../viewmodel/SourceFormatActions';
 import { WysiwygCompletionQuery, WysiwygFormatState } from './WysiwygEditorEngine';
@@ -366,7 +366,10 @@ export struct EditorPane {
                 text: this.vm.draftBuffer,
                 controller: this.textEditorController
               })
-                .fontSize(16)
+                .fontSize(this.vm.fontSize)
+                .lineHeight(Math.round(this.vm.fontSize * this.vm.lineHeightScale))
+                .letterSpacing(this.vm.letterSpacing)
+                .fontFamily(this.vm.customFontFamily)
                 .width('100%')
                 .height('100%')
                 .backgroundColor(Color.Transparent)
@@ -435,6 +438,10 @@ export struct EditorPane {
                 initialMarkdown: this.vm.draftBuffer,
                 docKey: this.vm.selectedPath.length > 0 ? this.vm.selectedPath : this.vm.externalUri,
                 fontSize: this.vm.fontSize,
+                lineHeightScale: this.vm.lineHeightScale,
+                paragraphSpacingScale: this.vm.paragraphSpacingScale,
+                letterSpacing: this.vm.letterSpacing,
+                proseFontFamily: this.vm.customFontFamily,
                 initialCaret: this.wysiwygInitialCaret,
                 focusAfterLoad: this.wysiwygFocusOnLoad,
                 bridge: this.wysiwygBridge,
@@ -582,6 +589,10 @@ export struct EditorPane {
       document: this.vm.document,
       docKey: this.vm.selectedPath.length > 0 ? this.vm.selectedPath : this.vm.externalUri,
       fontSize: this.vm.fontSize,
+      lineHeightScale: this.vm.lineHeightScale,
+      paragraphSpacingScale: this.vm.paragraphSpacingScale,
+      letterSpacing: this.vm.letterSpacing,
+      proseFontFamily: this.vm.customFontFamily,
       topOffsetVp: topOffsetVp,
       controller: this.docController,
       onOpenLink: (target: string, kind: string): void => {
@@ -1062,10 +1073,21 @@ export struct EditorPane {
     .padding({ left: 16, right: 16, bottom: 6 })
   }
 
-  /** 当前打开笔记的右上角操作菜单（重命名 / 移动 / 分享 / 另存为 / 历史 / 分屏 / 移入回收站）。 */
+  /** 当前打开笔记的右上角操作菜单（复制全文 / 重命名 / 移动 / 分享 / 另存为 / 历史 / 分屏 / 移入回收站）。 */
   @Builder
   noteActionsMenuBuilder() {
     Menu() {
+      MenuItem({
+        symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.doc_filled_on_doc')),
+        content: $r('app.string.action_copy_all')
+      })
+        .onClick(() => {
+          copyNoteAction(this.vm, (): void => {
+            this.toast($r('app.string.msg_note_copied'));
+          }, (msg: ResourceStr): void => {
+            this.toast(msg);
+          });
+        })
       MenuItem({
         symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.doc_plaintext_and_pencil')),
         content: $r('app.string.action_rename')

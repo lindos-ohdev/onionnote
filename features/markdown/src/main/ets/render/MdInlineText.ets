@@ -10,6 +10,9 @@ export struct MdInlineText {
   private static readonly INLINE_IMAGE_HEIGHT: number = 112;
   @Param segments: MdInlineSegment[] = [];
   @Param fontSize: number = 16;
+  @Param lineHeightScale: number = 1.6;
+  @Param letterSpacing: number = 0;
+  @Param proseFontFamily: string = 'HarmonyOS Sans';
   @Param textAlignment: TextAlign = TextAlign.Start;
   @Param forceBold: boolean = false;
   @Event onOpenLink: (target: string, kind: string) => void =
@@ -53,6 +56,8 @@ export struct MdInlineText {
         } else if (segment.imageTarget.length > 0) {
           Span(segment.text)
             .fontSize(this.fontSize)
+            .fontFamily(this.proseFontFamily)
+            .letterSpacing(this.letterSpacing)
             .fontColor($r('app.color.md_text_secondary'))
         } else if (segment.linkKind.length > 0 || segment.tag.length > 0) {
           Span(segment.text)
@@ -60,7 +65,8 @@ export struct MdInlineText {
             .fontWeight(segment.bold || this.forceBold ? FontWeight.Bold : FontWeight.Normal)
             .fontStyle(segment.italic ? FontStyle.Italic : FontStyle.Normal)
             .fontColor(this.segmentColor(segment))
-            .fontFamily(segment.code ? 'monospace' : 'HarmonyOS Sans')
+            .fontFamily(segment.code ? 'monospace' : this.proseFontFamily)
+            .letterSpacing(segment.code ? 0 : this.letterSpacing)
             .textBackgroundStyle(segment.highlight
               ? { color: $r('app.color.md_highlight_bg'), radius: 4 }
               : { color: Color.Transparent, radius: 0 })
@@ -77,7 +83,8 @@ export struct MdInlineText {
             .fontWeight(segment.bold || this.forceBold ? FontWeight.Bold : FontWeight.Normal)
             .fontStyle(segment.italic ? FontStyle.Italic : FontStyle.Normal)
             .fontColor(this.segmentColor(segment))
-            .fontFamily(segment.code ? 'monospace' : 'HarmonyOS Sans')
+            .fontFamily(segment.code ? 'monospace' : this.proseFontFamily)
+            .letterSpacing(segment.code ? 0 : this.letterSpacing)
             .textBackgroundStyle(segment.highlight
               ? { color: $r('app.color.md_highlight_bg'), radius: 4 }
               : { color: Color.Transparent, radius: 0 })
@@ -91,6 +98,9 @@ export struct MdInlineText {
     }
     .width('100%')
     .fontSize(this.fontSize)
+    .lineHeight(Math.round(this.fontSize * this.lineHeightScale))
+    .letterSpacing(this.letterSpacing)
+    .fontFamily(this.proseFontFamily)
     .textAlign(this.textAlignment)
     .fontColor($r('app.color.md_text_primary'))
     .copyOption(CopyOptions.LocalDevice)

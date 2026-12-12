@@ -159,6 +159,29 @@ export struct SyncSettingsSheet {
             .alignItems(VerticalAlign.Center)
             .margin({ top: 10, bottom: 4 })
 
+            Row() {
+              Column() {
+                Text($r('app.string.sync_toast_enabled'))
+                  .fontSize(14)
+                  .fontColor($r('app.color.design_text_primary'))
+                Text($r('app.string.sync_toast_desc'))
+                  .fontSize(12)
+                  .fontColor($r('app.color.design_text_secondary'))
+                  .margin({ top: 2 })
+              }
+              .layoutWeight(1)
+              .alignItems(HorizontalAlign.Start)
+
+              Toggle({ type: ToggleType.Switch, isOn: this.syncVm.syncSuccessToast })
+                .selectedColor($r('app.color.design_accent'))
+                .onChange((isOn: boolean) => {
+                  this.syncVm.setSyncSuccessToast(isOn);
+                })
+            }
+            .width('100%')
+            .alignItems(VerticalAlign.Center)
+            .margin({ top: 10, bottom: 4 })
+
             Button(this.syncVm.syncing ? $r('app.string.sync_status_syncing')
               : $r('app.string.sync_now'))
               .type(ButtonType.Capsule)

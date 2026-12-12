@@ -83,13 +83,14 @@ export class MdBlockSpacing {
     return Math.round(safeFont * 0.75);
   }
 
-  /** 计算相邻块之间的塌陷顶部间距（vp）。 */
+  /** 计算相邻块之间的塌陷顶部间距（vp），支持阅读/所见共用段距倍率。 */
   public static topGap(prev: MdBlock | null, curr: MdBlock, fontSize: number,
-    hasFrontmatterAbove: boolean = false): number {
+    hasFrontmatterAbove: boolean = false, paragraphSpacingScale: number = 1.0): number {
     const safeFont: number = Math.max(MdBlockSpacing.MIN_FONT_SIZE, fontSize);
+    const safeScale: number = Math.max(0.5, Math.min(2.0, paragraphSpacingScale));
     if (prev === null) {
       if (hasFrontmatterAbove && !MdBlockSpacing.isPureBreakBlock(curr)) {
-        return Math.round(safeFont * 0.875);
+        return Math.round(safeFont * 0.875 * safeScale);
       }
       return 0;
     }
@@ -113,6 +114,6 @@ export class MdBlockSpacing {
       ? Math.min(curr.blankLinesBefore - 1, MdBlockSpacing.MAX_EXTRA_BLANK_LINES)
       : 0;
     const extraGap: number = extraBlanks * Math.round(safeFont * 0.75);
-    return baseGap + extraGap;
+    return Math.round((baseGap + extraGap) * safeScale);
   }
 }

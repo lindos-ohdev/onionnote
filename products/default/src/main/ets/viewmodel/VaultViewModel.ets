@@ -17,6 +17,7 @@ import { AttachmentResolver, BlockDao, BookmarkStorage, DbHelper, DiffLine, Exte
   from '@ohos/vault';
 import { AbilityContextHolder } from '../defaultability/AbilityContextHolder';
 import { ExternalLinkGuard, ExternalLinkValidation } from './ExternalLinkGuard';
+import { CustomFontImportResult, TypographyFontHelper } from './TypographyFontHelper';
 
 const LOG: Logger = new Logger('OnionNoteVM');
 const PREFERENCE_STORE: string = 'onionnote_preferences';
@@ -122,18 +123,29 @@ export class VaultViewModel {
   @Trace backlinks: BacklinkItem[] = [];
   @Trace noteTags: string[] = [];
   @Trace noteProperties: MdProperty[] = [];
-  /** 正文字号。 */
+  /** 正文字号与排版参数。 */
   @Trace fontSize: number = 16;
+  @Trace lineHeightScale: number = 1.6;
+  @Trace paragraphSpacingScale: number = 1.0;
+  @Trace letterSpacing: number = 0;
+  @Trace customFontName: string = '';
+  @Trace customFontFamily: string = TypographyFontHelper.DEFAULT_FONT_FAMILY;
+  private customFontFile: string = '';
+  private customFontAlias: string = '';
   @Trace themeMode: number = ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET;
   /** 模板目录与默认日期/时间格式（按仓库配置，兼容 Obsidian `.obsidian/templates.json`）。 */
   @Trace templateFolder: string = TemplateEngine.TEMPLATES_DIR;
   @Trace templateDateFormat: string = TemplateEngine.DEFAULT_DATE_FORMAT;
   @Trace templateTimeFormat: string = TemplateEngine.DEFAULT_TIME_FORMAT;
-  /** 新建笔记默认位置模式（root / current / folder）与指定子目录（按仓库隔离）。 */
+  /** 新建笔记与新建日记默认位置（按仓库隔离）。 */
   @Trace newNoteLocationMode: string = 'root';
   @Trace newNoteFolder: string = '';
+  @Trace dailyNoteFolder: string = VaultPath.DAILY_ROOT_DIR;
+  @Trace dailyNoteMonthlySubdir: boolean = true;
   /** 阅读态双击正文快速进入编辑模式开关。 */
   @Trace doubleTapToEdit: boolean = false;
+  /** 加载远程图片开关：显示笔记中引用的网络图片（图床、shields.io 徽章等），关闭后不联网加载。 */
+  @Trace loadRemoteImages: boolean = true;
 
   /** 反向链接面板增强：未链接提及。 */
   @Trace unlinked: UnlinkedMention[] = [];
@@ -178,9 +190,16 @@ export class VaultViewModel {
   /** 静默落盘防重入锁：避免后台频繁切换并发写入同一路径。 */
   private flushingDraft: boolean = false;
 
-  /** 绑定 UI 上下文，用于驱动界面过渡动画。 */
+  /** 绑定 UI 上下文，用于驱动界面过渡动画与注册已存自定义字体。 */
   public attachUi(ui: UIContext): void {
     this.uiContext = ui;
+    if (this.context !== null && this.customFontFile.length > 0) {
+      const reg: string = TypographyFontHelper.registerSandboxFont(
+        this.context, ui, this.customFontFile, this.customFontAlias);
+      if (reg !== TypographyFontHelper.DEFAULT_FONT_FAMILY) {
+        this.customFontFamily = reg;
+      }
+    }
   }
 
   /** 初始化存储层并加载仓库列表。 */
@@ -302,6 +321,67 @@ export class VaultViewModel {
     }
   }
 
+  /** 更新阅读与编辑行高倍率（1.2 ~ 2.2）并持久化。 */
+  public async setLineHeightScale(scale: number): Promise<void> {
+    const clamped: number = Math.round(Math.max(1.2, Math.min(2.2, scale)) * 10) / 10;
+    this.lineHeightScale = clamped;
+    await this.writePref('lineHeightScale', clamped);
+  }
+
+  /** 更新段落间距倍率（0.5 ~ 2.0）并持久化。 */
+  public async setParagraphSpacingScale(scale: number): Promise<void> {
+    const clamped: number = Math.round(Math.max(0.5, Math.min(2.0, scale)) * 10) / 10;
+    this.paragraphSpacingScale = clamped;
+    await this.writePref('paragraphSpacingScale', clamped);
+  }
+
+  /** 更新字符间距（-0.5 ~ 3.0 fp）并持久化。 */
+  public async setLetterSpacing(spacing: number): Promise<void> {
+    const clamped: number = Math.round(Math.max(-0.5, Math.min(3.0, spacing)) * 10) / 10;
+    this.letterSpacing = clamped;
+    await this.writePref('letterSpacing', clamped);
+  }
+
+  /** 导入本地自定义字体（.ttf / .otf / .ttc）并立即注册生效。 */
+  public async importCustomFont(): Promise<boolean> {
+    const context: common.Context | null = this.context;
+    const ui: UIContext | null = this.uiContext;
+    if (context === null || ui === null) {
+      return false;
+    }
+    const res: CustomFontImportResult = await TypographyFontHelper.pickAndCopyFont(
+      context, this.customFontFile);
+    if (!res.ok) {
+      return false;
+    }
+    const registered: string = TypographyFontHelper.registerSandboxFont(
+      context, ui, res.sandboxFile, res.familyAlias);
+    if (registered === TypographyFontHelper.DEFAULT_FONT_FAMILY) {
+      TypographyFontHelper.removeSandboxFont(context, res.sandboxFile);
+      return false;
+    }
+    this.customFontFile = res.sandboxFile;
+    this.customFontAlias = res.familyAlias;
+    this.customFontName = res.displayName;
+    this.customFontFamily = registered;
+    await this.writePref('customFontName', res.displayName);
+    await this.writePref('customFontFile', res.sandboxFile);
+    await this.writePref('customFontAlias', res.familyAlias);
+    return true;
+  }
+
+  /** 恢复系统默认字体并清理沙箱内已导入的字体文件。 */
+  public async resetCustomFont(): Promise<void> {
+    TypographyFontHelper.removeSandboxFont(this.context, this.customFontFile);
+    this.customFontFile = '';
+    this.customFontAlias = '';
+    this.customFontName = '';
+    this.customFontFamily = TypographyFontHelper.DEFAULT_FONT_FAMILY;
+    await this.writePref('customFontName', '');
+    await this.writePref('customFontFile', '');
+    await this.writePref('customFontAlias', '');
+  }
+
   /** 更新主题模式（-1 跟随系统 / 0 深色 / 1 浅色）并持久化。 */
   public async setThemeMode(mode: number): Promise<void> {
     this.themeMode = mode;
@@ -313,6 +393,12 @@ export class VaultViewModel {
   public async setDoubleTapToEdit(enabled: boolean): Promise<void> {
     this.doubleTapToEdit = enabled;
     await this.writePref('doubleTapToEdit', enabled);
+  }
+
+  /** 更新加载远程图片开关并持久化。 */
+  public async setLoadRemoteImages(enabled: boolean): Promise<void> {
+    this.loadRemoteImages = enabled;
+    await this.writePref('loadRemoteImages', enabled);
   }
 
   /** 净化新建笔记目录相对路径（先于 normalize 校验 `..` 逃逸与隐藏目录）。 */
@@ -346,24 +432,53 @@ export class VaultViewModel {
     return cleaned;
   }
 
-  /** 加载指定仓库的新建笔记默认位置设置（异步返回前校验当前仓库未切换）。 */
+  /** 加载指定仓库的新建笔记与新建日记默认位置设置（异步返回前校验当前仓库未切换）。 */
   private async loadNewNoteSettings(vault: VaultInfo): Promise<void> {
     const targetVaultId: number = vault.id;
     const context: common.Context | null = this.context;
     if (context === null || targetVaultId < 0) {
       this.newNoteLocationMode = 'root';
       this.newNoteFolder = '';
+      this.dailyNoteFolder = VaultPath.DAILY_ROOT_DIR;
+      this.dailyNoteMonthlySubdir = true;
       return;
     }
     const rawMode: string = await this.readStringPref(
       context, `newNoteLocationMode_${targetVaultId}`, 'root');
     const rawFolder: string = await this.readStringPref(
       context, `newNoteFolder_${targetVaultId}`, '');
+    const rawDailyDir: string = await this.readStringPref(
+      context, `dailyNoteFolder_${targetVaultId}`, VaultPath.DAILY_ROOT_DIR);
+    let rawMonthly: boolean = true;
+    try {
+      const store: preferences.Preferences = await preferences.getPreferences(context, PREFERENCE_STORE);
+      const val: preferences.ValueType = await store.get(`dailyNoteMonthlySubdir_${targetVaultId}`, true);
+      if (typeof val === 'boolean') {
+        rawMonthly = val;
+      }
+    } catch (_err) {
+    }
     if (this.currentVault.id !== targetVaultId) {
       return;
     }
     this.newNoteLocationMode = (rawMode === 'current' || rawMode === 'folder') ? rawMode : 'root';
     this.newNoteFolder = VaultViewModel.sanitizeRelativeFolder(rawFolder);
+    this.dailyNoteFolder = rawDailyDir.trim().length === 0 ? '' : VaultViewModel.sanitizeRelativeFolder(rawDailyDir);
+    this.dailyNoteMonthlySubdir = rawMonthly;
+  }
+
+  /** 更新当前仓库新建日记默认位置设置并按仓库隔离持久化。 */
+  public async setDailyNoteLocation(folder: string, monthlySubdir: boolean): Promise<void> {
+    const trimmed: string = folder.trim();
+    const cleanFolder: string = trimmed.length === 0 ? '' : VaultViewModel.sanitizeRelativeFolder(trimmed);
+    this.dailyNoteFolder = cleanFolder;
+    this.dailyNoteMonthlySubdir = monthlySubdir;
+    const vaultId: number = this.currentVault.id;
+    if (vaultId < 0) {
+      return;
+    }
+    await this.writePref(`dailyNoteFolder_${vaultId}`, cleanFolder);
+    await this.writePref(`dailyNoteMonthlySubdir_${vaultId}`, monthlySubdir);
   }
 
   /** 更新当前仓库新建笔记默认位置设置并按仓库隔离持久化。 */
@@ -453,6 +568,36 @@ export class VaultViewModel {
       const dblTap: preferences.ValueType = await store.get('doubleTapToEdit', false);
       if (typeof dblTap === 'boolean') {
         this.doubleTapToEdit = dblTap;
+      }
+      const remoteImages: preferences.ValueType = await store.get('loadRemoteImages', true);
+      if (typeof remoteImages === 'boolean') {
+        this.loadRemoteImages = remoteImages;
+      }
+      const lineScale: preferences.ValueType = await store.get('lineHeightScale', 1.6);
+      if (typeof lineScale === 'number') {
+        this.lineHeightScale = Math.max(1.2, Math.min(2.2, lineScale));
+      }
+      const paraScale: preferences.ValueType = await store.get('paragraphSpacingScale', 1.0);
+      if (typeof paraScale === 'number') {
+        this.paragraphSpacingScale = Math.max(0.5, Math.min(2.0, paraScale));
+      }
+      const lSpacing: preferences.ValueType = await store.get('letterSpacing', 0);
+      if (typeof lSpacing === 'number') {
+        this.letterSpacing = Math.max(-0.5, Math.min(3.0, lSpacing));
+      }
+      const fontName: preferences.ValueType = await store.get('customFontName', '');
+      const fontFile: preferences.ValueType = await store.get('customFontFile', '');
+      const fontAlias: preferences.ValueType = await store.get('customFontAlias', '');
+      if (typeof fontName === 'string' && typeof fontFile === 'string' &&
+        typeof fontAlias === 'string' && fontFile.length > 0 && fontAlias.length > 0) {
+        this.customFontName = fontName;
+        this.customFontFile = fontFile;
+        this.customFontAlias = fontAlias;
+        const reg: string = TypographyFontHelper.registerSandboxFont(
+          context, this.uiContext, fontFile, fontAlias);
+        if (reg !== TypographyFontHelper.DEFAULT_FONT_FAMILY) {
+          this.customFontFamily = reg;
+        }
       }
     } catch (error) {
       LOG.error('load preferences failed');
@@ -1280,7 +1425,8 @@ export class VaultViewModel {
   }
 
   private findExistingDailyPathFromTree(dateKey: string): string {
-    const candidates: string[] = VaultPath.dailyNoteCandidates(dateKey);
+    const candidates: string[] = VaultPath.dailyNoteCandidates(
+      dateKey, this.dailyNoteFolder, this.dailyNoteMonthlySubdir);
     for (const candidate of candidates) {
       if (this.vaultFiles.includes(candidate)) {
         return candidate;
@@ -1290,7 +1436,8 @@ export class VaultViewModel {
   }
 
   private async findExistingDailyPath(context: common.Context, dateKey: string): Promise<string> {
-    const candidates: string[] = VaultPath.dailyNoteCandidates(dateKey);
+    const candidates: string[] = VaultPath.dailyNoteCandidates(
+      dateKey, this.dailyNoteFolder, this.dailyNoteMonthlySubdir);
     for (const candidate of candidates) {
       const existing: NoteRow | null = await NoteDao.findByPath(context, this.currentVault.id, candidate);
       if (existing !== null || this.vaultFiles.includes(candidate)) {
@@ -1985,13 +2132,13 @@ export class VaultViewModel {
     return this.openAttachmentFile(relative);
   }
 
-  /** 解析图片目标为可加载的 file URI；未命中返回空串。 */
-  public resolveAsset(target: string): string {    if (this.selectedPath.length === 0) {
-      if (target.startsWith('http://') || target.startsWith('https://') ||
-        target.startsWith('file://')) {
-        return target;
-      }
-      return '';
+  /** 解析图片目标为可加载的 URI；未命中返回空串。 */
+  public resolveAsset(target: string): string {    if (target.startsWith('http://') || target.startsWith('https://')) {
+      // 远程图片：受「加载远程图片」开关门控，直接透传给 Image/ImageSpan 联网加载。
+      return this.loadRemoteImages ? target : '';
+    }
+    if (this.selectedPath.length === 0) {
+      return target.startsWith('file://') ? target : '';
     }
     const relative: string = AttachmentResolver.resolve(target, this.selectedPath, this.vaultFiles);
     if (relative.length === 0) {
@@ -2148,7 +2295,9 @@ export class VaultViewModel {
     const now: Date = new Date();
     const name: string = VaultViewModel.dateKey(now.getFullYear(), now.getMonth() + 1, now.getDate());
     const existingPath: string = await this.findExistingDailyPath(context, name);
-    const path: string = existingPath.length > 0 ? existingPath : VaultPath.dailyNotePath(name);
+    const path: string = existingPath.length > 0
+      ? existingPath
+      : VaultPath.dailyNotePath(name, this.dailyNoteFolder, this.dailyNoteMonthlySubdir);
     // E1：今日日记正开在编辑器里时，以未保存草稿为 base——磁盘旧内容不得整体覆盖草稿，
     // 否则闪念后立即保存会把用户未保存的编辑全部丢掉。
     const editingThisNote: boolean = this.editMode && this.selectedPath === path;
@@ -2189,7 +2338,9 @@ export class VaultViewModel {
       return false;
     }
     const existingPath: string = await this.findExistingDailyPath(context, date);
-    const path: string = existingPath.length > 0 ? existingPath : VaultPath.dailyNotePath(date);
+    const path: string = existingPath.length > 0
+      ? existingPath
+      : VaultPath.dailyNotePath(date, this.dailyNoteFolder, this.dailyNoteMonthlySubdir);
     let cursor: number = -1;
     if (existingPath.length === 0) {
       const template: string = await this.findTemplate(['日记', 'daily', 'Daily', 'Journal']);

@@ -1,6 +1,7 @@
 import { describe, it, expect } from '@ohos/hypium';
 import { MdBlockType, MdInlineType, MdListItem } from '@ohos/domain';
 import { MarkdownParser } from '../main/ets/parser/MarkdownParser';
+import { BlockParser } from '../main/ets/parser/BlockParser';
 import { DataViewQuery } from '../main/ets/parser/DataViewQuery';
 import { HighlightSegment, SearchTextParser } from '../main/ets/parser/SearchTextParser';
 import { TaskMetadata } from '../main/ets/parser/TaskMetadata';
@@ -8,6 +9,7 @@ import { MdBlockSpacing } from '../main/ets/render/MdBlockSpacing';
 import { MdInlineFlattener } from '../main/ets/render/MdInlineFlattener';
 import { MermaidFlow } from '../main/ets/render/MermaidFlow';
 import { MathRenderer } from '../main/ets/render/MathRenderer';
+import { HrLineMetrics, WysiwygTriggers } from '../main/ets/editor/WysiwygTriggers';
 
 export default function markdownParserTest() {
   describe('MarkdownParserTest', () => {
@@ -68,6 +70,28 @@ export default function markdownParserTest() {
       expect(document.blocks.length).assertEqual(1);
       expect(document.blocks[0].type).assertEqual(MdBlockType.IMAGE);
       expect(document.blocks[0].target).assertEqual('attachments/a.png');
+    });
+
+    it('parsesRemoteMarkdownImageBlockWithQuery', 0, () => {
+      // shields.io 徽章：带查询串且无图片扩展名，仍应按媒体语法判为图片块。
+      const document = MarkdownParser.parse('![npm](https://img.shields.io/npm/v/bb-browser?color=CB3837&logo=npm&logoColor=white)');
+      expect(document.blocks.length).assertEqual(1);
+      expect(document.blocks[0].type).assertEqual(MdBlockType.IMAGE);
+      expect(document.blocks[0].target).assertEqual('https://img.shields.io/npm/v/bb-browser?color=CB3837&logo=npm&logoColor=white');
+    });
+
+    it('parsesRemoteWikiImageBlockWithSvgQuery', 0, () => {
+      const document = MarkdownParser.parse('![[https://img.shields.io/badge/License-MIT-blue.svg?style=flat]]');
+      expect(document.blocks.length).assertEqual(1);
+      expect(document.blocks[0].type).assertEqual(MdBlockType.IMAGE);
+      expect(document.blocks[0].target).assertEqual('https://img.shields.io/badge/License-MIT-blue.svg?style=flat');
+    });
+
+    it('isImageTargetStripsQueryAndFragment', 0, () => {
+      expect(BlockParser.isImageTarget('https://example.com/badge.svg?color=red')).assertTrue();
+      expect(BlockParser.isImageTarget('https://example.com/a.png#anchor')).assertTrue();
+      expect(BlockParser.isImageTarget('https://img.shields.io/npm/v/pkg?color=CB3837')).assertFalse();
+      expect(BlockParser.isImageTarget('notes/todo.md')).assertFalse();
     });
 
     it('parsesEmbedBlockForNote', 0, () => {
@@ -800,6 +824,29 @@ export default function markdownParserTest() {
       const doc = MarkdownParser.parse(md);
       expect(doc.blocks.length >= 3).assertTrue();
       expect(doc.blocks[0].type).assertEqual(MdBlockType.PARAGRAPH);
+    });
+
+    it('scalesBlockTopGapWithParagraphSpacingMultiplier', 0, () => {
+      const doc = MarkdownParser.parse('第一段\n\n第二段\n\n<br/>\n\n第三段');
+      expect(MdBlockSpacing.topGap(doc.blocks[0], doc.blocks[1], 16, false, 1.5)).assertEqual(18);
+      expect(MdBlockSpacing.topGap(doc.blocks[0], doc.blocks[1], 16, false, 0.5)).assertEqual(6);
+      // 钳制到 0.5..2.0 且纯 <br/> 仍保持 0。
+      expect(MdBlockSpacing.topGap(doc.blocks[0], doc.blocks[1], 16, false, 3.0)).assertEqual(24);
+      expect(MdBlockSpacing.topGap(doc.blocks[1], doc.blocks[2], 16, false, 1.5)).assertEqual(0);
+    });
+
+    it('fitsHrMetricsWithinNarrowAndLargeScreens', 0, () => {
+      // 窄屏（320vp，用户正文字号 28fp）必须缩放字号与负字距，确保 20 个 ─ 不折行。
+      const phone: HrLineMetrics = WysiwygTriggers.computeHrMetrics(28, 320);
+      expect(phone.fontSize <= 14).assertTrue();
+      expect(phone.letterSpacing < 0).assertTrue();
+      const approxWidth: number = WysiwygTriggers.HR_DISPLAY.length * phone.fontSize +
+        (WysiwygTriggers.HR_DISPLAY.length - 1) * phone.letterSpacing;
+      expect(approxWidth < 304).assertTrue();
+
+      // 宽屏（900vp，正文字号 16fp）保持 16fp 正常线高视觉。
+      const tablet: HrLineMetrics = WysiwygTriggers.computeHrMetrics(16, 900);
+      expect(tablet.fontSize).assertEqual(16);
     });
   });
 }

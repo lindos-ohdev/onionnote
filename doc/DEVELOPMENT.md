@@ -1,6 +1,6 @@
 # 开发状态与设计决策
 
-> 最后更新：2026-12-11。本文档记录各里程碑的功能实现、关键设计决策、验证状态与已知问题，供后续开发（含 AI 协作）快速接续。
+> 最后更新：2026-12-12。本文档记录各里程碑的功能实现、关键设计决策、验证状态与已知问题，供后续开发（含 AI 协作）快速接续。
 
 ## 里程碑历史（git 提交）
 
@@ -17,6 +17,36 @@
 | v0.5.0 | **安全、性能与生产力增强**：Asset Store 密码硬件级加密、DB v4 同步哈希缓存、冲突处理中心、FTS5 自愈 + BM25 排序、未链接提及 RDB 化、页内查找替换、文件树节点操作菜单、图片全屏缩放预览、应用内主题切换 |
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
+
+## 近期变更（2026-12-12，v1.6.3 P0+P1 体验精修：所见分割线/空行韵律 + 日记目录自定义 + 同步轻提示 + 排版与字体导入）
+
+围绕 GitHub Issue #4/#5/#6 实施一揽子 P0+P1 改进，按官方 ArkUI/Font API 与不变量收口实现：
+
+- **#6.2 WYSIWYG 分隔线防折行（`WysiwygTriggers.computeHrMetrics` + `WysiwygStyleHelper` + `WysiwygEditorEngine`）**：
+  - 保持 20 个 `─` 字符与 span 长度不变量不变，按 `contentWidthVp` 与字号通过 `computeHrMetrics` 自适应收敛分割线字号及负 `letterSpacing`（`-1/-2`），并固定 `'HarmonyOS Sans'` 防止自定义正文字体宽字符度量溢出；`setContentWidthVp` / 排版切换时调用 `refreshHrLines` 就地更新现有分割线段落样式。
+- **#5.1 WYSIWYG 空行与段落间距韵律（`WysiwygStyleHelper` + `WysiwygEditorEngine` + `MdBlockSpacing`）**：
+  - 原 `WysiwygCodec` 已解析 `tightBreakAfter`，但 `WysiwygStyleHelper.buildParagraphStyle` 一律固定 `paragraphSpacing: 8` 且 `paragraphEqual` 漏比 `tightBreakAfter`。现正文 `tightBreakAfter === true` 收紧至紧凑行距（`3 * scale`）而真实空行分隔使用段落间距（`Math.round(12 * scale)`），列表与引用按下一段同组连续判定避免列表项内部被误拉大；`MdBlockSpacing.topGap` 同步支持 `paragraphSpacingScale`（`0.5..2.0`）。
+- **#4.2 WebDAV 同步完成轻提示与防刷屏（`SyncViewModel` + `SyncSettingsSheet` + `DesignIndex`）**：
+  - `SyncViewModel` 新增 `@Trace syncSuccessToast`（默认开启，持久化）与独立回调 `onSyncSuccessNotice`（避免复用重索引回调触发无谓重建）。仅在开关开启且「用户手动触发或存在实际文件变更（上传/下载/移除/收藏合并）」时展示简要 toast，后台自动同步无变更静默完成。
+- **#6.1 日记独立保存目录与按年月分卷开关（`VaultPath` + `VaultViewModel` + `SettingsSheet`）**：
+  - `VaultPath.dailyNotePath` / `dailyNoteCandidates` 参数化支持自定义根目录 `dailyNoteFolder`（默认 `'日记'`，空串即根目录）与 `dailyNoteMonthlySubdir`（默认开启），并保留「同目录另一布局 → `日记/` 分月/平铺 → 根目录 `YYYY-MM-DD.md`」兜底兼容，确保旧日记在日历与快捷入口持续可见。`VaultViewModel` 全链接入 `findExistingDailyPathFromTree`、`findExistingDailyPath`、`openDailyNoteByDate` 与 `appendQuickNote`，并在 `SettingsSheet` 「编辑与新建」区块提供输入框 + 目录快捷胶囊 + 开关。
+- **#4.1 阅读/编辑排版微调与本地字体导入（`TypographyFontHelper` + `VaultViewModel` + `SettingsSheet` + `Md*` + `Wysiwyg*`）**：
+  - 全仓新增并持久化 `lineHeightScale`（`1.2..2.2`）、`paragraphSpacingScale`（`0.6..2.0`）、`letterSpacing`（`-0.5..3.0 fp`）及自定义正文字体：`TypographyFontHelper` 通过 `DocumentViewPicker` 选取 `.ttf/.otf/.ttc` 拷贝至应用沙箱 `custom_fonts/font_<timestamp>.<ext>` 并调用 `UIContext.getFont().registerFont`（唯一别名防 ArkUI 字体缓存碰撞、替换时清理旧文件）；阅读态（`MdDocumentView`/`MdBlockView`/`MdInlineText`）与所见编辑态（`WysiwygStyleHelper`/`WysiwygEditorEngine`/`WysiwygEditor`/`EditorPane`）实时联动，同时保留代码块/行内代码/公式 `'monospace'` 与分割线 `'HarmonyOS Sans'` 不被误覆盖。
+- **验证（2026-12-12）**：
+  - `devecocli check arkts` 0 编译错误；`devecocli build` 构建成功；三模块本地单测全部通过（`markdown@default` 92/92、`vault@default` 36/36、`default@default` 54/54，合计 182 项全绿）。
+  - 在 `5557` (Mate 90 Pro ~366vp 窄屏)、`5555` (Huawei_2in1_Foldable) 与 `5559` (MatePad Pro 13) 完成装机与 UI 实测：窄屏与宽屏所见编辑模式下分隔线单行闭合、单换行与空行段距清晰区分，外观排版微调滑块与双段实时预览、自定义字体导入入口、WebDAV 同步完成轻提示开关及实况提示气泡、新建日记目录快捷选择与按月分卷开关均表现正常。
+
+## 近期变更（2026-12-11，阅读态远程图片渲染 + 「加载远程图片」开关 + 阅读态「复制全文」）
+
+对齐 Obsidian 徽章渲染体验并缓解阅读态跨段复制的结构限制：
+
+- **远程图片渲染根因修复（`features/markdown` + `VaultViewModel`）**：
+  - 根因一：`VaultViewModel.resolveAsset` 的 http(s) 直通分支写在 `selectedPath` 为空的死分支里（6132260 引入），打开笔记后远程 URL 全部走仓内 AttachmentResolver 失败返回空串。修复：http(s) 直通提升到函数入口，受新 `@Trace loadRemoteImages`（默认 true）门控。
+  - 根因二：`BlockParser.parseMediaBlock` 按尾部扩展名判图片，shields.io 带 query 串的 URL 被判为 EMBED 渲染成空块。修复：http(s) 目标在 media 块解析中直接判 IMAGE（Obsidian 同语义：`![](url)` 语法本身即声明媒体意图）；`isImageTarget` 先剥 query/fragment 再查扩展名（`x.png?v=2` 也命中）。
+  - `MdBlockView` 远程块级图改自然尺寸 + `constraintSize maxWidth 100%`（`width()` 不收 undefined，实证 SDK 签名后用双分支 builder）；本地图片行为不变。编辑态随 `resolveAsset` 修复自动生效（`resolveImageSpanOptions` 对 http 探测失败走兜底尺寸，编辑态徽章偏大为已知限制）。
+- **「加载远程图片」设置开关**：`SettingsSheet` 编辑器交互区块新增 Toggle 行（仿 doubleTapToEdit 模式），`VaultViewModel.loadPreferences` 持久化；OFF 时 `resolveAsset` 对 http(s) 返回空，阅读态块塌陷为空、开关状态跨重启保持。
+- **阅读态「复制全文」菜单项**：ArkUI `Text` 选区不跨组件（结构限制非回归，70d551d 起从未可能；Obsidian 可跨段因 HTML 单文档、Notion 因自绘选择层，均不适用），经用户确认不重写渲染架构，改为 `NoteActionHelper.copyNoteAction`（pasteboard 纯文本，内容取 `editMode ? draftBuffer : noteContent`）挂入 `EditorPane` 右上操作菜单首项，图标 `sys.symbol.doc_filled_on_doc`（`doc_on_doc` 经 build 证实非 SDK 合法符号名，`id_defined.json` 为权威清单）。
+- **验证（2026-12-11）**：`markdown` 单测新增 4 例（远程带 query 徽章→IMAGE、远程 wiki svg?query→IMAGE、isImageTarget strip query/fragment 断言）90/90 全绿；`devecocli build` SUCCESS；三模拟器装机实测全过——5555 Mate 90 Pro：shields.io 绿/橙徽章渲染、开关 OFF 熄灭且重启持久化、恢复 ON、复制全文 toast「已复制笔记全文」；5557 Mate X7 展开宽分栏徽章渲染；5559 二合一折叠自由窗口徽章渲染（首帧空白为网络延迟，等待后正常）。回滚点 705755d。
 
 ## 近期变更（2026-12-11，P2 官方组件化全量收尾：bindSheet / openCustomDialog / HdsSnackBar / FAB ContextMenu）
 

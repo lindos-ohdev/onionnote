@@ -28,9 +28,11 @@ export struct SettingsSheet {
   @Event onClose: () => void = (): void => {};
   @Local versionName: string = '';
   @Local newNoteFolderInput: string = '';
+  @Local dailyNoteFolderInput: string = '';
 
   aboutToAppear(): void {
     this.newNoteFolderInput = this.vm.newNoteFolder;
+    this.dailyNoteFolderInput = this.vm.dailyNoteFolder;
     try {
       const info: bundleManager.BundleInfo = bundleManager.getBundleInfoForSelfSync(
         bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT);
@@ -105,13 +107,162 @@ export struct SettingsSheet {
                     this.vm.setFontSize(Math.round(value));
                   })
 
-                Column({ space: 4 }) {
+                Divider()
+                  .color($r('app.color.design_divider'))
+                  .margin({ top: 10, bottom: 10 })
+
+                Row() {
+                  Text($r('app.string.settings_line_height'))
+                    .fontSize(14)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor($r('app.color.design_text_primary'))
+                  Blank()
+                  Text(`${this.vm.lineHeightScale.toFixed(1)}×`)
+                    .fontSize(13)
+                    .fontColor($r('app.color.design_accent'))
+                    .margin({ right: 4 })
+                }
+                .width('100%')
+
+                Slider({
+                  value: Math.round(this.vm.lineHeightScale * 10),
+                  min: 12,
+                  max: 22,
+                  step: 1
+                })
+                  .selectedColor($r('app.color.design_accent'))
+                  .trackColor($r('app.color.design_elevated'))
+                  .blockColor($r('app.color.design_accent'))
+                  .width('100%')
+                  .margin({ top: 4 })
+                  .onChange((value: number) => {
+                    this.vm.setLineHeightScale(Math.round(value) / 10);
+                  })
+
+                Row() {
+                  Text($r('app.string.settings_paragraph_spacing'))
+                    .fontSize(14)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor($r('app.color.design_text_primary'))
+                  Blank()
+                  Text(`${this.vm.paragraphSpacingScale.toFixed(1)}×`)
+                    .fontSize(13)
+                    .fontColor($r('app.color.design_accent'))
+                    .margin({ right: 4 })
+                }
+                .width('100%')
+                .margin({ top: 6 })
+
+                Slider({
+                  value: Math.round(this.vm.paragraphSpacingScale * 10),
+                  min: 5,
+                  max: 20,
+                  step: 1
+                })
+                  .selectedColor($r('app.color.design_accent'))
+                  .trackColor($r('app.color.design_elevated'))
+                  .blockColor($r('app.color.design_accent'))
+                  .width('100%')
+                  .margin({ top: 4 })
+                  .onChange((value: number) => {
+                    this.vm.setParagraphSpacingScale(Math.round(value) / 10);
+                  })
+
+                Row() {
+                  Text($r('app.string.settings_letter_spacing'))
+                    .fontSize(14)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor($r('app.color.design_text_primary'))
+                  Blank()
+                  Text(`${this.vm.letterSpacing.toFixed(1)} fp`)
+                    .fontSize(13)
+                    .fontColor($r('app.color.design_accent'))
+                    .margin({ right: 4 })
+                }
+                .width('100%')
+                .margin({ top: 6 })
+
+                Slider({
+                  value: Math.round(this.vm.letterSpacing * 10),
+                  min: -5,
+                  max: 30,
+                  step: 1
+                })
+                  .selectedColor($r('app.color.design_accent'))
+                  .trackColor($r('app.color.design_elevated'))
+                  .blockColor($r('app.color.design_accent'))
+                  .width('100%')
+                  .margin({ top: 4 })
+                  .onChange((value: number) => {
+                    this.vm.setLetterSpacing(Math.round(value) / 10);
+                  })
+
+                Divider()
+                  .color($r('app.color.design_divider'))
+                  .margin({ top: 8, bottom: 10 })
+
+                Row({ space: 8 }) {
+                  Column({ space: 2 }) {
+                    Text($r('app.string.settings_custom_font'))
+                      .fontSize(14)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor($r('app.color.design_text_primary'))
+                    Text(this.vm.customFontName.length > 0
+                      ? this.vm.customFontName
+                      : $r('app.string.settings_custom_font_default'))
+                      .fontSize(12)
+                      .fontColor($r('app.color.design_text_secondary'))
+                      .maxLines(1)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  }
+                  .alignItems(HorizontalAlign.Start)
+                  .layoutWeight(1)
+
+                  if (this.vm.customFontName.length > 0) {
+                    Text($r('app.string.settings_custom_font_reset'))
+                      .fontSize(12)
+                      .fontColor($r('app.color.design_text_secondary'))
+                      .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+                      .borderRadius(12)
+                      .backgroundColor($r('app.color.design_elevated'))
+                      .flexShrink(0)
+                      .onClick(() => {
+                        this.vm.resetCustomFont();
+                      })
+                  }
+                  Text($r('app.string.settings_custom_font_pick'))
+                    .fontSize(12)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor($r('app.color.design_accent'))
+                    .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+                    .borderRadius(12)
+                    .backgroundColor($r('app.color.design_accent_weak'))
+                    .flexShrink(0)
+                    .onClick(() => {
+                      this.vm.importCustomFont().then((ok: boolean): void => {
+                        this.toast(ok ? $r('app.string.settings_custom_font_imported')
+                          : $r('app.string.settings_custom_font_failed'));
+                      });
+                    })
+                }
+                .width('100%')
+                .alignItems(VerticalAlign.Center)
+
+                Column({ space: Math.round(12 * this.vm.paragraphSpacingScale) }) {
                   Text($r('app.string.settings_font_preview_label'))
                     .fontSize(11)
                     .fontColor($r('app.color.design_text_secondary'))
                   Text($r('app.string.settings_font_preview_sample'))
                     .fontSize(this.vm.fontSize)
-                    .lineHeight(Math.round(this.vm.fontSize * 1.6))
+                    .lineHeight(Math.round(this.vm.fontSize * this.vm.lineHeightScale))
+                    .letterSpacing(this.vm.letterSpacing)
+                    .fontFamily(this.vm.customFontFamily)
+                    .fontColor($r('app.color.design_text_primary'))
+                  Text($r('app.string.settings_font_preview_second_para'))
+                    .fontSize(this.vm.fontSize)
+                    .lineHeight(Math.round(this.vm.fontSize * this.vm.lineHeightScale))
+                    .letterSpacing(this.vm.letterSpacing)
+                    .fontFamily(this.vm.customFontFamily)
                     .fontColor($r('app.color.design_text_primary'))
                 }
                 .width('100%')
@@ -233,6 +384,118 @@ export struct SettingsSheet {
             .backgroundColor($r('app.color.design_surface_solid'))
             .border({ width: 1, color: $r('app.color.design_stroke') })
 
+            Column() {
+              Text($r('app.string.settings_daily_note_location'))
+                .fontSize(15)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.design_text_primary'))
+                .width('100%')
+
+              Row({ space: 8 }) {
+                TextInput({
+                  placeholder: $r('app.string.settings_daily_note_folder_placeholder'),
+                  text: this.dailyNoteFolderInput
+                })
+                  .layoutWeight(1)
+                  .height(36)
+                  .fontSize(13)
+                  .padding({ left: 12, right: 12 })
+                  .borderRadius(12)
+                  .backgroundColor($r('app.color.design_elevated'))
+                  .fontColor($r('app.color.design_text_primary'))
+                  .placeholderColor($r('app.color.design_text_secondary'))
+                  .caretColor($r('app.color.design_accent'))
+                  .onChange((val: string): void => {
+                    this.dailyNoteFolderInput = val;
+                  })
+                  .onSubmit(() => {
+                    this.applyDailyNoteFolderInput();
+                  })
+
+                Text($r('app.string.props_save'))
+                  .fontSize(12)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor($r('app.color.design_on_accent'))
+                  .padding({ left: 14, right: 14, top: 9, bottom: 9 })
+                  .borderRadius(12)
+                  .backgroundColor($r('app.color.design_accent'))
+                  .flexShrink(0)
+                  .onClick(() => {
+                    this.applyDailyNoteFolderInput();
+                  })
+              }
+              .width('100%')
+              .margin({ top: 10 })
+
+              Flex({ wrap: FlexWrap.Wrap }) {
+                Text($r('app.string.settings_daily_note_root'))
+                  .fontSize(11)
+                  .fontColor(this.vm.dailyNoteFolder.length === 0
+                    ? $r('app.color.design_accent') : $r('app.color.design_text_secondary'))
+                  .padding({ left: 9, right: 9, top: 4, bottom: 4 })
+                  .borderRadius(10)
+                  .backgroundColor(this.vm.dailyNoteFolder.length === 0
+                    ? $r('app.color.design_accent_weak') : $r('app.color.design_elevated'))
+                  .margin({ right: 6, top: 6 })
+                  .onClick(() => {
+                    this.dailyNoteFolderInput = '';
+                    this.vm.setDailyNoteLocation('', this.vm.dailyNoteMonthlySubdir);
+                    this.toast($r('app.string.settings_daily_note_saved'));
+                  })
+
+                ForEach(this.quickDailyFolderChoices(), (folderPath: string) => {
+                  Text(folderPath)
+                    .fontSize(11)
+                    .fontColor(this.vm.dailyNoteFolder === folderPath
+                      ? $r('app.color.design_accent') : $r('app.color.design_text_secondary'))
+                    .padding({ left: 9, right: 9, top: 4, bottom: 4 })
+                    .borderRadius(10)
+                    .backgroundColor(this.vm.dailyNoteFolder === folderPath
+                      ? $r('app.color.design_accent_weak') : $r('app.color.design_elevated'))
+                    .margin({ right: 6, top: 6 })
+                    .onClick(() => {
+                      this.dailyNoteFolderInput = folderPath;
+                      this.vm.setDailyNoteLocation(folderPath, this.vm.dailyNoteMonthlySubdir);
+                      this.toast($r('app.string.settings_daily_note_saved'));
+                    })
+                }, (folderPath: string): string => `daily_${folderPath}`)
+              }
+              .width('100%')
+              .margin({ top: 4 })
+
+              Divider()
+                .color($r('app.color.design_divider'))
+                .margin({ top: 10, bottom: 10 })
+
+              Row({ space: 10 }) {
+                Column({ space: 3 }) {
+                  Text($r('app.string.settings_daily_note_monthly'))
+                    .fontSize(14)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor($r('app.color.design_text_primary'))
+                  Text($r('app.string.settings_daily_note_monthly_desc'))
+                    .fontSize(12)
+                    .fontColor($r('app.color.design_text_secondary'))
+                }
+                .alignItems(HorizontalAlign.Start)
+                .layoutWeight(1)
+
+                Toggle({ type: ToggleType.Switch, isOn: this.vm.dailyNoteMonthlySubdir })
+                  .selectedColor($r('app.color.design_accent'))
+                  .onChange((isOn: boolean): void => {
+                    this.vm.setDailyNoteLocation(this.dailyNoteFolderInput, isOn);
+                  })
+              }
+              .width('100%')
+              .alignItems(VerticalAlign.Center)
+            }
+            .width('100%')
+            .padding(16)
+            .margin({ top: 10 })
+            .borderRadius(20)
+            .backgroundColor($r('app.color.design_surface_solid'))
+            .border({ width: 1, color: $r('app.color.design_stroke') })
+
             this.sectionLabel($r('app.string.settings_editor_interaction_section'))
 
             Column() {
@@ -253,6 +516,32 @@ export struct SettingsSheet {
                   .selectedColor($r('app.color.design_accent'))
                   .onChange((isOn: boolean): void => {
                     this.vm.setDoubleTapToEdit(isOn);
+                  })
+              }
+              .width('100%')
+              .alignItems(VerticalAlign.Center)
+
+              Divider()
+                .color($r('app.color.design_stroke'))
+                .margin({ top: 14, bottom: 14 })
+
+              Row({ space: 10 }) {
+                Column({ space: 3 }) {
+                  Text($r('app.string.settings_load_remote_images'))
+                    .fontSize(15)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor($r('app.color.design_text_primary'))
+                  Text($r('app.string.settings_load_remote_images_desc'))
+                    .fontSize(12)
+                    .fontColor($r('app.color.design_text_secondary'))
+                }
+                .alignItems(HorizontalAlign.Start)
+                .layoutWeight(1)
+
+                Toggle({ type: ToggleType.Switch, isOn: this.vm.loadRemoteImages })
+                  .selectedColor($r('app.color.design_accent'))
+                  .onChange((isOn: boolean): void => {
+                    this.vm.setLoadRemoteImages(isOn);
                   })
               }
               .width('100%')
@@ -428,6 +717,24 @@ export struct SettingsSheet {
     this.newNoteFolderInput = clean;
     this.vm.setNewNoteLocation('folder', clean);
     this.toast($r('app.string.settings_new_note_folder_saved'));
+  }
+
+  private applyDailyNoteFolderInput(): void {
+    const trimmed: string = this.dailyNoteFolderInput.trim();
+    const clean: string = trimmed.length === 0 ? '' : VaultViewModel.sanitizeRelativeFolder(trimmed);
+    this.dailyNoteFolderInput = clean;
+    this.vm.setDailyNoteLocation(clean, this.vm.dailyNoteMonthlySubdir);
+    this.toast($r('app.string.settings_daily_note_saved'));
+  }
+
+  private quickDailyFolderChoices(): string[] {
+    const result: string[] = ['日记'];
+    for (const f of this.quickFolderChoices()) {
+      if (!result.includes(f)) {
+        result.push(f);
+      }
+    }
+    return result.length > 10 ? result.slice(0, 10) : result;
   }
 
   private quickFolderChoices(): string[] {

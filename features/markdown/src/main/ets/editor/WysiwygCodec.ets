@@ -979,7 +979,7 @@ export class WysiwygCodec {
     return i;
   }
 
-  private static isListKind(kind: WysiwygBlockKind): boolean {
+  static isListKind(kind: WysiwygBlockKind): boolean {
     return kind === WysiwygBlockKind.BULLET || kind === WysiwygBlockKind.ORDERED ||
       kind === WysiwygBlockKind.TASK;
   }

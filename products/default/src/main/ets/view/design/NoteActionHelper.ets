@@ -1,5 +1,5 @@
 import { UIContext } from '@kit.ArkUI';
-import { BusinessError } from '@kit.BasicServicesKit';
+import { BusinessError, pasteboard } from '@kit.BasicServicesKit';
 import { HdsSnackBar, SnackBarIconOptions, SnackBarMessageOptions,
   SnackBarOperationOptions, SnackBarOperationType } from '@kit.UIDesignKit';
 import { TrashMoveRecord } from '@ohos/vault';
@@ -86,6 +86,34 @@ export function saveNoteAsAction(vm: VaultViewModel, path: string,
     LOG.error(`save note as failed, code=${error.code}, message=${error.message}`);
     onError($r('app.string.msg_save_note_as_failed'));
   });
+}
+
+/**
+ * 复制当前笔记全文到系统剪贴板（纯文本记录）。
+ * 阅读态选区不跨块组件，跨段复制经由该入口整篇取回；内容按当前模式取草稿或已加载正文。
+ */
+export function copyNoteAction(vm: VaultViewModel,
+  onDone: () => void, onError: (msg: ResourceStr) => void): void {
+  const content: string = vm.editMode ? vm.draftBuffer : vm.noteContent;
+  if (content.length === 0) {
+    onError($r('app.string.msg_no_note_selected'));
+    return;
+  }
+  try {
+    const data: pasteboard.PasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, content);
+    pasteboard.getSystemPasteboard().setData(data)
+      .then((): void => {
+        onDone();
+      })
+      .catch((error: BusinessError): void => {
+        LOG.error(`copy note failed, code=${error.code}, message=${error.message}`);
+        onError($r('app.string.msg_copy_note_failed'));
+      });
+  } catch (error) {
+    const err = error as BusinessError;
+    LOG.error(`build clipboard failed, code=${err.code}, message=${err.message}`);
+    onError($r('app.string.msg_copy_note_failed'));
+  }
 }
 
 /**

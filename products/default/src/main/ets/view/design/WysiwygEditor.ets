@@ -47,6 +47,10 @@ export struct WysiwygEditor {
   @Param initialMarkdown: string = '';
   @Param docKey: string = '';
   @Param fontSize: number = 15;
+  @Param lineHeightScale: number = 1.6;
+  @Param paragraphSpacingScale: number = 1.0;
+  @Param letterSpacing: number = 0;
+  @Param proseFontFamily: string = 'HarmonyOS Sans';
   @Param initialCaret: number = 0;
   @Param focusAfterLoad: boolean = false;
   @Param bridge: WysiwygEditorBridge = new WysiwygEditorBridge();
@@ -77,8 +81,8 @@ export struct WysiwygEditor {
   private wrapOriginX: number = 0;
   private wrapOriginY: number = 0;
 
-  @Monitor('fontSize')
-  onFontSizeChanged(): void {
+  @Monitor('fontSize', 'lineHeightScale', 'paragraphSpacingScale', 'letterSpacing', 'proseFontFamily')
+  onTypographyChanged(): void {
     this.syncEnv();
   }
 
@@ -192,7 +196,8 @@ export struct WysiwygEditor {
       }
     } catch (error) {
     }
-    this.engine.setEnvironment(mgr, this.getUIContext(), this.fontSize);
+    this.engine.setEnvironment(mgr, this.getUIContext(), this.fontSize,
+      this.lineHeightScale, this.paragraphSpacingScale, this.letterSpacing, this.proseFontFamily);
   }
 
   private syncFmState(): void {
@@ -240,7 +245,7 @@ export struct WysiwygEditor {
           .layoutWeight(1)
           .backgroundColor(Color.Transparent)
           .placeholder($r('app.string.design_editor_body_hint'), {
-            font: { size: this.fontSize },
+            font: { size: this.fontSize, family: this.proseFontFamily },
             fontColor: $r('app.color.design_text_secondary')
           })
           .caretColor($r('app.color.design_accent'))

@@ -1,5 +1,11 @@
 import { WysiwygBlockKind, WysiwygSpanKind } from './WysiwygModel';
 
+/** 水平分隔线渲染尺寸（防窄屏或大字号折行）。 */
+export class HrLineMetrics {
+  public fontSize: number = 14;
+  public letterSpacing: number = -2;
+}
+
 /** 行首 Markdown 块级触发结果。 */
 export class BlockTriggerResult {
   kind: WysiwygBlockKind = WysiwygBlockKind.PARAGRAPH;
@@ -366,5 +372,17 @@ export class WysiwygTriggers {
     res.target = body;
     res.trailingChar = space;
     return res;
+  }
+
+  /** 根据正文字号与内容区宽度计算 20 个 `─` 分隔线渲染参数，保证单行不折行。 */
+  public static computeHrMetrics(baseFontSize: number, contentWidthVp: number): HrLineMetrics {
+    const usableWidth: number = Math.max(120, contentWidthVp - 16);
+    const charCount: number = Math.max(1, WysiwygTriggers.HR_DISPLAY.length);
+    const maxFont: number = Math.floor(usableWidth / (charCount + 1));
+    const hrSize: number = Math.max(8, Math.min(baseFontSize, maxFont));
+    const metrics: HrLineMetrics = new HrLineMetrics();
+    metrics.fontSize = hrSize;
+    metrics.letterSpacing = hrSize <= 10 ? -1 : -2;
+    return metrics;
   }
 }

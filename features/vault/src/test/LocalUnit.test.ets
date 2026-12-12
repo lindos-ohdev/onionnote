@@ -171,9 +171,10 @@ export default function vaultUtilTest() {
       expect(VaultPath.dailyNotePath('2026-11-15')).assertEqual('日记/2026-11/2026-11-15.md');
       expect(VaultPath.dailyNotePath('2016-12-03.md')).assertEqual('日记/2016-12/2016-12-03.md');
       const candidates: string[] = VaultPath.dailyNoteCandidates('2026-11-15');
-      expect(candidates.length).assertEqual(2);
+      expect(candidates.length).assertEqual(3);
       expect(candidates[0]).assertEqual('日记/2026-11/2026-11-15.md');
-      expect(candidates[1]).assertEqual('2026-11-15.md');
+      expect(candidates[1]).assertEqual('日记/2026-11-15.md');
+      expect(candidates[2]).assertEqual('2026-11-15.md');
     });
 
     it('preservesLeadingSlashForAbsoluteDirname', 0, () => {
@@ -320,6 +321,19 @@ export default function vaultUtilTest() {
         expect(parsed.timeFormat).assertEqual('HH:mm:ss');
       }
       expect(TemplateStorage.parse('not-json') === null).assertTrue();
+    });
+
+    it('resolvesCustomDailyFoldersAndFallbacks', 0, () => {
+      expect(VaultPath.dailyNotePath('2026-12-12')).assertEqual('日记/2026-12/2026-12-12.md');
+      expect(VaultPath.dailyNotePath('2026-12-12', 'Daily Notes', false))
+        .assertEqual('Daily Notes/2026-12-12.md');
+      expect(VaultPath.dailyNotePath('2026-12-12', '', false)).assertEqual('2026-12-12.md');
+
+      const cands: string[] = VaultPath.dailyNoteCandidates('2026-12-12', 'Journal', true);
+      expect(cands[0]).assertEqual('Journal/2026-12/2026-12-12.md');
+      expect(cands.includes('Journal/2026-12-12.md')).assertTrue();
+      expect(cands.includes('日记/2026-12/2026-12-12.md')).assertTrue();
+      expect(cands.includes('2026-12-12.md')).assertTrue();
     });
   });
 }
