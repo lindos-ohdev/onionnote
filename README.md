@@ -15,7 +15,7 @@
 面向 HarmonyOS 生态的本地优先（Local-First）Markdown 知识库与双链笔记应用。<br/>
 纯血 ArkTS 原生渲染与所见即所得写作 · HiDPI 表格与矢量图表 · 毫秒级 RDB / FTS5 中文检索引擎 · WebDAV 流式增量同步 · 全场景多端自适应。
 
-[**华为应用市场邀请测试**](https://appgallery.huawei.com/link/invite-test-wap?taskId=63a53feca5f05dfae0962755a6788e46&invitationCode=6FXXXyK3tnD) · [**GitHub Release (v1.6.3)**](https://github.com/lindos-ohdev/onionnote/releases/tag/v1.6.3) · [界面预览](#界面预览) · [核心特性](#核心特性) · [架构设计](#技术架构与模块结构) · [构建与运行](#构建与运行)
+[**华为应用市场邀请测试**](https://appgallery.huawei.com/apptest/iccQPCNYX4) · [**GitHub Release (v1.6.3)**](https://github.com/lindos-ohdev/onionnote/releases/tag/v1.6.3) · [界面预览](#界面预览) · [核心特性](#核心特性) · [架构设计](#技术架构与模块结构) · [构建与运行](#构建与运行)
 
 <br/>
 
@@ -29,7 +29,7 @@
 
 | 渠道 | 适用对象与说明 | 获取入口 |
 |---|---|---|
-| **华为应用市场（AppGallery 邀请测试）** | 推荐终端用户直接使用，官方商店通道分发与自动更新（当前处于公开邀请测试阶段） | [**加入邀请测试体验**](https://appgallery.huawei.com/link/invite-test-wap?taskId=63a53feca5f05dfae0962755a6788e46&invitationCode=6FXXXyK3tnD)<br/>`https://appgallery.huawei.com/link/invite-test-wap?taskId=63a53feca5f05dfae0962755a6788e46&invitationCode=6FXXXyK3tnD` |
+| **华为应用市场（AppGallery 邀请测试）** | 推荐终端用户直接使用，官方商店通道分发与自动更新（当前处于公开邀请测试阶段） | [**加入邀请测试体验**](https://appgallery.huawei.com/apptest/iccQPCNYX4)<br/>`https://appgallery.huawei.com/apptest/iccQPCNYX4` |
 | **GitHub Releases（未签名包）** | 供开发者源码对照、模拟器调试或自行配置个人签名证书重签安装（严禁分发调试签名包） | [`onionnote-1.6.3-unsigned.hap`](https://github.com/lindos-ohdev/onionnote/releases/download/v1.6.3/onionnote-1.6.3-unsigned.hap)（[v1.6.3 发布页](https://github.com/lindos-ohdev/onionnote/releases/tag/v1.6.3)） |
 
 ---
@@ -254,7 +254,7 @@ hdc install -r products/default/build/default/outputs/default/default-default-si
 hdc shell aa start -a DefaultAbility -b com.mrsong.onionnote
 ```
 
-> 上架合规与安全说明：GitHub Release 仅发布未签名包 `onionnote-1.6.3-unsigned.hap`，不包含开发者签名证书与任何敏感凭据；终端用户请优先通过 [**华为应用市场邀请测试**](https://appgallery.huawei.com/link/invite-test-wap?taskId=63a53feca5f05dfae0962755a6788e46&invitationCode=6FXXXyK3tnD) 获取官方签名体验包。
+> 上架合规与安全说明：GitHub Release 仅发布未签名包 `onionnote-1.6.3-unsigned.hap`，不包含开发者签名证书与任何敏感凭据；终端用户请优先通过 [**华为应用市场邀请测试**](https://appgallery.huawei.com/apptest/iccQPCNYX4) 获取官方签名体验包。
 
 ---
 
