@@ -1737,12 +1737,10 @@ struct DesignIndex {
     .width('100%')
     .height('100%')
     .backgroundColor($r('app.color.design_bg'))
-    .bindToScrollable([
-      this.filesScroller,
-      this.bookmarksScroller,
-      this.notesGridScroller,
-      this.bookmarksGridScroller
-    ])
+    // 顶栏动态模糊为单例状态，按最后滚动事件驱动：只绑定当前活动分段，避免隐藏分段停留
+    // 中途的旧偏移让顶栏模糊常驻（2026-12-13 真机：滚动笔记后切收藏，「排序」行常驻模糊）。
+    .bindToScrollable(this.filesSegment === 0 ? [this.filesScroller, this.notesGridScroller] :
+      [this.bookmarksScroller, this.bookmarksGridScroller])
     .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
     .systemBarStyle(
       { statusBarContentColor: this.isDarkMode ? '#F5EFEA' : '#1D1B18' },
