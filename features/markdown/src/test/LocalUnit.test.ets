@@ -11,6 +11,51 @@ import { MermaidFlow } from '../main/ets/render/MermaidFlow';
 import { MathRenderer } from '../main/ets/render/MathRenderer';
 import { HrLineMetrics, WysiwygTriggers } from '../main/ets/editor/WysiwygTriggers';
 
+/** 确定性伪随机数（LCG）：对抗性语料测试需要固定种子保证可复现。 */
+class SeedRandom {
+  private state: number = 0;
+
+  constructor(seed: number) {
+    this.state = seed >>> 0;
+  }
+
+  public nextInt(bound: number): number {
+    this.state = (this.state * 1664525 + 1013904223) >>> 0;
+    return Math.floor((this.state / 4294967296) * bound);
+  }
+}
+
+/**
+ * 对抗性语料行池（2026-12-12 复盘沉淀）：刻意混排块级触发符、Unicode 空白
+ * （NBSP/全角/em 空白）、行内语法与嵌套缩进，逼近真机输入法产出的边界组合。
+ * Nova 14 OOM（jscrash 20261211172557）证明手写用例覆盖不到这类组合。
+ */
+const ADVERSARIAL_LINES: string[] = [
+  '# 标题', '## h2 ##', '- 列表项', '-\u00A0NBSP 列表', '1.\u3000全角有序', '-', '*',
+  '> 引用', '> [!NOTE] 提示', '```ts', 'code line', '```', '|a|b|', '|---|---|',
+  '$$x=1$$', '---', '***', '  缩进段', '\tTab 行', '![[x.png]]', '[[双链]]',
+  '![](u.png?v=2)', 'text **bold** *it*', '<div>html</div>', '<!--注释-->',
+  '\\*转义\\*', '✅emoji 行', '\u2003\u2002空白行？', '5. 第五', '   - 嵌套',
+  '- [ ] 任务', '1. 有序', '', '    ', '\u00A0', '- \u3000混合空白'
+];
+
+function buildAdversarialDoc(rand: SeedRandom, lineCount: number): string {
+  const parts: string[] = [];
+  for (let i = 0; i < lineCount; i++) {
+    parts.push(ADVERSARIAL_LINES[rand.nextInt(ADVERSARIAL_LINES.length)]);
+  }
+  return parts.join('\n');
+}
+
+/** 重复拼接构造大文档（ArkTS 下避免依赖 String.repeat 的兼容性）。 */
+function buildRepeatedDoc(base: string, times: number): string {
+  const parts: string[] = [];
+  for (let i = 0; i < times; i++) {
+    parts.push(base);
+  }
+  return parts.join('');
+}
+
 export default function markdownParserTest() {
   describe('MarkdownParserTest', () => {
     it('parsesHeading', 0, () => {
@@ -824,6 +869,59 @@ export default function markdownParserTest() {
       const doc = MarkdownParser.parse(md);
       expect(doc.blocks.length >= 3).assertTrue();
       expect(doc.blocks[0].type).assertEqual(MdBlockType.PARAGRAPH);
+    });
+
+    it('parsesSeededAdversarialCorpusWithoutHangOrThrow', 0, () => {
+      // 对抗性语料回归（2026-12-12 复盘）：解析器消费不可信输入（真机输入法可产
+      // NBSP/全角空白等 Unicode 变体），手写用例覆盖不到的组合由固定种子语料兜底。
+      // 不变量：① 解析必须有限步内完成且不抛异常（步进不变量兜底）；② 同种子两次
+      // 运行结果一致（防解析器实例状态泄漏导致的非确定性）。
+      const rand: SeedRandom = new SeedRandom(20261212);
+      let parsedBlocks: number = 0;
+      for (let docIndex = 0; docIndex < 120; docIndex++) {
+        const doc = MarkdownParser.parse(buildAdversarialDoc(rand, 40));
+        expect(doc.blocks.length >= 1).assertTrue();
+        parsedBlocks += doc.blocks.length;
+      }
+      expect(parsedBlocks >= 120).assertTrue();
+      const rerun: SeedRandom = new SeedRandom(20261212);
+      let rerunBlocks: number = 0;
+      for (let rerunIndex = 0; rerunIndex < 120; rerunIndex++) {
+        rerunBlocks += MarkdownParser.parse(buildAdversarialDoc(rerun, 40)).blocks.length;
+      }
+      expect(rerunBlocks).assertEqual(parsedBlocks);
+    });
+
+    it('parsesLargeDocumentsWithinLooseTimeBudget', 0, () => {
+      // 解析性能基线（2026-12-12 复盘后续）：VaultViewModel 在 UI 线程同步调用
+      // MarkdownParser.parse 共 22 处，大文档打开存在 jank 风险。本用例建立
+      // 10KB/200KB/600KB 三档耗时基线：断言只防 O(n²)/死循环级回归（宽松上界），
+      // 真实基线数值以 console.info 输出记录于 DEVELOPMENT.md，为后续是否
+      // TaskPool 卸载提供决策依据（红线 7：不为假问题引入机制）。
+      const unit: string = '# 标题\n\n- 列表项甲\n- 列表项乙\n  - 嵌套项\n\n' +
+        '正文段落 **加粗** [[双链]] #tag 与行内 `code`。\n\n> 引用一行\n\n' +
+        '|a|b|\n|---|---|\n|1|2|\n\n```ts\nconst x: number = 1;\n```\n\n---\n\n';
+      const smallDoc: string = buildRepeatedDoc(unit, 80);      // ~10KB
+      const mediumDoc: string = buildRepeatedDoc(unit, 1600);   // ~200KB
+      const largeDoc: string = buildRepeatedDoc(unit, 4800);    // ~600KB
+      const t0: number = Date.now();
+      const smallParsed = MarkdownParser.parse(smallDoc);
+      const smallMs: number = Date.now() - t0;
+      const t1: number = Date.now();
+      const mediumParsed = MarkdownParser.parse(mediumDoc);
+      const mediumMs: number = Date.now() - t1;
+      const t2: number = Date.now();
+      const largeParsed = MarkdownParser.parse(largeDoc);
+      const largeMs: number = Date.now() - t2;
+      // 块数随规模近似线性增长（健全性）。
+      expect(smallParsed.blocks.length > 0).assertTrue();
+      expect(mediumParsed.blocks.length > smallParsed.blocks.length).assertTrue();
+      expect(largeParsed.blocks.length > mediumParsed.blocks.length).assertTrue();
+      // 宽松上界：600KB 文档 15s 内必须完成（只拦病态回归，不卡 CI 抖动）。
+      expect(largeMs < 15000).assertTrue();
+      // 近似线性判定：600KB 耗时不应超 200KB 的 10 倍（2s 地板防 Date.now 抖动误杀）。
+      expect(largeMs < Math.max(mediumMs * 10, 2000)).assertTrue();
+      console.info(`parse baseline: small=${smallMs}ms medium=${mediumMs}ms large=${largeMs}ms`);
     });
 
     it('scalesBlockTopGapWithParagraphSpacingMultiplier', 0, () => {

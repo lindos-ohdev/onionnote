@@ -57,6 +57,7 @@ devecocli run --skip-build               # 装机运行（必须先 build 成功
 | 真机（无线调试） | `192.168.3.149:42073` | 端口可能变化；`hdc tconn <ip:port>` 重连（nova 14 Ultra） |
 
 - 启动应用：`hdc -t <dev> shell aa start -a DefaultAbility -b com.mrsong.onionnote`（**没有** EntryAbility，用错报 10104001）。
+- **真机 debug 包被拒 `install provision type not same`(9568286)**：设备曾装过 AGC 发布签名版且残留记录时发生；`bm uninstall` 报 304、`bm clean -n <bundle> -d/-c` 无效。2026-12-13 实测根因是**隐私空间（或子用户）里残留同包名旧版**——在隐私空间删除后即可安装 debug 包。排查顺序：隐私空间/子用户 → 重装商店版后卸载时选「不保留数据」→ 重启。
 - 多设备在线时 devecocli 子命令必须带 `--device`。
 - 用户要求：**UI 功能验证尽量在三台模拟器上都做**。
 - **模拟器端口会变**：`devecocli emulator list` 的 Name↔Serial 映射以实际输出为准（2026-12-11 实测 5555=Mate 90 Pro、5557=Mate X7、5559=Huawei_2in1_Foldable、5563=MateBook Pro，与 2026-12-06 记录再次轮换；分辨率/密度权威来源 `%LOCALAPPDATA%\Huawei\Emulator26.0\productConfig.json`）。
@@ -125,6 +126,15 @@ devecocli run --skip-build               # 装机运行（必须先 build 成功
 8. **God-file 棘轮上限**：`DesignIndex.ets` 硬上限 4882 行（audit-guard 硬门禁 FAIL，现状已满载）；新功能必须拆出独立子组件文件而不是继续往里加；只有明确的提取重构才允许下调基线，**禁止上调**。
 9. **用户术语单源**：用户可见文案术语全局唯一——「收藏」统一后禁止再向 string.json 引入「书签」字样（audit-guard 警告）；改名/统一术语时必须全仓搜索旧词并同步 string.json、分段控件标签、README 与文档。
 10. **会话补记**：当日有源码提交的工作会话结束前，必须在 `doc/DEVELOPMENT.md` 增加当日"近期变更"小节（audit-guard 比对最近源码提交日期与最新小节日期，滞后即警告）；2026-12-05/07/08/10 四个最忙日无补记是教训。
+
+### 2026-12-12 复盘补充（第二轮复盘：规则有效性审计后的类级根因沉淀）
+
+对 12-10 沉淀规则做了有效性审计：红线 5/6/8/10 与门禁实测生效（系统组件化后整类 Bug 消失、DesignIndex 棘轮止增、文档零滞后），但 12-11/12-12 的 OOM 崩溃与 NoteInfoPanel 重构证明仍有**规则管不住的 Bug 类别**。以下按类补齐：
+
+11. **代码级事实单源**：同一语义判定在解析/渲染/编辑三侧只允许一个实现（OOM 根因 = `isListItem` 的 `\s+` 与 `parseList` 的 `[ \t]` 两份「列表缩进」定义漂移；修复模板 = 统一收敛到 `matchListMarker` 单点）。新增任何「字符串→语义」谓词前必须 grep 是否已有实现，有则复用；禁止并写第二份再靠人工「对齐」。收藏/书签（文案）、noteTitle 双实现（命名）、空白类（解析）是同一疾病的三次发作。
+12. **不可信输入的对抗性语料回归**：解析器、同步 XML、导入导出等消费不可信输入的边界，除手写用例外必须维持对抗性语料回归（固定种子伪随机 Unicode 语料，见 `LocalUnit.test.ets` 的 `parsesSeededAdversarialCorpusWithoutHangOrThrow` 与步进不变量兜底 `BlockParser.parse` 主循环）；改这些文件必须跑通对应模块单测再提交。模拟器 IME 只产 ASCII 空白——Unicode 空白类缺陷（OOM、输入法相关）是模拟器的结构性盲区，**解析器/输入法/键盘三类改动的验收必须含真机冒烟**。
+13. **棘轮全量覆盖（防九头蛇）**：压住单个文件的复杂度只会把增长挤到别的文件（12-10 给 DesignIndex 上棘轮后，SettingsSheet 5 天 +494 行/+128%、WysiwygEditorEngine/VaultViewModel 持续膨胀）。audit-guard 门禁 8 已改为**全部 ≥1500 行文件 + 快速膨胀的 SettingsSheet（冻结 880）per-file 基线**；在基线文件内净增行即 FAIL，增长一律走「提取子组件/子 VM 文件」，提取重构下调基线永远允许。
+14. **提交卫生与发布解耦**：一个 scope 一个提交（反例：dc31c34 五合一 26 文件、8d6f15b 三合一——回滚与 git bisect 粒度差）；Release 提交只动版本号不夹带功能；深夜/凌晨时段产出的提交合入前须白天重验（ecf0619 晚 20:32 引入 OOM、两天后才在真机爆雷；2b4f03e 凌晨 00:54）。
 
 ## 编辑文件注意
 

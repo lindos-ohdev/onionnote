@@ -177,10 +177,6 @@ export struct DialogHost {
   /** 移动场景：目标目录列表。 */
   @Local moveDirs: string[] = [];
 
-  private scrollMaxHeightVp(): number {
-    return 260;
-  }
-
   aboutToAppear(): void {
     if (this.kind === DesignDialogKind.RENAME) {
       const target: string = this.effectiveTargetPath();
@@ -393,7 +389,9 @@ export struct DialogHost {
     .width('100%')
     .align(Alignment.Top)
     .scrollBar(BarState.Off)
-    .constraintSize({ maxHeight: Math.min(360, this.scrollMaxHeightVp()) })
+    // openCustomDialog 自带 KeyboardAvoidMode.DEFAULT 键盘抬升避让；
+    // 内容区仅保留固定高度预算 + 滚动，长表单/长目录列表在卡片内滚动。
+    .constraintSize({ maxHeight: 260 })
     .flexShrink(1)
   }
 
@@ -446,7 +444,7 @@ export struct DialogHost {
     .width('100%')
     .align(Alignment.Top)
     .scrollBar(BarState.Off)
-    .constraintSize({ maxHeight: Math.min(280, this.scrollMaxHeightVp()) })
+    .constraintSize({ maxHeight: 260 })
     .flexShrink(1)
   }
 

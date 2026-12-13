@@ -1,6 +1,6 @@
 # 开发状态与设计决策
 
-> 最后更新：2026-12-12。本文档记录各里程碑的功能实现、关键设计决策、验证状态与已知问题，供后续开发（含 AI 协作）快速接续。
+> 最后更新：2026-12-13。本文档记录各里程碑的功能实现、关键设计决策、验证状态与已知问题，供后续开发（含 AI 协作）快速接续。
 
 ## 里程碑历史（git 提交）
 
@@ -17,6 +17,24 @@
 | v0.5.0 | **安全、性能与生产力增强**：Asset Store 密码硬件级加密、DB v4 同步哈希缓存、冲突处理中心、FTS5 自愈 + BM25 排序、未链接提及 RDB 化、页内查找替换、文件树节点操作菜单、图片全屏缩放预览、应用内主题切换 |
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
+
+## 近期变更（2026-12-13，收藏页排序行常驻模糊修复 + 帧率采集结论 + 解析基线与视口清查收尾）
+
+- **收藏页「排序」行常驻模糊（真机 Bug）修复**：现象 = 笔记列表滚动到中途后进入收藏分段，「排序 默认 最近修改 文件名」一行永久发虚，且收藏列表条目少不可滚动、无法自行解除。根因 = `HdsNavigation` 顶栏 `IMMERSIVE_GRADIENT_BLUR` 是**单例状态**、按已绑定滚动容器的滚动事件驱动；`filesPage` 用 `bindToScrollable` 同时绑定 4 个容器（笔记/收藏 × 列表/宫格），隐藏的笔记列表停在旧偏移持续把模糊态"钉"在激活位；`selectFilesSegment` 只把**目标**分段 `scrollEdge(Top)`，故进入收藏时无新滚动事件，模糊态不重算。顶栏 `MaskBlur` 节点实测范围 `[0,168][1272,658]`，其软边下探区恰好覆盖排序行（y567-647），因此该行被常驻模糊。修复 = 只绑定**当前活动分段**的滚动容器（`filesSegment` 三元切换绑定），点击与滑动切段两条路径均重算。验证（排序行区域梯度能量，清晰≈15 / 模糊≈2）：5557 旧包 2.16 → 新包 15.16（点击+滑动两路径）；5555 折叠 16.25、5559 平板 15.71（均为确认滚动后切段）；滚动中顶栏模糊仍正常（2.11），未削弱沉浸效果。真机 MRT-AL10 复验：卸载 AGC 版后 debug 包仍报 `install provision type not same`(9568286)，根因是**隐私空间残留同包名发布签名记录**（`bm uninstall` 报 304、`bm clean` 无效），用户在隐私空间删除旧版后装机成功；复验排序行 13.43（清晰参考 13.55）、滑动切段 13.43、滚动中模糊 1.54，点击/滑动两路径均通过。
+- **帧率实测结论（任务 1，只测不改）**：x86 模拟器**无法采集有效帧率**——`SP_daemon -f/-profilerfps/-ohtestfps` 在确认真实滚动（`snapshot_display` 中途截图佐证）时 fps 恒 0/NA；`hidumper -s RenderService -a "<win> hitchs"` 冷启动（必产生慢帧）仍全 0；`hisysevent -rd` 查询挂起。5557/5559 两机一致，判定为模拟器 composer 结构性缺口（非应用问题）。**真机 nova 14 Ultra（MRT-AL10，HarmonyOS 7.0.0.111）补测**：`SP_daemon -f -PKG com.mrsong.onionnote` + `uinput` 交替拖拽滚动长笔记，稳态 15 个采样均值 **119.5fps**（120Hz 屏，min 119）；1832 帧中 >16.67ms 仅 4 帧（0.2%）、>33ms 1 帧、平均帧时 8.55ms。结论：HDS 沉浸模糊滚动**无需降级策略**，不立新任务。
+- **解析性能基线**：合成文档 `MarkdownParser` 单线程耗时 10KB≈42ms / 200KB≈965ms / 600KB≈3035ms，线性 ~5ms/KB、无 O(n²)；`openNoteInternal` 已单次解析 + openToken 守卫、`refreshNoteInfo` 走 RDB——热路径无免费优化空间；TaskPool 卸载按红线 7（机制三次法则）暂缓，触发条件 = 真实用户大文档卡顿反馈或真机典型笔记解析 >16ms。
+- **手写视口跟踪清查**：`DialogHost` 的 `scrollMaxHeightVp` 化石状态删除，两处调用内联为 `.constraintSize({ maxHeight: 260 })`；其余 `onAreaChange` 用途均合法（bindSheet 系统避让已覆盖键盘场景）。
+- **验证（2026-12-13）**：audit-guard FAIL=0（DesignIndex 4740/4882，净 -2 行）；`markdown@default` 单测 94/94；`devecocli build` SUCCESS。
+
+## 近期变更（2026-12-12，第二轮复盘：规则有效性审计 + 类级根因沉淀 + 棘轮全量化）
+
+对 12-10/12-11 沉淀的规则做有效性审计后的按类补齐（分析详见当轮会话报告，规则全文见 AGENTS.md「2026-12-12 复盘补充」红线 11-14）：
+
+- **规则拦截战绩**：红线 5（系统组件优先）实测消灭整类手写浮层 Bug；红线 8 棘轮止住 DesignIndex 增长（4742/4882 持稳）；红线 6（API 预检）在 v1.6.3 批次全程生效；会话补记零滞后。**漏网类别**：BlockParser OOM（`isListItem`/`parseList` 空白类双实现漂移，属「代码级事实多源」病，无任何门禁覆盖）、NoteInfoPanel 属性编辑（V2 身份语义 + 异步竞态，红线 2 写得过窄只管 ForEach 键）、SettingsSheet 5 天 +494 行（棘轮只压一个文件，增长位移到别处——九头蛇效应）。
+- **对抗性语料回归落地**：`features/markdown/src/test/LocalUnit.test.ets` 新增 `parsesSeededAdversarialCorpusWithoutHangOrThrow`——固定种子（20261212）LCG 生成 120 篇 × 40 行混排语料（NBSP/全角/em 空白 × 块级触发符 × 行内语法），断言解析有限步完成、块数 ≥1、同种子双跑结果一致（防解析器实例状态泄漏）。93/93 通过。
+- **audit-guard 门禁 8 棘轮全量化**：per-file 基线从 DesignIndex 单文件扩展为 8 文件（DesignIndex 4882、VaultViewModel 3776、WysiwygEditorEngine 3748、WorkspaceView 1908、EditorPane 1815、SettingsSheet 880、SyncEngine 1535、WebDavProvider 1516，均为 2026-12-12 冻结值）；基线文件内净增行即 FAIL，提取重构下调基线永远允许。
+- **SKILL 同步**：quality-gate 第 4 节新增 5 项检查（事实单源、对抗性语料+真机冒烟、per-file 棘轮、提交卫生与发布解耦）。
+- **验证**：audit-guard FAIL=0（8 棘轮全 PASS）；`markdown@default` 单测 93/93；`devecocli build` SUCCESS。
 
 ## 近期变更（2026-12-12，v1.6.3 P0+P1 体验精修：所见分割线/空行韵律 + 日记目录自定义 + 同步轻提示 + 排版与字体导入）
 

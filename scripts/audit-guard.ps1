@@ -195,10 +195,21 @@ if ($uiSyncIoCount -gt 0) {
   Report-Warn ("UI-layer direct fileIo.*Sync calls in pages/view: $uiSyncIoCount")
 }
 
-# 8. God-file ratchet (hard gate, 2026-12-10 retro): DesignIndex must never grow past baseline.
-#    Baselines count physical lines via ReadAllLines. Lower only via deliberate extraction refactors.
+# 8. God-file ratchet (hard gate, 2026-12-10 retro; full per-file coverage 2026-12-12 retro):
+#    DesignIndex must never grow past baseline. 2026-12-12 lesson: capping one file merely
+#    displaced growth to other files (SettingsSheet +494 lines in 5 days), so ALL >=1500-line
+#    files plus fast-growing SettingsSheet are now frozen at their 2026-12-12 counts.
+#    Baselines count physical lines via ReadAllLines. Lower only via deliberate extraction
+#    refactors (always allowed); raise requires a recorded decision in doc/DEVELOPMENT.md.
 $godFileBaselines = @{
   'products\default\src\main\ets\pages\DesignIndex.ets' = 4882
+  'products\default\src\main\ets\viewmodel\VaultViewModel.ets' = 3776
+  'products\default\src\main\ets\view\design\WysiwygEditorEngine.ets' = 3748
+  'products\default\src\main\ets\view\design\WorkspaceView.ets' = 1908
+  'products\default\src\main\ets\view\design\EditorPane.ets' = 1815
+  'products\default\src\main\ets\view\design\SettingsSheet.ets' = 880
+  'features\sync\src\main\ets\engine\SyncEngine.ets' = 1535
+  'features\sync\src\main\ets\provider\WebDavProvider.ets' = 1516
 }
 foreach ($gf in $godFileBaselines.Keys) {
   if (Test-Path $gf) {

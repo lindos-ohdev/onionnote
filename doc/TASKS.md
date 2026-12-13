@@ -19,7 +19,50 @@
 
 ## 进行中
 
-（暂无进行中任务）
+### [2026-12-13] 修复收藏页排序行常驻模糊（HDS 顶栏滚动模糊状态跨分段不重置）
+- 状态：已完成
+- 目标：收藏分段（笔记/收藏 Swiper 第 2 页）在笔记列表滚动后进入时，"排序 默认 最近修改 文件名"一行被顶栏 `MaskBlur` 常驻模糊；要求任何进入路径下该行都随列表偏移正确清晰/模糊。
+- 范围：`products/default/src/main/ets/pages/DesignIndex.ets` 的 `filesPage`（HdsNavigation titleBar scrollEffect + Swiper 分段切换）。不做 HDS 顶栏样式重设计。
+- 方案要点：根因 = `bindToScrollable([filesScroller, bookmarksScroller, notesGridScroller, bookmarksGridScroller])` 绑定 4 个滚动容器，而 HDS 顶栏 `IMMERSIVE_GRADIENT_BLUR` 是**单例状态**，按"最后滚动事件"驱动；`selectFilesSegment` 只把**目标分段** `scrollEdge(Top)`，隐藏的笔记列表仍停在中途偏移 → 模糊态保持激活。`MaskBlur` 节点范围 `[0,168][1272,658]` 下探到排序行（y567-647）→ 该行被模糊。**采用方案 ①**：只绑定当前活动分段滚动容器（`filesSegment` 三元切换），点击/滑动切段均重算。
+- 分步清单：
+  - [x] 真机复现 + 量化（排序行区域梯度能量：清晰 12.25 / 模糊 1.73；收藏列表仅 4 条不可滚动，模糊无法自行解除）
+  - [x] 定位根因（4 容器绑定 + 单例模糊态 + selectFilesSegment 只回顶目标分段；MaskBlur 几何实测）
+  - [x] 实施方案 ① → `devecocli build` SUCCESS → 三模拟器复验（5557 旧包 2.16 → 新包 15.16，点击+滑动两路径；5555 16.25；5559 15.71；滚动中模糊仍生效 2.11）
+  - [x] audit-guard FAIL=0（DesignIndex 4740/4882，净 -2 行）+ markdown 单测 94/94 + build SUCCESS
+  - [x] 真机（MRT-AL10）复验：卸载 AGC 版后 debug 包仍被拒（9568286），根因 = **隐私空间残留同包名发布签名记录**，删除后装机成功；复验排序行 13.43（参考 13.55），滑动切段同值，滚动中模糊仍生效 1.54
+- 风险与回滚：若某场景切段后顶栏模糊不出现，回退为"切段时同步归零离开分段 scroller"方案（会丢弃离开分段滚动位置）。回滚点：本次提交前 HEAD。
+- 最新进度：2026-12-13 三模拟器 + 真机 MRT-AL10 全部验证通过（真机点击/滑动两路径），代码与文档就绪，等待用户确认提交。
+
+### [2026-12-12] 复盘后续三项：HDS 滚动模糊帧率实测 + 解析性能基线与卸载评估 + 手写视口跟踪清查
+- 状态：已完成
+- 目标：1) `IMMERSIVE_GRADIENT_BLUR` 三页滚动在低端口径设备实测帧率，判定是否需降级策略；2) MarkdownParser 大文档解析耗时基线测量 + TaskPool 卸载可行性评估（含模型序列化约束），按「不为假问题引入机制」原则决定是否实施；3) bindSheet 化后残余手写视口跟踪（onAreaChange/viewportHeightVp/scrollMaxHeightVp）全量清查，可证死代码就地清理。
+- 范围：1) 只测不改正（若掉帧另立降级任务）；2) 基线测试入 `LocalUnit.test.ets`，卸载实施仅当基线证明必要；3) `products/default/src/main/ets/view/design/*` 静态清查 + 可证死代码删除。
+- 方案要点：帧率采样用 SP_daemon/hidumper（模拟器可用性待验证，模拟器帧率仅为指示性、非低端真机口径，结论需注明局限）；解析基线用 Date.now() 粗测 100KB/500KB 量级合成文档，单测断言宽松上界防 CI 抖动；视口跟踪清查以「bindSheet 系统避让已覆盖键盘场景」为判据，仅删可证死代码。
+- 分步清单：
+  - [x] 帧率实测：模拟器采集失效（SP_daemon fps 恒 0/NA、RenderService hitchs 冷启动为 0、hisysevent 挂起）→ 真机 MRT-AL10 补测：稳态 119.5fps（120Hz）、1832 帧中 >16.67ms 仅 4 帧（0.2%）→ 无需降级
+  - [x] 解析基线：10KB 42ms / 200KB 965ms / 600KB 3035ms（线性 ~5ms/KB）→ TaskPool 卸载暂缓
+  - [x] 视口跟踪清查：DialogHost `scrollMaxHeightVp` 已删，其余用途合法
+  - [x] 全量验证（audit-guard FAIL=0 + 单测 94/94 + build SUCCESS）+ 文档补记
+- 风险与回滚：任务 2 若实施 TaskPool 卸载涉及异步化 openNote 热路径，需代际令牌防竞态（红线 1）；回滚点为当前 HEAD。
+- 最新进度：2026-12-13 三项全部收尾（含真机帧率补测，详见 DEVELOPMENT.md 2026-12-13 小节），等待用户确认提交。
+
+### [2026-12-12] 近5日慢 PR/返工复盘 + 规则有效性审计 + 全史架构包袱识别（第二轮）
+- 状态：已完成
+- 目标：1) 定位 12-08~12-12 最慢/最重提交并分析慢因；2) 复盘该窗口 bug/返工/回滚/重复修改的共性根因；3) **审计 12-10/12-11 已沉淀红线与 audit-guard 门禁对新 Bug（BlockParser OOM 等）的实际拦截效果**；4) 全史架构演变走查，识别可安全移除的历史包袱；5) 对照华为官方文档最佳实践；6) 产出新规则/自动化/Skill 建议。
+- 范围：git 全史 + doc/* + scripts/audit-guard.ps1 + .agents/skills/*；分析 + 沉淀实施，不动业务代码（仅测试与门禁/文档）。
+- 方案要点：与 12-11 复盘形成对照——核心增量是检验旧规则在 12-11/12-12 的 OOM 崩溃、v1.6.3 五合一提交上是否生效，找「规则管不住的 Bug 类别」并按类补齐（事实单源/对抗性语料/棘轮全量/提交卫生/真机门禁）。
+- 分步清单：
+  - [x] 采集 12-08~12-12 提交数据与时间线（18 提交，含 5 个 >1400 行大提交）
+  - [x] DEVELOPMENT.md / audit-guard.ps1 / quality-gate SKILL 交叉阅读
+  - [x] 最慢提交定位与慢因分析（e3f6863 晨 07:04 过夜会话、2b4f03e 凌晨 00:54、dc31c34 五合一 26 文件）
+  - [x] 返工链梳理与共性根因（OOM/NBSP、NoteInfoPanel V2 身份+异步竞态、SettingsSheet 九头蛇增长、键盘避让 12-07 手写→12-11 系统组件化即过时）
+  - [x] 全史热点文件/架构演变走查（144 提交；VaultViewModel 42 次/DesignIndex 40 次最高频）
+  - [x] 华为官方文档对照（帧率分析 bpta-zhenlv、长列表丢帧、@Reusable、TaskPool、RichEditor FAQ）
+  - [x] 二阶/三阶影响推演 + 跨领域方案（DORA 小批量、fuzz 语料、棘轮九头螺）
+  - [x] 沉淀实施：① `LocalUnit.test.ets` 新增 `parsesSeededAdversarialCorpusWithoutHangOrThrow`（固定种子 120 篇 Unicode 对抗语料 + 双跑确定性断言）；② audit-guard 门禁 8 棘轮全量化（8 文件 per-file 基线，SettingsSheet 冻结 880）；③ AGENTS.md 新增 2026-12-12 复盘补充红线 11-14；④ quality-gate SKILL 第 4 节同步 5 项
+  - [x] 验证：audit-guard FAIL=0（8 棘轮全 PASS）、markdown 单测 93/93、`devecocli build` SUCCESS
+- 风险与回滚：棘轮冻结当前值为硬门禁，后续在基线文件内净增行将 FAIL——属预期强制力，提取重构下调基线永远允许。回滚点：本次改动前 HEAD（204fa99）。
+- 最新进度：2026-12-12 全部完成，报告已当轮会话输出，等待用户确认是否提交。
 
 ### [2026-12-11] 阅读态远程图片渲染（Obsidian 徽章等）+ 复制全文入口
 - 状态：已完成
