@@ -18,6 +18,14 @@
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
 
+## 近期变更（2026-12-13，半模态面板嵌套滚动导致内容不可达）
+
+- **问题（issue #6 反馈）**：手机端同步设置面板的冲突文件、回收站条目在窄屏上触达不到，用户描述为「没有滚动条」。
+- **根因（经 a11y dump `bounds` vs `origBounds` 实证）**：`bindSheet` 的 `SheetPage` 本身就是一个 `Scroll`；六个面板又在 builder 里套了一层 `Scroll().flexShrink(1)`，形成嵌套滚动。内容溢出时内层 `Scroll` 的子节点被裁到视口高度（`scrollable=false`），外层系统滚动的可滚动范围又被内层的裁剪高度卡住——多次上滑后内容停在固定位置（实测卡在「正文字体」）。**不是 detent 档位问题**，改 `[SheetSize.MEDIUM, SheetSize.LARGE]` 只是绕过症状。
+- **修复**：`SyncSettingsSheet` / `SettingsSheet` / `TrashSheet` / `HistorySheet` / `TemplateSheet` / `VaultManagerSheet` 删除内层 `Scroll`，内容直接交系统 sheet 滚动。面板短内容时 `FIT_CONTENT` 高度自适应不变；长内容时由系统滚动，回收站 116 条可一路滚到「清空回收站」。
+- **验证**：5557（Mate 90 Pro 窄屏）外观面板由「卡在正文字体」变为可滚到「主题模式」；回收站 116 条（bosidian 仓库）滚到「清空回收站」；模板面板/设置面板正常；5559 平板 sheet 宽度上限与布局正常。
+- **遗留**：键盘弹起时系统 sheet 的 `scrollable` 不随视口重算（关闭键盘后可滚），属系统 sheet 行为，未在本次修复范围内；`DialogHost` 为自定义对话框（非 bindSheet），其内部 Scroll 有确定高度，保持不变。
+
 ## 近期变更（2026-12-13，WebDAV 真实服务端端到端冒烟 + 只读探测脚本）
 
 - **`scripts/webdav-probe.ps1`（新增）**：外部只读探测脚本，仅发 OPTIONS + PROPFIND（Depth 0/1/∞），零写操作、可安全直打生产服务器；输出 DAV/Allow 响应头与三深度状态码，并给出判定——全 207 → 走 `propfindRecursive` 快路径；∞ 被拒（403/405 等）→ BFS Depth:1 回退。基于 `System.Net.Http.HttpClient`（PS 5.1 的 `Invoke-WebRequest` 不支持 PROPFIND），`-AllowAutoRedirect=$false`、`-Insecure` 可忽略自签证书。对本机 wsgidav（全 207 → 快路径）与拒 ∞ 代理（403 → BFS 回退）两条判定路径均实测通过。

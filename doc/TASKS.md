@@ -19,6 +19,21 @@
 
 ## 进行中
 
+### [2026-12-13] 半模态面板内容不可滚动（issue #6 反馈：同步冲突/回收站触达不到）
+- 状态：进行中
+- 目标：修复窄屏下半模态面板（同步设置、回收站、外观设置等）内容超出视口后**无法滚动到全部内容**的问题；冲突文件、回收站条目在手机上可触达。
+- 范围：`products/default/src/main/ets/view/design/{SyncSettingsSheet,TrashSheet,SettingsSheet,TemplateSheet,HistorySheet,VaultManagerSheet}.ets` 的内层滚动容器；`WorkspaceView`/`DesignIndex` 的 bindSheet 选项。**不做**：视觉改版、面板信息架构重排（另立任务）。
+- 方案要点：系统 bindSheet 的 SheetPage 自带滚动容器（a11y 树 `SheetWrapper > SheetPage > Scroll > Column`），面板内再套 `Scroll().flexShrink(1)` 形成嵌套滚动 → 内层 `scrollable=false`、内容被裁、外层到不了内层底部（实测：字号调大造溢出后多次上滑，内容卡在"正文字体"不再下移）。本质修法 = 删除内层 Scroll，交给系统 sheet 滚动；先改 SyncSettingsSheet 做 A/B 实证，再全量推广。
+- 分步清单：
+  - [x] 复现与取证：5557 窄屏 dump `bounds` vs `origBounds`（外层 Scroll 视口 2612 / 内容 3312；内层 Scroll 子节点 orig 3242 但 `scrollable=false`），多次上滑无法到达底部
+  - [x] 推翻初始假设：不是 detent 档位问题，而是系统 SheetPage 已自带滚动容器 + 面板内再套 `Scroll` 的嵌套滚动；内容溢出时外层被内层裁剪高度卡住
+  - [x] A/B 实证：SyncSettingsSheet / SettingsSheet 去掉内层 Scroll → build → 5557 装机：外观面板可滚到「主题模式」，修复前卡在「正文字体」
+  - [x] 推广到 TrashSheet / HistorySheet / TemplateSheet / VaultManagerSheet（同步面板内容恰装下，无滚动需求）
+  - [x] 5557 实证：回收站 116 条（bosidian 仓库）可一路滚到「清空回收站」；模板面板/设置面板正常；5559 平板布局与宽度上限正常
+  - [x] 文档补记 + audit-guard
+- 风险与回滚：面板标题栏与底部操作按钮随内容滚动（原先也在系统滚动区内，行为一致）；键盘弹起时系统 sheet 的 `scrollable` 不随视口重算（关闭键盘后可滚，属系统行为，未在本次范围内处理）。回滚点 = 002ff74。
+- 最新进度：2026-12-13 六个面板内层 Scroll 全部移除，手机/平板实证通过；遗留「键盘弹起时不可滚」为系统 sheet 行为，另行评估。
+
 ### [2026-12-13] WebDAV 真实服务端冒烟 + 外部只读探测脚本（上任务可选后续）
 - 状态：已完成
 - 目标：1) 新建只读探测脚本（OPTIONS/PROPFIND Depth 0/1/∞，零写操作，可安全打生产服务器），验证 4 项 HTTP 修复背后的服务端行为假设；2) 本机 `wsgidav` 起真实 WebDAV 服务端，模拟器装机端到端冒烟（配置同步 → 推送/清单/列表/软删全链路）。

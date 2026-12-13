@@ -74,18 +74,12 @@ export struct TrashSheet {
           .backgroundColor($r('app.color.design_elevated'))
           .alignItems(HorizontalAlign.Center)
         } else {
-          Scroll() {
-            Column() {
-              ForEach(this.trashList, (item: string, index: number) => {
-                this.trashRow(item, index)
-              }, (item: string, index: number): string => `trash_${index}_${item}`)
-            }
-            .width('100%')
+          Column() {
+            ForEach(this.trashList, (item: string, index: number) => {
+              this.trashRow(item, index)
+            }, (item: string, index: number): string => `trash_${index}_${item}`)
           }
           .width('100%')
-          .align(Alignment.Top)
-          .flexShrink(1)
-          .scrollBar(BarState.Off)
 
           Row() {
             Button($r('app.string.action_empty_trash'))

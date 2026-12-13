@@ -85,18 +85,12 @@ export struct HistorySheet {
           .backgroundColor($r('app.color.design_elevated'))
           .alignItems(HorizontalAlign.Center)
         } else {
-          Scroll() {
-            Column() {
-              ForEach(this.historyList, (item: HistorySnapshot, index: number) => {
-                this.historyRow(item, index)
-              }, (item: HistorySnapshot, index: number): string => `hist_${item.name}`)
-            }
-            .width('100%')
+          Column() {
+            ForEach(this.historyList, (item: HistorySnapshot, index: number) => {
+              this.historyRow(item, index)
+            }, (item: HistorySnapshot, index: number): string => `hist_${item.name}`)
           }
           .width('100%')
-          .align(Alignment.Top)
-          .flexShrink(1)
-          .scrollBar(BarState.Off)
         }
       }
       .width('100%')

@@ -166,22 +166,15 @@ export struct TemplateSheet {
         .margin({ bottom: 10 })
         .flexShrink(0)
 
-        Scroll() {
-          Column() {
-            if (this.viewMode === 'settings') {
-              this.settingsContent()
-            } else {
-              this.listContent()
-            }
+        Column() {
+          if (this.viewMode === 'settings') {
+            this.settingsContent()
+          } else {
+            this.listContent()
           }
-          .width('100%')
-          .alignItems(HorizontalAlign.Start)
         }
         .width('100%')
-        .align(Alignment.Top)
-        .flexShrink(1)
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
+        .alignItems(HorizontalAlign.Start)
       }
       .width('100%')
       .padding({ left: 20, right: 20, top: 4, bottom: 20 })

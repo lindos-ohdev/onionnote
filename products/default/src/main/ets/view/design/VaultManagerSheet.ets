@@ -47,20 +47,13 @@ export struct VaultManagerSheet {
         .margin({ bottom: 10 })
         .flexShrink(0)
 
-        Scroll() {
-          Column() {
-            ForEach(this.vm.vaults, (vault: VaultInfo) => {
-              this.vaultCard(vault)
-            }, (vault: VaultInfo): string => `vault_${vault.id}_${vault.name}`)
-          }
-          .width('100%')
-          .alignItems(HorizontalAlign.Start)
+        Column() {
+          ForEach(this.vm.vaults, (vault: VaultInfo) => {
+            this.vaultCard(vault)
+          }, (vault: VaultInfo): string => `vault_${vault.id}_${vault.name}`)
         }
         .width('100%')
-        .align(Alignment.Top)
-        .flexShrink(1)
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
+        .alignItems(HorizontalAlign.Start)
 
         Row({ space: 8 }) {
           Button($r('app.string.action_import_vault_short'))

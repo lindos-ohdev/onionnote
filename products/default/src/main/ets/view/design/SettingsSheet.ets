@@ -73,8 +73,7 @@ export struct SettingsSheet {
         .width('100%')
         .margin({ bottom: 10 })
 
-        Scroll() {
-          Column() {
+        Column() {
             if (this.mode === SettingsSheetMode.APPEARANCE) {
               this.sectionLabel($r('app.string.settings_appearance'))
 
@@ -609,11 +608,6 @@ export struct SettingsSheet {
           .width('100%')
           .alignItems(HorizontalAlign.Start)
           .padding({ bottom: 8 })
-        }
-        .width('100%')
-        .flexShrink(1)
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
       }
       .width('100%')
       .padding({ left: 20, right: 20, top: 4, bottom: 20 })

@@ -56,9 +56,8 @@ export struct SyncSettingsSheet {
         .alignItems(VerticalAlign.Center)
         .margin({ bottom: 4 })
 
-        Scroll() {
-          Column() {
-            this.fieldLabel($r('app.string.sync_server'))
+        Column() {
+          this.fieldLabel($r('app.string.sync_server'))
             this.fieldInput($r('app.string.sync_server_placeholder'), this.syncVm.serverUrl,
               InputType.Normal, (value: string): void => {
                 this.syncVm.serverUrl = value;
@@ -376,11 +375,6 @@ export struct SyncSettingsSheet {
           .width('100%')
           .alignItems(HorizontalAlign.Start)
           .padding({ bottom: 8 })
-        }
-        .flexShrink(1)
-        .width('100%')
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
       }
       .width('100%')
       .padding({ left: 20, right: 20, top: 4, bottom: 20 })
