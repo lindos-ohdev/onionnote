@@ -1,0 +1,260 @@
+import { describe, it, expect } from '@ohos/hypium';
+import { RemoteEntry } from '@ohos/domain';
+import { PropfindItem, assertMultistatusPayload, buildBaseUrl, contentLengthOf,
+  decodePathSafe, describeCode, dirnameOf, encodePath, etagOf, headerValueOf,
+  hrefToRelative, isSafeRelativePath, isTransientHttpCode, lastNameOf,
+  parseManifest, parseMultistatus, urlPathOf } from '@ohos/sync';
+
+export default function webDavProtocolTest() {
+  describe('WebDavProtocolTest', () => {
+    it('parses multistatus with uppercase D: namespace prefix', 0, () => {
+      const xml: string = '<D:multistatus xmlns:D="DAV:">' +
+        '<D:response><D:href>/dav/notes/a.md</D:href>' +
+        '<D:propstat><D:prop><D:resourcetype/><D:getcontentlength>12</D:getcontentlength>' +
+        '<D:getlastmodified>Mon, 30 Nov 2026 10:00:00 GMT</D:getlastmodified>' +
+        '<D:getetag>"etag-a"</D:getetag></D:prop></D:propstat></D:response>' +
+        '</D:multistatus>';
+      const items: PropfindItem[] = parseMultistatus(xml);
+      expect(items.length).assertEqual(1);
+      expect(items[0].href).assertEqual('/dav/notes/a.md');
+      expect(items[0].isDir).assertFalse();
+      expect(items[0].size).assertEqual(12);
+      expect(items[0].mtime).assertEqual('Mon, 30 Nov 2026 10:00:00 GMT');
+      expect(items[0].etag).assertEqual('"etag-a"');
+    });
+
+    it('parses multistatus with lowercase d: prefix and collection flag', 0, () => {
+      const xml: string = '<d:multistatus xmlns:d="DAV:">' +
+        '<d:response><d:href>/dav/notes/sub/</d:href>' +
+        '<d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype>' +
+        '</d:prop></d:propstat></d:response></d:multistatus>';
+      const items: PropfindItem[] = parseMultistatus(xml);
+      expect(items.length).assertEqual(1);
+      expect(items[0].href).assertEqual('/dav/notes/sub/');
+      expect(items[0].isDir).assertTrue();
+    });
+
+    it('parses multistatus without namespace prefix', 0, () => {
+      const xml: string = '<multistatus xmlns="DAV:">' +
+        '<response><href>/dav/notes/b.md</href>' +
+        '<propstat><prop><getcontentlength>34</getcontentlength>' +
+        '<getetag>"etag-b"</getetag></prop></propstat></response></multistatus>';
+      const items: PropfindItem[] = parseMultistatus(xml);
+      expect(items.length).assertEqual(1);
+      expect(items[0].href).assertEqual('/dav/notes/b.md');
+      expect(items[0].size).assertEqual(34);
+      expect(items[0].etag).assertEqual('"etag-b"');
+    });
+
+    it('unescapes xml entities in href', 0, () => {
+      const xml: string = '<multistatus><response><href>/dav/notes/a&amp;b.md</href>' +
+        '</response></multistatus>';
+      const items: PropfindItem[] = parseMultistatus(xml);
+      expect(items.length).assertEqual(1);
+      expect(items[0].href).assertEqual('/dav/notes/a&b.md');
+    });
+
+    it('filters empty getetag from 404 propstat', 0, () => {
+      const xml: string = '<D:multistatus><D:response>' +
+        '<D:href>/dav/notes/missing.md</D:href>' +
+        '<D:propstat><D:prop><D:getetag>""</D:getetag></D:prop>' +
+        '<D:status>HTTP/1.1 404 Not Found</D:status></D:propstat>' +
+        '</D:response></D:multistatus>';
+      const items: PropfindItem[] = parseMultistatus(xml);
+      expect(items.length).assertEqual(1);
+      expect(items[0].etag).assertEqual('');
+    });
+
+    it('rejects html error page via assertMultistatusPayload', 0, () => {
+      let threw: boolean = false;
+      try {
+        assertMultistatusPayload('<html><body>502 Bad Gateway</body></html>');
+      } catch (error) {
+        threw = true;
+      }
+      expect(threw).assertTrue();
+    });
+
+    it('accepts real multistatus payload', 0, () => {
+      let threw: boolean = false;
+      try {
+        assertMultistatusPayload('<D:multistatus xmlns:D="DAV:"></D:multistatus>');
+      } catch (error) {
+        threw = true;
+      }
+      expect(threw).assertFalse();
+    });
+
+    it('maps absolute url href to relative path', 0, () => {
+      const rel: string | null = hrefToRelative('https://dav.example.com/dav/notes/sub/a.md',
+        'https://dav.example.com/dav/notes', 'notes');
+      expect(rel).assertEqual('sub/a.md');
+    });
+
+    it('maps path href under decoded base path', 0, () => {
+      const rel: string | null = hrefToRelative('/dav/notes/sub/a.md',
+        'https://dav.example.com/dav/notes', 'notes');
+      expect(rel).assertEqual('sub/a.md');
+    });
+
+    it('decodes chinese and space in href', 0, () => {
+      const rel: string | null = hrefToRelative('/dav/notes/%E4%B8%AD%E6%96%87%20note.md',
+        'https://dav.example.com/dav/notes', 'notes');
+      expect(rel).assertEqual('中文 note.md');
+    });
+
+    it('strips trailing slash of collection href', 0, () => {
+      const rel: string | null = hrefToRelative('/dav/notes/sub/',
+        'https://dav.example.com/dav/notes', 'notes');
+      expect(rel).assertEqual('sub');
+    });
+
+    it('blocks dotdot traversal href', 0, () => {
+      const rel: string | null = hrefToRelative('/dav/notes/../secret.md',
+        'https://dav.example.com/dav/notes', 'notes');
+      expect(rel === null).assertTrue();
+    });
+
+    it('blocks backslash href', 0, () => {
+      const rel: string | null = hrefToRelative('/dav/notes/a\\b.md',
+        'https://dav.example.com/dav/notes', 'notes');
+      expect(rel === null).assertTrue();
+    });
+
+    it('maps relative href via root segment matching', 0, () => {
+      const rel: string | null = hrefToRelative('notes/sub/a.md',
+        'https://dav.example.com/dav/notes', 'notes');
+      expect(rel).assertEqual('sub/a.md');
+    });
+
+    it('rejects sibling directory whose name contains remoteRoot as substring', 0, () => {
+      const rel: string | null = hrefToRelative('notes2026/a.md',
+        'https://dav.example.com/dav/notes', 'notes');
+      expect(rel === null).assertTrue();
+    });
+
+    it('builds base url with remote root normalization', 0, () => {
+      expect(buildBaseUrl('https://dav.example.com/dav/', 'notes'))
+        .assertEqual('https://dav.example.com/dav/notes');
+      expect(buildBaseUrl('https://dav.example.com/dav', '/notes/'))
+        .assertEqual('https://dav.example.com/dav/notes');
+      expect(buildBaseUrl('https://dav.example.com/dav', '/'))
+        .assertEqual('https://dav.example.com/dav');
+      expect(buildBaseUrl(' https://dav.example.com/dav ', 'notes'))
+        .assertEqual('https://dav.example.com/dav/notes');
+      expect(buildBaseUrl('https://dav.example.com/dav', '笔记'))
+        .assertEqual('https://dav.example.com/dav/%E7%AC%94%E8%AE%B0');
+    });
+
+    it('rejects empty or non-http server url', 0, () => {
+      let threwEmpty: boolean = false;
+      try {
+        buildBaseUrl('', 'notes');
+      } catch (error) {
+        threwEmpty = true;
+      }
+      expect(threwEmpty).assertTrue();
+      let threwScheme: boolean = false;
+      try {
+        buildBaseUrl('ftp://dav.example.com', 'notes');
+      } catch (error) {
+        threwScheme = true;
+      }
+      expect(threwScheme).assertTrue();
+    });
+
+    it('encodes path segments preserving separators', 0, () => {
+      expect(encodePath('a b/中文.md')).assertEqual('a%20b/%E4%B8%AD%E6%96%87.md');
+      expect(encodePath('/x//y/')).assertEqual('x/y');
+    });
+
+    it('matches header names case-insensitively via candidates', 0, () => {
+      const header: Record<string, string> = { 'ETag': '"v1"' };
+      expect(etagOf(header)).assertEqual('"v1"');
+      expect(headerValueOf(header, ['etag', 'Etag', 'ETag'])).assertEqual('"v1"');
+    });
+
+    it('returns empty string for missing header', 0, () => {
+      const header: Record<string, string> = { 'Content-Type': 'text/plain' };
+      expect(etagOf(header)).assertEqual('');
+      expect(headerValueOf(header, ['retry-after', 'Retry-After'])).assertEqual('');
+    });
+
+    it('extracts content length with fallbacks for abnormal values', 0, () => {
+      const ok: Record<string, string> = { 'Content-Length': '2048' };
+      expect(contentLengthOf(ok)).assertEqual(2048);
+      const lower: Record<string, string> = { 'content-length': '64' };
+      expect(contentLengthOf(lower)).assertEqual(64);
+      const bad: Record<string, string> = { 'Content-Length': 'abc' };
+      expect(contentLengthOf(bad)).assertEqual(0);
+      const negative: Record<string, string> = { 'Content-Length': '-5' };
+      expect(contentLengthOf(negative)).assertEqual(0);
+      const unrelated: Record<string, string> = { 'Content-Type': 'text/xml' };
+      expect(contentLengthOf(unrelated)).assertEqual(0);
+    });
+
+    it('classifies transient http codes', 0, () => {
+      expect(isTransientHttpCode(401)).assertTrue();
+      expect(isTransientHttpCode(423)).assertTrue();
+      expect(isTransientHttpCode(429)).assertTrue();
+      expect(isTransientHttpCode(500)).assertTrue();
+      expect(isTransientHttpCode(501)).assertFalse();
+      expect(isTransientHttpCode(400)).assertFalse();
+      expect(isTransientHttpCode(404)).assertFalse();
+    });
+
+    it('validates relative path safety', 0, () => {
+      expect(isSafeRelativePath('a/b.md')).assertTrue();
+      expect(isSafeRelativePath('')).assertFalse();
+      expect(isSafeRelativePath('/a.md')).assertFalse();
+      expect(isSafeRelativePath('a/../b.md')).assertFalse();
+      expect(isSafeRelativePath('a//b.md')).assertFalse();
+      expect(isSafeRelativePath('a\\b.md')).assertFalse();
+    });
+
+    it('splits dir and file name of relative path', 0, () => {
+      expect(dirnameOf('a/b/c.md')).assertEqual('a/b');
+      expect(dirnameOf('a.md')).assertEqual('');
+      expect(lastNameOf('a/b/c.md')).assertEqual('c.md');
+      expect(lastNameOf('c.md')).assertEqual('c.md');
+    });
+
+    it('extracts url path and decodes safely', 0, () => {
+      expect(urlPathOf('https://dav.example.com/dav/notes')).assertEqual('/dav/notes');
+      expect(urlPathOf('https://dav.example.com')).assertEqual('');
+      expect(decodePathSafe('%E4%B8%AD.md')).assertEqual('中.md');
+      expect(decodePathSafe('%E4%B8')).assertEqual('%E4%B8');
+    });
+
+    it('parses manifest entries', 0, () => {
+      const entries: RemoteEntry[] = parseManifest(
+        '{"version":"1","files":[{"path":"a.md","hash":"h1","mtime":10,"size":20},' +
+        '{"path":"sub/b.md","hash":"h2","mtime":11,"size":21}]}');
+      expect(entries.length).assertEqual(2);
+      expect(entries[0].path).assertEqual('a.md');
+      expect(entries[0].etag).assertEqual('h1');
+      expect(entries[0].size).assertEqual(20);
+      expect(entries[1].path).assertEqual('sub/b.md');
+    });
+
+    it('filters protected paths from manifest', 0, () => {
+      const entries: RemoteEntry[] = parseManifest(
+        '{"version":"1","files":[{"path":".obsidian/config","hash":"h"},' +
+        '{"path":"a.md","hash":"h1"}]}');
+      expect(entries.length).assertEqual(1);
+      expect(entries[0].path).assertEqual('a.md');
+    });
+
+    it('returns empty for invalid manifest json', 0, () => {
+      expect(parseManifest('not-json{').length).assertEqual(0);
+      expect(parseManifest('').length).assertEqual(0);
+    });
+
+    it('describes status codes with action context', 0, () => {
+      expect(describeCode(404, 'webdav list').includes('webdav list')).assertTrue();
+      expect(describeCode(405, 'webdav propfind').includes('webdav propfind')).assertTrue();
+      expect(describeCode(999, 'webdav readRemote'))
+        .assertEqual('webdav readRemote failed with code 999');
+    });
+  });
+}
