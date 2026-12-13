@@ -255,6 +255,15 @@ export default function webDavProtocolTest() {
       expect(describeCode(405, 'webdav propfind').includes('webdav propfind')).assertTrue();
       expect(describeCode(999, 'webdav readRemote'))
         .assertEqual('webdav readRemote failed with code 999');
+      // 修复后所有已知码文案统一携带 [action] 标签，便于日志排障定位方法/阶段。
+      expect(describeCode(400, 'webdav PUT push').includes('[webdav PUT push]')).assertTrue();
+      expect(describeCode(401, 'webdav PROPFIND').includes('[webdav PROPFIND]')).assertTrue();
+      expect(describeCode(403, 'webdav MOVE').includes('[webdav MOVE]')).assertTrue();
+      expect(describeCode(404, 'webdav GET list').includes('[webdav GET list]')).assertTrue();
+      expect(describeCode(405, 'webdav MKCOL mkdir').includes('[webdav MKCOL mkdir]')).assertTrue();
+      expect(describeCode(423, 'webdav PUT push').includes('[webdav PUT push]')).assertTrue();
+      expect(describeCode(429, 'webdav GET pull').includes('[webdav GET pull]')).assertTrue();
+      expect(describeCode(502, 'webdav PUT manifest').includes('[webdav PUT manifest]')).assertTrue();
     });
   });
 }

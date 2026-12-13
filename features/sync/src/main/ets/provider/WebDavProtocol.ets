@@ -267,33 +267,33 @@ export function computeRetryDelayMs(attempt: number, response: http.HttpResponse
   return Math.max(100, Math.round(Math.random() * baseMs));
 }
 
-/** 将 HTTP 状态码翻译为带排查建议的中文提示。 */
+/** 将 HTTP 状态码翻译为带排查建议的中文提示；所有文案统一携带 action（阶段/方法）便于排障。 */
 export function describeCode(code: number, action: string): string {
   if (code === 400) {
-    return `服务器拒绝请求(400)：若使用明文 http://，请确认端口没有指向 HTTPS 服务（nginx 会返回 400）`;
+    return `服务器拒绝请求(400) [${action}]：若使用明文 http://，请确认端口没有指向 HTTPS 服务（nginx 会返回 400）`;
   }
   if (code === 401) {
-    return `认证失败(401)：请检查 WebDAV 用户名与应用密码；` +
+    return `认证失败(401) [${action}]：请检查 WebDAV 用户名与应用密码；` +
       `若凭据无误，可能已触发服务器防暴力破解保护，请稍候数分钟再试` +
       `（期间已暂停自动同步，可稍后手动重试）`;
   }
   if (code === 403) {
-    return `无权限(403)，该账号可能没有此目录的读写权限`;
+    return `无权限(403) [${action}]，该账号可能没有此目录的读写权限`;
   }
   if (code === 404) {
-    return `远端路径不存在(404)，请检查 WebDAV 远端目录配置 (${action})`;
+    return `远端路径不存在(404) [${action}]，请检查 WebDAV 远端目录配置`;
   }
   if (code === 405) {
-    return `方法不被允许(405)，服务端可能不支持 ${action}`;
+    return `方法不被允许(405) [${action}]，服务端可能不支持此方法`;
   }
   if (code === 423) {
-    return `远端文件被锁定(423)，可能正在被桌面端同步占用`;
+    return `远端文件被锁定(423) [${action}]，可能正在被桌面端同步占用`;
   }
   if (code === 429) {
-    return `WebDAV 请求过于频繁(429)，已自动退避重试但仍被限流，请稍后再试`;
+    return `WebDAV 请求过于频繁(429) [${action}]，已自动退避重试但仍被限流，请稍后再试`;
   }
   if (code === 500 || code === 502 || code === 503 || code === 504) {
-    return `WebDAV 服务端暂时不可用(${code})，网络稳定后将自动恢复`;
+    return `WebDAV 服务端暂时不可用(${code}) [${action}]，网络稳定后将自动恢复`;
   }
   return `${action} failed with code ${code}`;
 }

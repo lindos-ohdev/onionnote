@@ -81,6 +81,14 @@ export class WebDavProvider implements SyncProvider {
   /** 429 自适应请求间距上限（毫秒），对齐 sync-engine 插件 rate-limiter 惩罚策略。 */
   private static readonly MAX_PACING_PENALTY_MS: number = 2000;
   private config: SyncConfig = new SyncConfig();
+  /** PUT 文本（笔记/清单/元数据）的显式 Content-Type：buildHeaders 不再默认注入。 */
+  private static readonly TEXT_PUT_HEADERS: Record<string, string> = {
+    'Content-Type': 'text/plain; charset=utf-8'
+  };
+  /** PUT 二进制（附件）的显式 Content-Type。 */
+  private static readonly BINARY_PUT_HEADERS: Record<string, string> = {
+    'Content-Type': 'application/octet-stream'
+  };
   private baseUrl: string = '';
   private createdDirs: Set<string> = new Set<string>();
   private primaryManifestFound: boolean = false;
@@ -136,7 +144,7 @@ export class WebDavProvider implements SyncProvider {
     const response: http.HttpResponse = await this.request(url, http.RequestMethod.GET,
       http.HttpDataType.STRING);
     if (response.responseCode !== 200) {
-      throw new Error(describeCode(response.responseCode, 'webdav readRemote'));
+      throw new Error(describeCode(response.responseCode, 'webdav GET readRemote'));
     }
     return WebDavProvider.extractTextPayload(response.result, 'webdav file response is not text');
   }
@@ -152,7 +160,7 @@ export class WebDavProvider implements SyncProvider {
     const url: string = `${this.baseUrl}/${encodePath(entry.path)}`;
     const content: string = WebDavProvider.readText(localPath);
     const response: http.HttpResponse = await this.request(url, http.RequestMethod.PUT,
-      http.HttpDataType.STRING, content);
+      http.HttpDataType.STRING, content, WebDavProvider.TEXT_PUT_HEADERS);
     if (response.responseCode === 403 || response.responseCode === 404 ||
       response.responseCode === 409) {
       // 父目录不存在：fnOS 等服务端返回 403（而非标准 409），先建目录再重试一次。
@@ -160,16 +168,16 @@ export class WebDavProvider implements SyncProvider {
       if (dir.length > 0) {
         await this.mkdirRemote(dir);
         const retry: http.HttpResponse = await this.request(url, http.RequestMethod.PUT,
-          http.HttpDataType.STRING, content);
+          http.HttpDataType.STRING, content, WebDavProvider.TEXT_PUT_HEADERS);
         if (retry.responseCode >= 200 && retry.responseCode < 300) {
           return etagOf(retry.header);
         }
-        throw new Error(describeCode(retry.responseCode, 'webdav push'));
+        throw new Error(describeCode(retry.responseCode, 'webdav PUT push'));
       }
       throw new Error(`远端目录不存在(409)，请先在 WebDAV 服务端创建目录: ${this.baseUrl}`);
     }
     if (response.responseCode < 200 || response.responseCode >= 300) {
-      throw new Error(describeCode(response.responseCode, 'webdav push'));
+      throw new Error(describeCode(response.responseCode, 'webdav PUT push'));
     }
     return etagOf(response.header);
   }
@@ -187,7 +195,7 @@ export class WebDavProvider implements SyncProvider {
     const url: string = `${this.baseUrl}/${encodePath(entry.path)}`;
     const data: ArrayBuffer = WebDavProvider.readBytes(localPath);
     const response: http.HttpResponse = await this.request(url, http.RequestMethod.PUT,
-      http.HttpDataType.STRING, data);
+      http.HttpDataType.STRING, data, WebDavProvider.BINARY_PUT_HEADERS);
     if (response.responseCode === 403 || response.responseCode === 404 ||
       response.responseCode === 409) {
       // 父目录不存在（fnOS 以 403 表达）：先建目录再重试一次。
@@ -195,19 +203,19 @@ export class WebDavProvider implements SyncProvider {
       if (dir.length > 0) {
         await this.mkdirRemote(dir);
         const retry: http.HttpResponse = await this.request(url, http.RequestMethod.PUT,
-          http.HttpDataType.STRING, data);
+          http.HttpDataType.STRING, data, WebDavProvider.BINARY_PUT_HEADERS);
         if (retry.responseCode >= 200 && retry.responseCode < 300) {
           return etagOf(retry.header);
         }
         if (retry.responseCode === 409) {
           throw new Error(`远端目录不存在(409)，请先在 WebDAV 服务端创建目录: ${this.baseUrl}`);
         }
-        throw new Error(describeCode(retry.responseCode, 'webdav pushBinary'));
+        throw new Error(describeCode(retry.responseCode, 'webdav PUT pushBinary'));
       }
       throw new Error(`远端目录不存在(409)，请先在 WebDAV 服务端创建目录: ${this.baseUrl}`);
     }
     if (response.responseCode < 200 || response.responseCode >= 300) {
-      throw new Error(describeCode(response.responseCode, 'webdav pushBinary'));
+      throw new Error(describeCode(response.responseCode, 'webdav PUT pushBinary'));
     }
     return etagOf(response.header);
   }
@@ -269,9 +277,9 @@ export class WebDavProvider implements SyncProvider {
           cache.add(current);
           continue;
         }
-        throw new Error(describeCode(fallback.responseCode, 'webdav mkdir'));
+        throw new Error(describeCode(fallback.responseCode, 'webdav MKCOL mkdir'));
       }
-      throw new Error(describeCode(code, 'webdav mkdir'));
+      throw new Error(describeCode(code, 'webdav MKCOL mkdir'));
     }
   }
 
@@ -295,10 +303,11 @@ export class WebDavProvider implements SyncProvider {
           'Destination': this.destinationHeaderOf(trashPath),
           'Overwrite': 'F'
         });
-      if (response.responseCode === 502 && !this.preferPathDestination) {
+      if ((response.responseCode === 502 || response.responseCode === 400) && !this.preferPathDestination) {
         // 部分网关（如 fnOS 中继）拒绝绝对 URL 形式的 Destination（实测返回 502，
-        // 而纯路径形式 201）。降级为路径形式重试一次，成功后本连接内后续 MOVE 直接用路径形式。
-        LOG.warn('webdav MOVE got 502 with absolute Destination, retrying with path-only');
+        // 纯路径形式 201）；部分严格网关对绝对 URL Destination 报 400 Bad Request。
+        // 降级为路径形式重试一次，成功后本连接内后续 MOVE 直接用路径形式。
+        LOG.warn(`webdav MOVE got ${response.responseCode} with absolute Destination, retrying with path-only`);
         response = await this.request(sourceUrl,
           WebDavProvider.MOVE_METHOD, http.HttpDataType.STRING, undefined, {
             'Destination': this.destinationPathOf(trashPath),
@@ -402,12 +411,12 @@ export class WebDavProvider implements SyncProvider {
     const body: string = JSON.stringify(manifest);
     const url: string = `${this.baseUrl}/${encodePath(WebDavProvider.MANIFEST)}`;
     const response: http.HttpResponse = await this.request(url, http.RequestMethod.PUT,
-      http.HttpDataType.STRING, body);
+      http.HttpDataType.STRING, body, WebDavProvider.TEXT_PUT_HEADERS);
     if (response.responseCode === 403 || response.responseCode === 404 ||
       response.responseCode === 409) {
       await this.mkdirRemote(WebDavProvider.MANIFEST_DIR);
-      const retry: http.HttpResponse = await this.request(url, http.RequestMethod.PUT,
-        http.HttpDataType.STRING, body);
+        const retry: http.HttpResponse = await this.request(url, http.RequestMethod.PUT,
+          http.HttpDataType.STRING, body, WebDavProvider.TEXT_PUT_HEADERS);
       if (retry.responseCode >= 200 && retry.responseCode < 300) {
         this.primaryManifestFound = true;
         this.manifestSnapshotKey = nextKey;
@@ -416,10 +425,10 @@ export class WebDavProvider implements SyncProvider {
       if (retry.responseCode === 409) {
         throw new Error(`远端目录不存在(409)，请先在 WebDAV 服务端创建目录: ${this.baseUrl}`);
       }
-      throw new Error(describeCode(retry.responseCode, 'webdav manifest write'));
+      throw new Error(describeCode(retry.responseCode, 'webdav PUT manifest'));
     }
     if (response.responseCode < 200 || response.responseCode >= 300) {
-      throw new Error(describeCode(response.responseCode, 'webdav manifest write'));
+      throw new Error(describeCode(response.responseCode, 'webdav PUT manifest'));
     }
     this.primaryManifestFound = true;
     this.manifestSnapshotKey = nextKey;
@@ -456,7 +465,7 @@ export class WebDavProvider implements SyncProvider {
       return null;
     }
     if (response.responseCode !== 200) {
-      throw new Error(describeCode(response.responseCode, 'webdav metadata read'));
+      throw new Error(describeCode(response.responseCode, 'webdav GET metadata'));
     }
     return WebDavProvider.extractTextPayload(
       response.result, 'webdav metadata response is not text');
@@ -471,15 +480,15 @@ export class WebDavProvider implements SyncProvider {
     if (response.responseCode === 403 || response.responseCode === 404 ||
       response.responseCode === 409) {
       await this.mkdirRemote(WebDavProvider.MANIFEST_DIR);
-      const retry: http.HttpResponse = await this.request(url, http.RequestMethod.PUT,
-        http.HttpDataType.STRING, content);
+        const retry: http.HttpResponse = await this.request(url, http.RequestMethod.PUT,
+          http.HttpDataType.STRING, content, WebDavProvider.TEXT_PUT_HEADERS);
       if (retry.responseCode >= 200 && retry.responseCode < 300) {
         return;
       }
-      throw new Error(describeCode(retry.responseCode, 'webdav metadata write'));
+      throw new Error(describeCode(retry.responseCode, 'webdav PUT metadata'));
     }
     if (response.responseCode < 200 || response.responseCode >= 300) {
-      throw new Error(describeCode(response.responseCode, 'webdav metadata write'));
+      throw new Error(describeCode(response.responseCode, 'webdav PUT metadata'));
     }
   }
 
@@ -521,7 +530,7 @@ export class WebDavProvider implements SyncProvider {
       return [];
     }
     if (response.responseCode !== 200) {
-      throw new Error(describeCode(response.responseCode, 'webdav list'));
+      throw new Error(describeCode(response.responseCode, 'webdav GET list'));
     }
     const payload: string = WebDavProvider.extractTextPayload(
       response.result, 'webdav manifest response is not text');
@@ -615,8 +624,10 @@ export class WebDavProvider implements SyncProvider {
 
   /**
    * Depth: infinity 单请求全库枚举（fnOS 实测支持，LAN 与中继均 207）。
-   * 服务端明确拒绝 infinity（400/403/405/501/507）时返回 null 回退逐层 BFS；
-   * 鉴权失败（401）等其他错误照常上抛，不额外消耗认证尝试。
+   * 仅鉴权失败（401）直接上抛——不浪费认证尝试，防止喂大防暴力破解计数；
+   * 其余非 2xx（400/403/404/405/500/501/502/507 等）一律返回 null 回退逐层
+   * Depth:1 BFS：首轮目录未建（404）由 BFS 的 ensureRemoteRoot() 自愈，
+   * 网关拒绝大递归（500/502）也能走通，BFS 内真实错误仍会照常上抛。
    * 部分服务端（坚果云实测）对 infinity 静默按 Depth:1 处理：仍返回 207，
    * 但只含一级条目。若响应里出现子目录却没有任何嵌套文件，判定为降级，
    * 返回 null 回退逐层 BFS；全空目录树的误判只会多做几次无害请求。
@@ -628,15 +639,13 @@ export class WebDavProvider implements SyncProvider {
       const slashUrl: string = this.baseUrl.endsWith('/') ? this.baseUrl : `${this.baseUrl}/`;
       response = await this.sendPropfind(slashUrl, 'infinity');
     }
-    if (response.responseCode === 400 || response.responseCode === 403 ||
-      response.responseCode === 405 || response.responseCode === 501 ||
-      response.responseCode === 507) {
-      LOG.info(`propfind depth-infinity refused (${response.responseCode}), fallback to depth-1 bfs`);
-      return null;
-    }
     if (response.responseCode !== 207 && response.responseCode !== 200) {
-      LOG.error(`propfind depth-infinity ${response.responseCode} on ${this.baseUrl}`);
-      throw new Error(describeCode(response.responseCode, 'webdav propfind'));
+      if (response.responseCode === 401) {
+        LOG.error(`propfind depth-infinity 401 on ${this.baseUrl}`);
+        throw new Error(describeCode(response.responseCode, 'webdav PROPFIND'));
+      }
+      LOG.info(`propfind depth-infinity failed (${response.responseCode}), fallback to depth-1 bfs`);
+      return null;
     }
     const payload: string = WebDavProvider.extractTextPayload(
       response.result, 'propfind response is not text');
@@ -718,7 +727,7 @@ export class WebDavProvider implements SyncProvider {
         (response.responseCode === 405 || response.responseCode === 501)) {
         throw new PropfindUnsupportedError(response.responseCode);
       }
-      throw new Error(describeCode(response.responseCode, 'webdav propfind'));
+      throw new Error(describeCode(response.responseCode, 'webdav PROPFIND'));
     }
     const payload: string = WebDavProvider.extractTextPayload(
       response.result, 'propfind response is not text');
@@ -887,6 +896,9 @@ export class WebDavProvider implements SyncProvider {
         method: method,
         expectDataType: expect,
         header: headers,
+        // 显式禁用系统 HTTP 缓存（默认 true）：避免读到旧 manifest.json、
+        // 旧版笔记或过期的 302 重定向结果。
+        usingCache: false,
         // 缓冲式请求的响应体积上限（后备防线）：默认仅 5MB，PROPFIND/清单/
         // readRemote 等大响应会被 netstack 以 2300023/2300063 截断；显式抬到
         // 64MB+1MB——与流式读取熔断同一上限，任何缓冲响应都无法无界膨胀。
@@ -1026,6 +1038,8 @@ export class WebDavProvider implements SyncProvider {
       const options: http.HttpRequestOptions = {
         method: http.RequestMethod.GET,
         header: this.buildHeaders(),
+        // 显式禁用系统 HTTP 缓存：拉取必须总是命中服务端最新内容。
+        usingCache: false,
         // 大文件慢链路放宽读取超时（官方建议：流式传输较大数据时增大该值）。
         readTimeout: 300000,
         connectTimeout: 15000
@@ -1064,10 +1078,11 @@ export class WebDavProvider implements SyncProvider {
     });
   }
 
+  /** 仅注入 Authorization：Content-Type 不默认携带，由各调用方按方法显式传入
+      （PUT 文本/二进制、PROPFIND XML），GET/HEAD/MKCOL/MOVE 不带，避免严格
+      网关或 CDN 签名校验拒收无意义 Content-Type 的请求。 */
   private buildHeaders(): Record<string, string> {
-    const headers: Record<string, string> = {
-      'Content-Type': 'text/plain; charset=utf-8'
-    };
+    const headers: Record<string, string> = {};
     if (this.config.username.length > 0) {
       const raw: string = `${this.config.username}:${this.config.password}`;
       const encoder: util.TextEncoder = util.TextEncoder.create();

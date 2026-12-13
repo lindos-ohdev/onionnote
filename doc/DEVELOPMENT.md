@@ -18,6 +18,13 @@
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
 
+## 近期变更（2026-12-13，WebDAV 协议层抽离 + 4 项确定性 HTTP 修复）
+
+- **Step 1 协议层抽离（提交 6a30ad0）**：`WebDavProvider.ets` 从 1516 行拆出纯协议层 `WebDavProtocol.ets`（393 行）——数据模型（`PropfindItem`/`WebDavManifestRaw`/`WebDavFileRaw`）、XML/清单解析（`assertMultistatusPayload`/`parseMultistatus`/`parseManifest`）、URL/路径（`buildBaseUrl`/`encodePath`/`hrefToRelative` 等）、Header/错误（`headerValueOf`/`describeCode`/`isRetryableStatus` 等）全部迁为顶层导出函数；新增 `WebDavProtocol.test.ets` 29 用例（D:/d: 前缀、`&amp;` 反转义、`../` 与反斜杠拦截、子串防错位、异常 Content-Length 等），provider 棘轮基线随之下调 1516→1140。
+- **Step 2 四项确定性 HTTP 修复**：① `sendOnce`/`streamFetchOnce` 显式 `usingCache: false`——防系统 HTTP 缓存返回旧 manifest/旧笔记/过期 302；② `buildHeaders()` 不再默认注入 `Content-Type`，8 个 PUT 调用点改传类常量 `TEXT_PUT_HEADERS`/`BINARY_PUT_HEADERS`（GET/HEAD/MKCOL/MOVE 不带无意义 Content-Type，PROPFIND 自带 XML 声明）；③ `propfindRecursive` 仅 401 上抛（不浪费认证尝试、防喂大防暴力破解计数），其余非 2xx（400/403/404/405/500/501/502/507 等）一律返回 null 回退逐层 Depth:1 BFS——首轮 404 由 `ensureRemoteRoot()` 自愈，网关拒大递归也能走通；④ `describeCode` 全部已知码文案统一携带 `[action]` 标签、WebDavProvider 16 处调用点 action 升级为带 HTTP 方法（如 `[webdav PUT push]`、`[webdav MKCOL mkdir]`），MOVE 对绝对 URL Destination 报 502 **或 400** 均降级纯路径形式重试（403 语义不动）。
+- **基线上调决策（1140→1155，+15 行）**：净增全部来自四项修复的注释与 `usingCache` 显式字段，属"修复型增长"而非功能膨胀；无子组件可提取（均为方法内字段/分支修改），故按棘轮规则记录决策后上调。后续在 WebDavProvider 内新增功能仍须走提取路线。
+- **验证（2026-12-13）**：arkts_check 零错；`default@default` 单测 83/83（describeCode 断言加强为 `[action]` 标签校验）；`devecocli build` SUCCESS；audit-guard FAIL=0。
+
 ## 近期变更（2026-12-13，收藏页排序行常驻模糊修复 + 帧率采集结论 + 解析基线与视口清查收尾）
 
 - **收藏页「排序」行常驻模糊（真机 Bug）修复**：现象 = 笔记列表滚动到中途后进入收藏分段，「排序 默认 最近修改 文件名」一行永久发虚，且收藏列表条目少不可滚动、无法自行解除。根因 = `HdsNavigation` 顶栏 `IMMERSIVE_GRADIENT_BLUR` 是**单例状态**、按已绑定滚动容器的滚动事件驱动；`filesPage` 用 `bindToScrollable` 同时绑定 4 个容器（笔记/收藏 × 列表/宫格），隐藏的笔记列表停在旧偏移持续把模糊态"钉"在激活位；`selectFilesSegment` 只把**目标**分段 `scrollEdge(Top)`，故进入收藏时无新滚动事件，模糊态不重算。顶栏 `MaskBlur` 节点实测范围 `[0,168][1272,658]`，其软边下探区恰好覆盖排序行（y567-647），因此该行被常驻模糊。修复 = 只绑定**当前活动分段**的滚动容器（`filesSegment` 三元切换绑定），点击与滑动切段两条路径均重算。验证（排序行区域梯度能量，清晰≈15 / 模糊≈2）：5557 旧包 2.16 → 新包 15.16（点击+滑动两路径）；5555 折叠 16.25、5559 平板 15.71（均为确认滚动后切段）；滚动中顶栏模糊仍正常（2.11），未削弱沉浸效果。真机 MRT-AL10 复验：卸载 AGC 版后 debug 包仍报 `install provision type not same`(9568286)，根因是**隐私空间残留同包名发布签名记录**（`bm uninstall` 报 304、`bm clean` 无效），用户在隐私空间删除旧版后装机成功；复验排序行 13.43（清晰参考 13.55）、滑动切段 13.43、滚动中模糊 1.54，点击/滑动两路径均通过。

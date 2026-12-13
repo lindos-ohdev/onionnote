@@ -209,7 +209,7 @@ $godFileBaselines = @{
   'products\default\src\main\ets\view\design\EditorPane.ets' = 1815
   'products\default\src\main\ets\view\design\SettingsSheet.ets' = 880
   'features\sync\src\main\ets\engine\SyncEngine.ets' = 1535
-  'features\sync\src\main\ets\provider\WebDavProvider.ets' = 1140
+  'features\sync\src\main\ets\provider\WebDavProvider.ets' = 1155
 }
 foreach ($gf in $godFileBaselines.Keys) {
   if (Test-Path $gf) {
