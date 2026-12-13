@@ -19,6 +19,22 @@
 
 ## 进行中
 
+### [2026-12-13] WebDAV 真实服务端冒烟 + 外部只读探测脚本（上任务可选后续）
+- 状态：已完成
+- 目标：1) 新建只读探测脚本（OPTIONS/PROPFIND Depth 0/1/∞，零写操作，可安全打生产服务器），验证 4 项 HTTP 修复背后的服务端行为假设；2) 本机 `wsgidav` 起真实 WebDAV 服务端，模拟器装机端到端冒烟（配置同步 → 推送/清单/列表/软删全链路）。
+- 范围：新建 `scripts/webdav-probe.ps1`；本机临时起 wsgidav（pip 安装，端口 8765，basic auth test/test，root 为临时目录）；模拟器 5555 装机冒烟。**不做**：应用代码改动、生产服务器写入、凭据入库。
+- 方案要点：探测脚本只发 OPTIONS + PROPFIND（只读），输出 DAV/Allow 头与三种 Depth 状态码 + 判定（infinity 支持 → 走 propfindRecursive 快路径；否则 BFS 回退）；冒烟用 UI 自动化在设置面板配置 `http://<宿主机LAN-IP>:8765/` 后触发同步，服务端目录内容与 app 同步状态行双向核对。
+- 分步清单：
+  - [x] pip install wsgidav 并起服务（0.0.0.0:8765，basic auth test/test，WsgiDAV/4.4.1 + cheroot）
+  - [x] 编写 scripts/webdav-probe.ps1（只读探测，OPTIONS+PROPFIND 三深度）+ 对本机 wsgidav 实测（全 207 → 快路径判定）；另起 8766 拒 infinity 代理（模拟 Apache DavDepthInfinity off）实测 403 → BFS 回退判定，两条判定路径均验证
+  - [x] 模拟器 5555 装机 → UI 配置同步 → 触发同步 → 双向核对（首同步「上传 14 · 下载 0」，服务端落盘 14 篇 + bookmarks.json + manifest.json；服务端日志证实 infinity 404 → BFS 回退 → MKCOL 自愈 → PUT 409→重试韧性路径）
+  - [x] 删除→软删冒烟：长按笔记→移入回收站→再同步「上传 0 · 下载 13 · 移入远端回收站 1」，服务端 MOVE 绝对 URL Destination → 201，`.trash/20261213153921_*.md` 落盘、原文件移除
+  - [x] 8766（拒 infinity）下 App 内 BFS 回退路径冒烟：同步成功（「上传 0 · 下载 0」），代理日志轨迹 = infinity PROPFIND 403 → Depth:1 逐层 BFS（根→Templates/日记/示例→日记/2026-12），hilog `propfind depth-infinity failed (403), fallback to depth-1 bfs`
+  - [x] 附带收获：401 错误文案带 `[webdav GET list]` action 标签（修复④实证）；hilog 见 2300052 瞬时错误 3 次指数退避重试（241/1369/3572ms）；冒烟后已将 URL 恢复 8765 并复验同步成功
+  - [x] 收尾：文档补记 + 询问是否提交脚本
+- 风险与回滚：Windows 防火墙可能拦 8765 入站（模拟器→宿主机方向），必要时加临时防火墙规则；wsgidav 安装仅入 Python 用户环境，不动项目依赖；8766 拒 infinity 代理为临时测试 harness（tmp 目录，不入库）。回滚点为当前 HEAD（d6c3b47）。
+- 最新进度：2026-12-13 全部完成：探测脚本双判定实测通过；5555 装机端到端冒烟三幕（首同步/软删 MOVE/拒 infinity BFS 回退）全绿，8766 代理已关停、App 已恢复 8765。等待用户确认提交脚本。
+
 ### [2026-12-13] WebDAV 协议层抽离 + 单测补齐 + 4 项确定性 HTTP 修复
 - 状态：已完成
 - 目标：WebDavProvider.ets（1516/1516 棘轮满载、零单测）拆出纯协议层 WebDavProtocol.ets 并纳入单测；再落 4 项确定性修复（usingCache:false、Content-Type 按需、Depth:infinity 非 401 失败回退 BFS、describeCode 带 action + MOVE 400 降级路径 Destination）。

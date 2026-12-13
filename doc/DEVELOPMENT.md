@@ -18,6 +18,14 @@
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
 
+## 近期变更（2026-12-13，WebDAV 真实服务端端到端冒烟 + 只读探测脚本）
+
+- **`scripts/webdav-probe.ps1`（新增）**：外部只读探测脚本，仅发 OPTIONS + PROPFIND（Depth 0/1/∞），零写操作、可安全直打生产服务器；输出 DAV/Allow 响应头与三深度状态码，并给出判定——全 207 → 走 `propfindRecursive` 快路径；∞ 被拒（403/405 等）→ BFS Depth:1 回退。基于 `System.Net.Http.HttpClient`（PS 5.1 的 `Invoke-WebRequest` 不支持 PROPFIND），`-AllowAutoRedirect=$false`、`-Insecure` 可忽略自签证书。对本机 wsgidav（全 207 → 快路径）与拒 ∞ 代理（403 → BFS 回退）两条判定路径均实测通过。
+- **本机真实服务端冒烟环境（临时，不入库）**：`pip install wsgidav cheroot`（仅 Python 用户环境），`wsgidav 4.4.1` 起 `0.0.0.0:8765`（basic auth test/test，root 为 tmp 临时目录）；另写 `reject-infinity-proxy.py`（tmp，8766 反向代理，PROPFIND Depth:infinity → 403，模拟 Apache `DavDepthInfinity off`），冒烟后已关停。以后要重建 wsgidav 环境：最小配置 `{"host":"0.0.0.0","port":8765,"provider_mapping":{"/":{"class":"wsgidav.fs_dav_provider.FilesystemProvider","args":["<空临时目录>"]}},"simple_dc":{"user_mapping":{"*":{"test":{"password":"test"}}}}}` 存为 `wsgidav.json`，`wsgidav --config wsgidav.json` 启动，App 侧配置 `http://<宿主机LAN-IP>:8765/`；注意 Windows 防火墙需放行 8765 入站（模拟器→宿主机方向）。
+- **模拟器 5555 装机端到端冒烟（三幕全绿）**：① 首同步——UI 自动化配置服务器/账号/密码后触发，状态行「同步完成（上传 14 · 下载 0）」，服务端落盘 14 篇 + `bookmarks.json` + `manifest.json`；服务端日志证实计划路径：∞ PROPFIND 404 → 回退 BFS Depth:1 → `MKCOL` 自愈 → PUT 409→重试韧性路径。② 删除软删——长按笔记→移入回收站→再同步，状态行「同步完成（上传 0 · 下载 13 · 移入远端回收站 1 · 保留远端未删 0）」，服务端 MOVE 绝对 URL Destination → 201，`.trash/20261213153921_会议纪要-2026-12-07.md` 落盘、原文件移除。③ 拒 ∞ 服务端 BFS 回退——URL 切到 8766 再同步，状态行「同步完成（上传 0 · 下载 0）」，代理日志轨迹 = ∞ PROPFIND 403 → Depth:1 逐层 BFS（根 → Templates/日记/示例 → 日记/2026-12），hilog `propfind depth-infinity failed (403), fallback to depth-1 bfs`，与修复③设计完全一致。
+- **附带实证**：401 错误文案携带 `[webdav GET list]` action 标签（修复④用户可见）；hilog 捕获 2300052（server returned nothing）瞬时错误 3 次指数退避重试（241/1369/3572ms），重试机制工作正常；冒烟后 App URL 已恢复 8765 并复验同步成功。
+- **冒烟方法论沉淀（模拟器 UI 自动化）**：OHOS 退格键码为 **2055**（KEYCODE_DEL，非 Linux 的 14/67），`uinput -K` 连发过快会丢事件（需 `sleep 0.04+`）；TextInput 聚焦是 `ui text` 生效前提，且**每次输入前必须点击目标字段**（弹窗开关会使 sheet 重排移位，旧坐标易落错字段——本次曾把密码输进 URL 字段）；表单靠 onChange 逐字段保存，`清除配置` 后未触碰的字段不会回存，需重输触发。
+
 ## 近期变更（2026-12-13，WebDAV 协议层抽离 + 4 项确定性 HTTP 修复）
 
 - **Step 1 协议层抽离（提交 6a30ad0）**：`WebDavProvider.ets` 从 1516 行拆出纯协议层 `WebDavProtocol.ets`（393 行）——数据模型（`PropfindItem`/`WebDavManifestRaw`/`WebDavFileRaw`）、XML/清单解析（`assertMultistatusPayload`/`parseMultistatus`/`parseManifest`）、URL/路径（`buildBaseUrl`/`encodePath`/`hrefToRelative` 等）、Header/错误（`headerValueOf`/`describeCode`/`isRetryableStatus` 等）全部迁为顶层导出函数；新增 `WebDavProtocol.test.ets` 29 用例（D:/d: 前缀、`&amp;` 反转义、`../` 与反斜杠拦截、子串防错位、异常 Content-Length 等），provider 棘轮基线随之下调 1516→1140。
