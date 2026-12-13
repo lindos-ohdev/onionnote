@@ -1,4 +1,5 @@
 import { MdBlock, MdBlockType } from '@ohos/domain';
+import { TypographyRhythm } from './TypographyRhythm';
 
 /**
  * 阅读态块级垂直韵律与轻量换行占位计算。
@@ -45,21 +46,23 @@ export class MdBlockSpacing {
       return 0;
     }
     if (block.type === MdBlockType.HEADING) {
-      return block.level <= 2 ? Math.round(safeFont * 1.25) : Math.round(safeFont * 1.0);
+      return block.level <= 2
+        ? Math.round(safeFont * TypographyRhythm.HEADING_TOP_RATIO_MAJOR)
+        : Math.round(safeFont * TypographyRhythm.HEADING_TOP_RATIO_MINOR);
     }
     if (block.type === MdBlockType.PARAGRAPH) {
-      return Math.round(safeFont * 0.75);
+      return TypographyRhythm.bodyGapVp(safeFont, 1.0);
     }
     if (block.type === MdBlockType.LIST) {
-      return Math.round(safeFont * 0.5);
+      return Math.round(safeFont * TypographyRhythm.LIST_GAP_RATIO);
     }
     if (block.type === MdBlockType.QUOTE) {
-      return Math.round(safeFont * 0.625);
+      return TypographyRhythm.listQuoteGapVp(safeFont, 1.0);
     }
     if (block.type === MdBlockType.THEMATIC_BREAK) {
-      return Math.round(safeFont * 0.875);
+      return TypographyRhythm.hrGapVp(safeFont, 1.0);
     }
-    return Math.round(safeFont * 0.75);
+    return TypographyRhythm.bodyGapVp(safeFont, 1.0);
   }
 
   /** 块理想下外边距（vp）。 */
@@ -69,28 +72,30 @@ export class MdBlockSpacing {
       return 0;
     }
     if (block.type === MdBlockType.HEADING) {
-      return block.level <= 2 ? Math.round(safeFont * 0.5) : Math.round(safeFont * 0.375);
+      return block.level <= 2
+        ? Math.round(safeFont * TypographyRhythm.HEADING_GAP_RATIO)
+        : Math.round(safeFont * TypographyRhythm.HEADING_TIGHT_GAP_RATIO);
     }
     if (block.type === MdBlockType.PARAGRAPH) {
-      return Math.round(safeFont * 0.75);
+      return TypographyRhythm.bodyGapVp(safeFont, 1.0);
     }
     if (block.type === MdBlockType.LIST || block.type === MdBlockType.QUOTE) {
-      return Math.round(safeFont * 0.625);
+      return TypographyRhythm.listQuoteGapVp(safeFont, 1.0);
     }
     if (block.type === MdBlockType.THEMATIC_BREAK) {
-      return Math.round(safeFont * 0.875);
+      return TypographyRhythm.hrGapVp(safeFont, 1.0);
     }
-    return Math.round(safeFont * 0.75);
+    return TypographyRhythm.bodyGapVp(safeFont, 1.0);
   }
 
   /** 计算相邻块之间的塌陷顶部间距（vp），支持阅读/所见共用段距倍率。 */
   public static topGap(prev: MdBlock | null, curr: MdBlock, fontSize: number,
     hasFrontmatterAbove: boolean = false, paragraphSpacingScale: number = 1.0): number {
     const safeFont: number = Math.max(MdBlockSpacing.MIN_FONT_SIZE, fontSize);
-    const safeScale: number = Math.max(0.5, Math.min(2.0, paragraphSpacingScale));
+    const safeScale: number = TypographyRhythm.clampParagraphScale(paragraphSpacingScale);
     if (prev === null) {
       if (hasFrontmatterAbove && !MdBlockSpacing.isPureBreakBlock(curr)) {
-        return Math.round(safeFont * 0.875 * safeScale);
+        return Math.round(safeFont * TypographyRhythm.HR_GAP_RATIO * safeScale);
       }
       return 0;
     }
@@ -102,10 +107,10 @@ export class MdBlockSpacing {
       (curr.type === MdBlockType.PARAGRAPH || curr.type === MdBlockType.LIST)) {
       baseGap = MdBlockSpacing.marginBottom(prev, safeFont);
     } else if (prev.type === MdBlockType.HEADING && curr.type === MdBlockType.HEADING) {
-      baseGap = Math.round(safeFont * 0.75);
+      baseGap = Math.round(safeFont * TypographyRhythm.BODY_GAP_RATIO);
     } else if (prev.type === MdBlockType.PARAGRAPH && curr.type === MdBlockType.LIST &&
       curr.blankLinesBefore === 0) {
-      baseGap = Math.round(safeFont * 0.375);
+      baseGap = Math.round(safeFont * TypographyRhythm.PARAGRAPH_LIST_TIGHT_RATIO);
     } else {
       baseGap = Math.max(MdBlockSpacing.marginBottom(prev, safeFont),
         MdBlockSpacing.marginTop(curr, safeFont));
@@ -113,7 +118,7 @@ export class MdBlockSpacing {
     const extraBlanks: number = curr.blankLinesBefore > 1
       ? Math.min(curr.blankLinesBefore - 1, MdBlockSpacing.MAX_EXTRA_BLANK_LINES)
       : 0;
-    const extraGap: number = extraBlanks * Math.round(safeFont * 0.75);
+    const extraGap: number = extraBlanks * TypographyRhythm.bodyGapVp(safeFont, 1.0);
     return Math.round((baseGap + extraGap) * safeScale);
   }
 }

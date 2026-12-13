@@ -75,6 +75,27 @@ export class VaultManager {
     return info;
   }
 
+  /** 在指定父目录（如下载/文档等公共目录）下新建仓库文件夹；目录已存在时复用。 */
+  public async createVaultAt(name: string, baseDir: string): Promise<VaultInfo> {
+    if (baseDir.length === 0 || !fileIo.accessSync(baseDir)) {
+      throw new Error(`vault base dir not accessible: ${baseDir}`);
+    }
+    const now: number = Date.now();
+    const safeName: string = VaultPath.sanitizeName(name);
+    const root: string = `${baseDir}/${safeName}`;
+    if (!fileIo.accessSync(root)) {
+      fileIo.mkdirSync(root, true);
+    }
+    const info: VaultInfo = new VaultInfo();
+    info.name = safeName;
+    info.rootPath = root;
+    info.createdAt = now;
+    info.updatedAt = now;
+    info.id = await VaultDao.insert(this.context, info);
+    LOG.info(`created vault ${info.name} at ${root}`);
+    return info;
+  }
+
   /** 创建预填示例笔记的仓库（引导页首次新建仓库时调用）。 */
   public async createDemoVault(name: string): Promise<VaultInfo> {
     const vault: VaultInfo = await this.createVault(name.length > 0 ? name : '示例仓库');

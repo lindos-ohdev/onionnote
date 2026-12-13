@@ -57,6 +57,7 @@ import { SearchViewModel, TagSortMode } from '../viewmodel/SearchViewModel';
 import { SyncViewModel } from '../viewmodel/SyncViewModel';
 import { SyncHandoffHint } from '../viewmodel/SyncHandoffHelper';
 import { DrawerFolderItem, RecentNoteItem, VaultAttachmentItem, VaultViewModel } from '../viewmodel/VaultViewModel';
+import { CreateVaultOutcome, PublicVaultCreator, VaultLocationKind } from '../viewmodel/PublicVaultCreator';
 import { AbilityContextHolder } from '../defaultability/AbilityContextHolder';
 import { ImmersiveWindow } from '../defaultability/ImmersiveWindow';
 
@@ -203,6 +204,8 @@ struct DesignIndex {
   @Local templateSheetMode: string = ''; // 模板中心浮层模式（'' 关闭 / 'create' 新建 / 'insert' 光标插入）
   @Local searchKeyword: string = '';       // 搜索页：关键词
   @Local searchRows: DesignSearchRow[] = [];// 搜索页：命中结果（含高亮分段）
+  @Local searchSelecting: boolean = false;// 搜索页：多选模式
+  @Local searchSelected: string[] = [];// 搜索页：已选路径
   @Local showSyncPanel: boolean = false;   // 同步设置浮层（全局，首页/工作台共用）
   @Local dismissedMissingCredVaultIds: number[] = []; // 本会话内手动关闭「密码缺失提示条」的仓库 ID 集合
   @Local settingsSheetMode: number = SettingsSheetMode.NONE; // 外观与维护浮层模式（-1 关闭 / 0 外观与阅读 / 1 备份与维护 / 2 关于 / 3 编辑与新建）
@@ -2921,12 +2924,47 @@ struct DesignIndex {
               .border({ width: 1, color: $r('app.color.design_stroke') })
             }
 
-            // 结果计数
+            // 结果计数 + 多选入口
             if (this.hasSearched) {
-              Text(this.searchCountLabel)
-                .fontSize(12)
-                .fontColor($r('app.color.design_text_secondary'))
-                .width('100%')
+              Row({ space: 8 }) {
+                Text(this.searchCountLabel)
+                  .fontSize(12)
+                  .fontColor($r('app.color.design_text_secondary'))
+                  .layoutWeight(1)
+                if (this.searchSelecting) {
+                  Text($r('app.string.search_selected_count', this.searchSelected.length))
+                    .fontSize(12)
+                    .fontColor($r('app.color.design_text_secondary'))
+                  Text($r('app.string.action_cancel'))
+                    .fontSize(12)
+                    .fontColor($r('app.color.design_text_primary'))
+                    .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+                    .borderRadius(12)
+                    .backgroundColor($r('app.color.design_elevated'))
+                    .onClick(() => {
+                      this.exitSearchSelection();
+                    })
+                  Text($r('app.string.action_trash'))
+                    .fontSize(12)
+                    .fontColor($r('app.color.design_on_accent'))
+                    .padding({ left: 12, right: 12, top: 5, bottom: 5 })
+                    .borderRadius(12)
+                    .backgroundColor($r('app.color.design_accent'))
+                    .onClick(() => {
+                      this.trashSearchSelection();
+                    })
+                } else if (this.searchRows.length > 0) {
+                  Text($r('app.string.search_select'))
+                    .fontSize(12)
+                    .fontColor($r('app.color.design_accent'))
+                    .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+                    .onClick(() => {
+                      this.searchSelecting = true;
+                      this.searchSelected = [];
+                    })
+                }
+              }
+              .width('100%')
             }
 
             // 命中列表（关键词高亮）
@@ -3005,6 +3043,18 @@ struct DesignIndex {
   searchHitCell(row: DesignSearchRow) {
     Column({ space: 6 }) {
       Row({ space: 6 }) {
+        if (this.searchSelecting) {
+          Text(this.searchSelected.includes(row.path) ? '✓' : '')
+            .fontSize(12)
+            .fontColor($r('app.color.design_on_accent'))
+            .width(18)
+            .height(18)
+            .textAlign(TextAlign.Center)
+            .borderRadius(9)
+            .backgroundColor(this.searchSelected.includes(row.path)
+              ? $r('app.color.design_accent') : $r('app.color.design_elevated'))
+            .border({ width: 1, color: $r('app.color.design_stroke') })
+        }
         Text() {
           ForEach(row.titleSegments, (seg: HighlightSegment) => {
             Span(seg.text)
@@ -3049,10 +3099,57 @@ struct DesignIndex {
       }
     })
     .onClick(() => {
+      if (this.searchSelecting) {
+        this.toggleSearchSelection(row.path);
+        return;
+      }
       this.handleCardTap(() => {
         this.openWorkspace({ 'openPath': row.path });
       });
     })
+  }
+
+  /** 切换搜索结果勾选。 */
+  private toggleSearchSelection(path: string): void {
+    const next: string[] = [];
+    let existed: boolean = false;
+    for (const item of this.searchSelected) {
+      if (item === path) {
+        existed = true;
+      } else {
+        next.push(item);
+      }
+    }
+    if (!existed) {
+      next.push(path);
+    }
+    this.searchSelected = next;
+  }
+
+  /** 退出搜索多选。 */
+  private exitSearchSelection(): void {
+    this.searchSelecting = false;
+    this.searchSelected = [];
+  }
+
+  /** 批量移入回收站并刷新搜索结果。 */
+  private trashSearchSelection(): void {
+    const paths: string[] = this.searchSelected.slice();
+    if (paths.length === 0) {
+      return;
+    }
+    this.exitSearchSelection();
+    this.trashSearchPaths(paths).catch(() => {
+    });
+  }
+
+  /** 逐条移入回收站（走回收站可恢复），完成后重跑搜索刷新结果。 */
+  private async trashSearchPaths(paths: string[]): Promise<void> {
+    for (const path of paths) {
+      await this.vm.trashNote(path);
+    }
+    await this.searchVm.search(this.vm.currentVault.id, this.searchKeyword);
+    this.rebuildSearchRows();
   }
 
   // ==================== 更多页 ====================
@@ -4631,7 +4728,25 @@ struct DesignIndex {
     this.suppressVaultSyncBind = true;
     try {
       const hasSync: boolean = request.withSync && request.serverUrl.trim().length > 0;
-      await this.vm.createVault(request.name, !hasSync && !shouldImportExternal);
+      const seedDemo: boolean = !hasSync && !shouldImportExternal;
+      if (request.location > 0) {
+        const hostCtx = this.getUIContext().getHostContext();
+        const kind: VaultLocationKind = request.location === VaultLocationKind.DOWNLOAD
+          ? VaultLocationKind.DOWNLOAD : VaultLocationKind.DOCUMENTS;
+        if (hostCtx !== undefined) {
+          const outcome: CreateVaultOutcome =
+            await PublicVaultCreator.create(hostCtx, this.vm, request.name, kind, seedDemo);
+          if (outcome.permissionDenied) {
+            this.getUIContext().getPromptAction().showToast({
+              message: $r('app.string.msg_public_dir_permission_denied')
+            });
+          }
+        } else {
+          await this.vm.createVault(request.name, seedDemo);
+        }
+      } else {
+        await this.vm.createVault(request.name, seedDemo);
+      }
       this.ensureSplitWorkspace();
       this.refreshDerivedViews();
       await this.applyCreateSyncConfig(request);

@@ -2,6 +2,7 @@ import { ComponentContent, PromptAction, UIContext } from '@kit.ArkUI';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '@ohos/common';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
+import { PublicVaultCreator, VaultLocationKind } from '../../viewmodel/PublicVaultCreator';
 import { noteTitleFromPath } from './NoteActionHelper';
 
 const LOG: Logger = new Logger('DialogHost');
@@ -24,9 +25,10 @@ export class CreateVaultRequest {
   password: string;
   remoteRoot: string;
   skipCertVerify: boolean;
+  location: number;
 
   constructor(name: string, withSync: boolean, serverUrl: string, username: string,
-    password: string, remoteRoot: string, skipCertVerify: boolean = false) {
+    password: string, remoteRoot: string, skipCertVerify: boolean = false, location: number = 0) {
     this.name = name;
     this.withSync = withSync;
     this.serverUrl = serverUrl;
@@ -34,6 +36,7 @@ export class CreateVaultRequest {
     this.password = password;
     this.remoteRoot = remoteRoot;
     this.skipCertVerify = skipCertVerify;
+    this.location = location;
   }
 }
 
@@ -167,6 +170,7 @@ export struct DialogHost {
   @Local inputText: string = '';
   /** 新建仓库：是否同时配置 WebDAV 同步。 */
   @Local createWithSync: boolean = true;
+  @Local vaultLocation: number = VaultLocationKind.SANDBOX;
   /** 新建仓库：WebDAV 四字段。 */
   @Local syncUrl: string = '';
   @Local syncUser: string = '';
@@ -284,11 +288,46 @@ export struct DialogHost {
       })
   }
 
+  /** 存储位置选项胶囊（仅支持公共目录能力的设备展示）。 */
+  @Builder
+  locationChip(label: ResourceStr, kind: number) {
+    Text(label)
+      .fontSize(13)
+      .fontColor(this.vaultLocation === kind
+        ? $r('app.color.design_on_accent') : $r('app.color.design_text_primary'))
+      .padding({ left: 14, right: 14, top: 7, bottom: 7 })
+      .borderRadius(16)
+      .backgroundColor(this.vaultLocation === kind
+        ? $r('app.color.design_accent') : $r('app.color.design_elevated'))
+      .onClick(() => {
+        this.vaultLocation = kind;
+      })
+  }
+
   /** 新建仓库：命名 + WebDAV 同步开关与四字段。 */
   @Builder
   createVaultContent() {
     Scroll() {
       Column() {
+        if (PublicVaultCreator.isSupported()) {
+          Text($r('app.string.vault_location_label'))
+            .fontSize(13)
+            .fontColor($r('app.color.design_text_secondary'))
+            .width('100%')
+            .margin({ bottom: 6 })
+          Row({ space: 8 }) {
+            this.locationChip($r('app.string.vault_location_sandbox'), VaultLocationKind.SANDBOX)
+            this.locationChip($r('app.string.vault_location_download'), VaultLocationKind.DOWNLOAD)
+            this.locationChip($r('app.string.vault_location_documents'), VaultLocationKind.DOCUMENTS)
+          }
+          .width('100%')
+          .margin({ bottom: 6 })
+          Text($r('app.string.vault_location_desc'))
+            .fontSize(11)
+            .fontColor($r('app.color.design_text_secondary'))
+            .width('100%')
+            .margin({ bottom: 12 })
+        }
         TextInput({
           placeholder: $r('app.string.dialog_vault_name'),
           text: this.inputText
@@ -511,7 +550,7 @@ export struct DialogHost {
     }
     this.onCreateVault(new CreateVaultRequest(name, this.createWithSync,
       this.syncUrl.trim(), this.syncUser.trim(), this.syncPass, this.syncRoot.trim(),
-      this.skipCertVerify));
+      this.skipCertVerify, this.vaultLocation));
   }
 
   private effectiveTargetPath(): string {

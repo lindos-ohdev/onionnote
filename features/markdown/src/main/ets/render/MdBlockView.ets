@@ -10,6 +10,7 @@ import { MdBlockSpacing } from './MdBlockSpacing';
 import { MdInlineFlattener } from './MdInlineFlattener';
 import { MdInlineText } from './MdInlineText';
 import { MdMermaidView } from './MdMermaidView';
+import { TypographyRhythm } from './TypographyRhythm';
 import { MdWebFallback } from './MdWebFallback';
 
 /** 任务元数据标签。 */
@@ -1170,16 +1171,8 @@ export struct MdBlockView {
     return Math.min(420, 80 + lines * 20);
   }
 
-  private headingFontSize(): number {    if (this.block.level <= 1) {
-      return this.fontSize + 8;
-    }
-    if (this.block.level === 2) {
-      return this.fontSize + 5;
-    }
-    if (this.block.level === 3) {
-      return this.fontSize + 2;
-    }
-    return this.fontSize;
+  private headingFontSize(): number {
+    return TypographyRhythm.headingFontSize(this.block.level, this.fontSize);
   }
 
   private bulletText(item: MdListItem): string {

@@ -4,6 +4,7 @@ import {
   CodeToken,
   CodeTokenKind,
   HrLineMetrics,
+  TypographyRhythm,
   WysiwygBlockKind,
   WysiwygInline,
   WysiwygParagraph,
@@ -109,24 +110,9 @@ export class WysiwygStyleHelper {
     return span as RichEditorImageSpanResult;
   }
 
-  /** 标题字号（与纯阅读态 MdBlockView 保持视觉阶梯一致）。 */
+  /** 标题字号：与纯阅读态共用 TypographyRhythm 单一事实源。 */
   public static headingFontSize(level: number, baseFontSize: number): number {
-    if (level <= 1) {
-      return baseFontSize + 10;
-    }
-    if (level === 2) {
-      return baseFontSize + 7;
-    }
-    if (level === 3) {
-      return baseFontSize + 5;
-    }
-    if (level === 4) {
-      return baseFontSize + 3;
-    }
-    if (level === 5) {
-      return baseFontSize + 2;
-    }
-    return baseFontSize + 1;
+    return TypographyRhythm.headingFontSize(level, baseFontSize);
   }
 
   /** 水平分隔符适应宽度排版：按可用内容宽计算字号与负字距，确保 20 个 `─` 永不折行且连成一体。 */
@@ -151,7 +137,7 @@ export class WysiwygStyleHelper {
     spacingOverride: number = -1, paragraphSpacingScale: number = 1.0): RichEditorParagraphStyle {
     const placeholder: LeadingMarginPlaceholder | undefined = margins.getPlaceholder(
       mgr, meta.kind, meta.indent, meta.ordinal, meta.orderedDelimiter, meta.checked, baseFontSize);
-    const safeScale: number = Math.max(0.5, Math.min(2.0, paragraphSpacingScale));
+    const safeScale: number = TypographyRhythm.clampParagraphScale(paragraphSpacingScale);
     const compact: boolean = meta.kind === WysiwygBlockKind.CODE ||
       meta.kind === WysiwygBlockKind.MATH ||
       meta.kind === WysiwygBlockKind.HTML;
@@ -160,20 +146,20 @@ export class WysiwygStyleHelper {
       meta.kind === WysiwygBlockKind.TASK ||
       meta.kind === WysiwygBlockKind.QUOTE ||
       meta.kind === WysiwygBlockKind.CALLOUT;
-    let spacing: number = Math.round(12 * safeScale);
+    let spacing: number = TypographyRhythm.bodyGapVp(baseFontSize, safeScale);
     if (spacingOverride >= 0) {
       spacing = spacingOverride;
     } else if (compact) {
-      spacing = 2;
+      spacing = TypographyRhythm.CODE_GAP_VP;
     } else if (isListOrQuote) {
-      spacing = 4;
+      spacing = TypographyRhythm.listQuoteGapVp(baseFontSize, safeScale);
     } else if (meta.kind === WysiwygBlockKind.HEADING) {
-      spacing = meta.tightBreakAfter ? Math.round(6 * safeScale) : Math.round(12 * safeScale);
+      spacing = TypographyRhythm.headingGapVp(baseFontSize, meta.tightBreakAfter, safeScale);
     } else if (meta.kind === WysiwygBlockKind.HR) {
-      spacing = Math.round(12 * safeScale);
+      spacing = TypographyRhythm.hrGapVp(baseFontSize, safeScale);
     } else if (meta.inlines.length > 0 && meta.tightBreakAfter) {
       // 单换行紧密续段使用紧凑间距，使 `\n\n` 空行段落间距清晰可辨。
-      spacing = Math.round(3 * safeScale);
+      spacing = TypographyRhythm.tightGapVp(baseFontSize, safeScale);
     }
     return {
       textAlign: meta.kind === WysiwygBlockKind.HR ? TextAlign.Center : TextAlign.Start,
@@ -188,14 +174,14 @@ export class WysiwygStyleHelper {
     colors: WysiwygThemeColors, typo?: WysiwygTypography): RichEditorTextStyle {
     const activeTypo: WysiwygTypography = typo !== undefined
       ? typo : WysiwygTypography.fromFontSize(baseFontSize);
-    const safeLineScale: number = Math.max(1.2, Math.min(2.4, activeTypo.lineHeightScale));
+    const safeLineScale: number = TypographyRhythm.clampLineScale(activeTypo.lineHeightScale);
     const fontFam: string = activeTypo.proseFontFamily.length > 0
       ? activeTypo.proseFontFamily : 'HarmonyOS Sans';
     if (meta.kind === WysiwygBlockKind.HEADING) {
       const hSize: number = WysiwygStyleHelper.headingFontSize(meta.level, baseFontSize);
       return {
         fontSize: hSize,
-        lineHeight: Math.round(hSize * Math.min(1.8, safeLineScale)),
+        lineHeight: TypographyRhythm.lineHeightPx(hSize, safeLineScale),
         letterSpacing: activeTypo.letterSpacing,
         fontWeight: FontWeight.Bold,
         fontStyle: FontStyle.Normal,
@@ -208,10 +194,10 @@ export class WysiwygStyleHelper {
     }
     if (meta.kind === WysiwygBlockKind.CODE ||
       meta.kind === WysiwygBlockKind.MATH || meta.kind === WysiwygBlockKind.HTML) {
-      const monoSize: number = Math.max(12, baseFontSize - 1);
+      const monoSize: number = TypographyRhythm.monoFontSize(baseFontSize);
       return {
         fontSize: monoSize,
-        lineHeight: Math.round(monoSize * Math.min(1.5, safeLineScale)),
+        lineHeight: TypographyRhythm.codeLineHeightPx(baseFontSize, safeLineScale),
         letterSpacing: 0,
         fontWeight: FontWeight.Normal,
         fontStyle: FontStyle.Normal,
@@ -230,7 +216,7 @@ export class WysiwygStyleHelper {
       const embSize: number = Math.max(13, baseFontSize - 1);
       return {
         fontSize: embSize,
-        lineHeight: Math.round(embSize * safeLineScale),
+        lineHeight: TypographyRhythm.lineHeightPx(embSize, safeLineScale),
         letterSpacing: activeTypo.letterSpacing,
         fontWeight: FontWeight.Medium,
         fontStyle: FontStyle.Normal,
@@ -243,7 +229,7 @@ export class WysiwygStyleHelper {
     if (meta.kind === WysiwygBlockKind.TASK && meta.checked) {
       return {
         fontSize: baseFontSize,
-        lineHeight: Math.round(baseFontSize * safeLineScale),
+        lineHeight: TypographyRhythm.lineHeightPx(baseFontSize, safeLineScale),
         letterSpacing: activeTypo.letterSpacing,
         fontWeight: FontWeight.Normal,
         fontStyle: FontStyle.Normal,
@@ -255,7 +241,7 @@ export class WysiwygStyleHelper {
     if (meta.kind === WysiwygBlockKind.QUOTE || meta.kind === WysiwygBlockKind.CALLOUT) {
       return {
         fontSize: baseFontSize,
-        lineHeight: Math.round(baseFontSize * safeLineScale),
+        lineHeight: TypographyRhythm.lineHeightPx(baseFontSize, safeLineScale),
         letterSpacing: activeTypo.letterSpacing,
         fontWeight: meta.kind === WysiwygBlockKind.CALLOUT ? FontWeight.Medium : FontWeight.Normal,
         fontStyle: FontStyle.Normal,
@@ -267,7 +253,7 @@ export class WysiwygStyleHelper {
     }
     return {
       fontSize: baseFontSize,
-      lineHeight: Math.round(baseFontSize * safeLineScale),
+      lineHeight: TypographyRhythm.lineHeightPx(baseFontSize, safeLineScale),
       letterSpacing: activeTypo.letterSpacing,
       fontWeight: FontWeight.Normal,
       fontStyle: FontStyle.Normal,
@@ -285,7 +271,7 @@ export class WysiwygStyleHelper {
     if (meta.kind === WysiwygBlockKind.HR) {
       return WysiwygStyleHelper.buildHrTextStyle(activeTypo);
     }
-    const safeLineScale: number = Math.max(1.2, Math.min(2.4, activeTypo.lineHeightScale));
+    const safeLineScale: number = TypographyRhythm.clampLineScale(activeTypo.lineHeightScale);
     const fontFam: string = activeTypo.proseFontFamily.length > 0
       ? activeTypo.proseFontFamily : 'HarmonyOS Sans';
     const isHeading: boolean = meta.kind === WysiwygBlockKind.HEADING;
@@ -327,10 +313,11 @@ export class WysiwygStyleHelper {
       decColor = $r('app.color.design_accent');
     }
 
-    const effSize: number = (inline.code || isMath) && !isHeading ? Math.max(12, baseSize - 1) : baseSize;
+    const effSize: number = (inline.code || isMath) && !isHeading
+      ? TypographyRhythm.monoFontSize(baseSize) : baseSize;
     return {
       fontSize: effSize,
-      lineHeight: Math.round(effSize * (isHeading ? Math.min(1.8, safeLineScale) : safeLineScale)),
+      lineHeight: TypographyRhythm.lineHeightPx(effSize, safeLineScale),
       letterSpacing: inline.code || isMath ? 0 : activeTypo.letterSpacing,
       fontWeight: isHeading || inline.bold ? FontWeight.Bold : FontWeight.Normal,
       fontStyle: inline.italic ? FontStyle.Italic : FontStyle.Normal,
@@ -356,10 +343,10 @@ export class WysiwygStyleHelper {
     } else if (token.kind === CodeTokenKind.TYPE) {
       color = colors.typeColor;
     }
-    const monoSize: number = Math.max(12, baseFontSize - 1);
+    const monoSize: number = TypographyRhythm.monoFontSize(baseFontSize);
     return {
       fontSize: monoSize,
-      lineHeight: Math.round(monoSize * Math.max(1.2, Math.min(1.5, lineHeightScale))),
+      lineHeight: TypographyRhythm.codeLineHeightPx(baseFontSize, lineHeightScale),
       letterSpacing: 0,
       fontWeight: FontWeight.Normal,
       fontStyle: FontStyle.Normal,

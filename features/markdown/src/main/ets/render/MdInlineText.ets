@@ -1,4 +1,5 @@
 import { MdInlineSegment } from '@ohos/domain';
+import { TypographyRhythm } from './TypographyRhythm';
 
 /**
  * 行内内容渲染：把拍平后的片段渲染为带样式的 Span 序列。
@@ -98,7 +99,7 @@ export struct MdInlineText {
     }
     .width('100%')
     .fontSize(this.fontSize)
-    .lineHeight(Math.round(this.fontSize * this.lineHeightScale))
+    .lineHeight(TypographyRhythm.lineHeightPx(this.fontSize, this.lineHeightScale))
     .letterSpacing(this.letterSpacing)
     .fontFamily(this.proseFontFamily)
     .textAlign(this.textAlignment)
