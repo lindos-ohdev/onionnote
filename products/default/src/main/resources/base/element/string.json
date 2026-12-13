@@ -453,6 +453,38 @@
       "value": "未获得目录权限，已改为应用内存储"
     },
     {
+      "name": "vault_use_existing",
+      "value": "使用已有文件夹"
+    },
+    {
+      "name": "vault_use_existing_desc",
+      "value": "填入该目录下已存在的文件夹名，直接纳管其中笔记"
+    },
+    {
+      "name": "vault_cloud_warning",
+      "value": "提示：该文件夹若同时被云盘或 WebDAV 同步可能产生冲突；.onionnote 目录建议加入版本控制忽略列表"
+    },
+    {
+      "name": "msg_vault_folder_missing",
+      "value": "该文件夹不存在，请检查名称"
+    },
+    {
+      "name": "vault_missing_title",
+      "value": "%d 个仓库目录已不存在"
+    },
+    {
+      "name": "vault_missing_hint",
+      "value": "可在「新建」中勾选“使用已有文件夹”重新纳管；此处移除仅删除记录，不删除磁盘文件"
+    },
+    {
+      "name": "vault_remove_record",
+      "value": "移除"
+    },
+    {
+      "name": "action_share_image",
+      "value": "分享为图片"
+    },
+    {
       "name": "dialog_confirm",
       "value": "确定"
     },

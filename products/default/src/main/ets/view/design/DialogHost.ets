@@ -26,9 +26,11 @@ export class CreateVaultRequest {
   remoteRoot: string;
   skipCertVerify: boolean;
   location: number;
+  useExisting: boolean;
 
   constructor(name: string, withSync: boolean, serverUrl: string, username: string,
-    password: string, remoteRoot: string, skipCertVerify: boolean = false, location: number = 0) {
+    password: string, remoteRoot: string, skipCertVerify: boolean = false, location: number = 0,
+    useExisting: boolean = false) {
     this.name = name;
     this.withSync = withSync;
     this.serverUrl = serverUrl;
@@ -37,6 +39,7 @@ export class CreateVaultRequest {
     this.remoteRoot = remoteRoot;
     this.skipCertVerify = skipCertVerify;
     this.location = location;
+    this.useExisting = useExisting;
   }
 }
 
@@ -171,6 +174,7 @@ export struct DialogHost {
   /** 新建仓库：是否同时配置 WebDAV 同步。 */
   @Local createWithSync: boolean = true;
   @Local vaultLocation: number = VaultLocationKind.SANDBOX;
+  @Local useExistingVault: boolean = false;
   /** 新建仓库：WebDAV 四字段。 */
   @Local syncUrl: string = '';
   @Local syncUser: string = '';
@@ -323,6 +327,31 @@ export struct DialogHost {
           .width('100%')
           .margin({ bottom: 6 })
           Text($r('app.string.vault_location_desc'))
+            .fontSize(11)
+            .fontColor($r('app.color.design_text_secondary'))
+            .width('100%')
+            .margin({ bottom: 8 })
+          Row({ space: 8 }) {
+            Column() {
+              Text($r('app.string.vault_use_existing'))
+                .fontSize(13)
+                .fontColor($r('app.color.design_text_primary'))
+              Text($r('app.string.vault_use_existing_desc'))
+                .fontSize(11)
+                .fontColor($r('app.color.design_text_secondary'))
+                .margin({ top: 2 })
+            }
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Start)
+            Toggle({ type: ToggleType.Switch, isOn: this.useExistingVault })
+              .selectedColor($r('app.color.design_accent'))
+              .onChange((isOn: boolean) => {
+                this.useExistingVault = isOn;
+              })
+          }
+          .width('100%')
+          .margin({ bottom: 6 })
+          Text($r('app.string.vault_cloud_warning'))
             .fontSize(11)
             .fontColor($r('app.color.design_text_secondary'))
             .width('100%')
@@ -550,7 +579,7 @@ export struct DialogHost {
     }
     this.onCreateVault(new CreateVaultRequest(name, this.createWithSync,
       this.syncUrl.trim(), this.syncUser.trim(), this.syncPass, this.syncRoot.trim(),
-      this.skipCertVerify, this.vaultLocation));
+      this.skipCertVerify, this.vaultLocation, this.useExistingVault));
   }
 
   private effectiveTargetPath(): string {

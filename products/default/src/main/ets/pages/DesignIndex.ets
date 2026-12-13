@@ -53,6 +53,10 @@ import {
 import { WorkspaceView, WorkspaceBackSignal } from '../view/design/WorkspaceView';
 import { OnboardView } from '../view/design/OnboardView';
 import { CreateVaultRequest, DesignDialogHandle, DesignDialogKind, DialogHostParams } from '../view/design/DialogHost';
+import { SearchResultHeader } from '../view/design/SearchResultHeader';
+import { NoteShareCard, ShareCardController } from '../view/design/NoteShareCard';
+import { ShareNoteAction } from '../viewmodel/ShareNoteAction';
+import { SelectionUtil } from '../viewmodel/SelectionUtil';
 import { SearchViewModel, TagSortMode } from '../viewmodel/SearchViewModel';
 import { SyncViewModel } from '../viewmodel/SyncViewModel';
 import { SyncHandoffHint } from '../viewmodel/SyncHandoffHelper';
@@ -206,6 +210,9 @@ struct DesignIndex {
   @Local searchRows: DesignSearchRow[] = [];// 搜索页：命中结果（含高亮分段）
   @Local searchSelecting: boolean = false;// 搜索页：多选模式
   @Local searchSelected: string[] = [];// 搜索页：已选路径
+  @Local listSelecting: boolean = false;// 笔记列表：多选模式
+  @Local listSelected: string[] = [];// 笔记列表：已选路径
+  @Local shareCardController: ShareCardController = new ShareCardController();// 笔记分享为图片
   @Local showSyncPanel: boolean = false;   // 同步设置浮层（全局，首页/工作台共用）
   @Local dismissedMissingCredVaultIds: number[] = []; // 本会话内手动关闭「密码缺失提示条」的仓库 ID 集合
   @Local settingsSheetMode: number = SettingsSheetMode.NONE; // 外观与维护浮层模式（-1 关闭 / 0 外观与阅读 / 1 备份与维护 / 2 关于 / 3 编辑与新建）
@@ -939,6 +946,15 @@ struct DesignIndex {
             this.applyKeyboardAvoidMode();
           }
         })
+
+      NoteShareCard({
+        controller: this.shareCardController,
+        fontSize: this.vm.fontSize,
+        lineHeightScale: this.vm.lineHeightScale,
+        paragraphSpacingScale: this.vm.paragraphSpacingScale,
+        letterSpacing: this.vm.letterSpacing,
+        proseFontFamily: this.vm.customFontFamily
+      })
 
       // 首页条目操作菜单（系统 ContextMenu 命令式弹出：长按卡片 / 点按更多 / 右键触发）。
       // 零尺寸锚点钉在根容器左上角：锚点下方有空间，菜单不会触发"位置自动调整"，
@@ -2037,6 +2053,15 @@ struct DesignIndex {
             Column() {
               this.filesToolbarRow()
               this.homeNoticeBanners()
+              if (this.scopedNotes.length > 0) {
+                SearchResultHeader({
+                  countLabel: $r('app.string.design_tab_files'), selecting: this.listSelecting,
+                  selectedCount: this.listSelected.length, hasResults: true,
+                  onStartSelect: (): void => { this.listSelecting = true; this.listSelected = []; },
+                  onCancel: (): void => { this.exitListSelection(); },
+                  onTrash: (): void => { this.trashListSelection(); }
+                })
+              }
             }
             .width('100%')
           }
@@ -2053,7 +2078,9 @@ struct DesignIndex {
                   item: ri.item,
                   bookmarked: this.vm.isBookmarked(ri.item.path),
                   selected: this.isWide && this.vm.selectedPath === ri.item.path,
-                  onOpen: (p: string): void => { this.openHomeNoteCard(p); },
+                  selectionMode: this.listSelecting,
+                  checked: this.listSelected.includes(ri.item.path),
+                  onOpen: (p: string): void => { this.openHomeNoteCardOrToggle(p); },
                   onMore: (p: string, x: number, y: number): void => { this.openHomeNoteMore(p, x, y); },
                   onLongPress: (p: string, d: boolean, x: number, y: number): void => { this.triggerCardLongPress(p, d, x, y); },
                   onRightClick: (p: string, d: boolean, x: number, y: number): void => { this.openItemMenu(p, d, x, y); },
@@ -2924,47 +2951,14 @@ struct DesignIndex {
               .border({ width: 1, color: $r('app.color.design_stroke') })
             }
 
-            // 结果计数 + 多选入口
             if (this.hasSearched) {
-              Row({ space: 8 }) {
-                Text(this.searchCountLabel)
-                  .fontSize(12)
-                  .fontColor($r('app.color.design_text_secondary'))
-                  .layoutWeight(1)
-                if (this.searchSelecting) {
-                  Text($r('app.string.search_selected_count', this.searchSelected.length))
-                    .fontSize(12)
-                    .fontColor($r('app.color.design_text_secondary'))
-                  Text($r('app.string.action_cancel'))
-                    .fontSize(12)
-                    .fontColor($r('app.color.design_text_primary'))
-                    .padding({ left: 10, right: 10, top: 5, bottom: 5 })
-                    .borderRadius(12)
-                    .backgroundColor($r('app.color.design_elevated'))
-                    .onClick(() => {
-                      this.exitSearchSelection();
-                    })
-                  Text($r('app.string.action_trash'))
-                    .fontSize(12)
-                    .fontColor($r('app.color.design_on_accent'))
-                    .padding({ left: 12, right: 12, top: 5, bottom: 5 })
-                    .borderRadius(12)
-                    .backgroundColor($r('app.color.design_accent'))
-                    .onClick(() => {
-                      this.trashSearchSelection();
-                    })
-                } else if (this.searchRows.length > 0) {
-                  Text($r('app.string.search_select'))
-                    .fontSize(12)
-                    .fontColor($r('app.color.design_accent'))
-                    .padding({ left: 10, right: 10, top: 5, bottom: 5 })
-                    .onClick(() => {
-                      this.searchSelecting = true;
-                      this.searchSelected = [];
-                    })
-                }
-              }
-              .width('100%')
+              SearchResultHeader({
+                countLabel: this.searchCountLabel, selecting: this.searchSelecting,
+                selectedCount: this.searchSelected.length, hasResults: this.searchRows.length > 0,
+                onStartSelect: (): void => { this.searchSelecting = true; this.searchSelected = []; },
+                onCancel: (): void => { this.exitSearchSelection(); },
+                onTrash: (): void => { this.trashSearchSelection(); }
+              })
             }
 
             // 命中列表（关键词高亮）
@@ -3111,21 +3105,42 @@ struct DesignIndex {
 
   /** 切换搜索结果勾选。 */
   private toggleSearchSelection(path: string): void {
-    const next: string[] = [];
-    let existed: boolean = false;
-    for (const item of this.searchSelected) {
-      if (item === path) {
-        existed = true;
-      } else {
-        next.push(item);
-      }
-    }
-    if (!existed) {
-      next.push(path);
-    }
-    this.searchSelected = next;
+    this.searchSelected = SelectionUtil.toggle(this.searchSelected, path);
   }
 
+  /** 列表点按：多选模式下切换勾选，否则打开笔记。 */
+  private openHomeNoteCardOrToggle(path: string): void {
+    if (this.listSelecting) {
+      this.toggleListSelection(path);
+      return;
+    }
+    this.openHomeNoteCard(path);
+  }
+  /** 切换列表勾选。 */
+  private toggleListSelection(path: string): void {
+    this.listSelected = SelectionUtil.toggle(this.listSelected, path);
+  }
+  /** 退出列表多选。 */
+  private exitListSelection(): void {
+    this.listSelecting = false;
+    this.listSelected = [];
+  }
+  /** 批量移入回收站（列表）。 */
+  private trashListSelection(): void {
+    const paths: string[] = this.listSelected.slice();
+    if (paths.length === 0) {
+      return;
+    }
+    this.exitListSelection();
+    this.trashListPaths(paths).catch(() => {
+    });
+  }
+
+  /** 逐条移入回收站并刷新列表。 */
+  private async trashListPaths(paths: string[]): Promise<void> {
+    await SelectionUtil.trashAll(paths, (p: string): Promise<void> => this.vm.trashNote(p).then((): void => {}));
+    this.refreshDerivedViews();
+  }
   /** 退出搜索多选。 */
   private exitSearchSelection(): void {
     this.searchSelecting = false;
@@ -3145,9 +3160,7 @@ struct DesignIndex {
 
   /** 逐条移入回收站（走回收站可恢复），完成后重跑搜索刷新结果。 */
   private async trashSearchPaths(paths: string[]): Promise<void> {
-    for (const path of paths) {
-      await this.vm.trashNote(path);
-    }
+    await SelectionUtil.trashAll(paths, (p: string): Promise<void> => this.vm.trashNote(p).then((): void => {}));
     await this.searchVm.search(this.vm.currentVault.id, this.searchKeyword);
     this.rebuildSearchRows();
   }
@@ -4541,6 +4554,13 @@ struct DesignIndex {
             this.openWorkspace({ 'openPath': this.homeMenuPath });
           })
         MenuItem({
+          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.share')),
+          content: $r('app.string.action_share_image')
+        })
+          .onClick(() => {
+            ShareNoteAction.run(this.vm, this.homeMenuPath, this.shareCardController);
+          })
+        MenuItem({
           symbolStartIcon: new SymbolGlyphModifier(this.vm.isBookmarked(this.homeMenuPath) ?
             $r('sys.symbol.star_fill') : $r('sys.symbol.star')),
           content: this.vm.isBookmarked(this.homeMenuPath) ?
@@ -4735,7 +4755,14 @@ struct DesignIndex {
           ? VaultLocationKind.DOWNLOAD : VaultLocationKind.DOCUMENTS;
         if (hostCtx !== undefined) {
           const outcome: CreateVaultOutcome =
-            await PublicVaultCreator.create(hostCtx, this.vm, request.name, kind, seedDemo);
+            await PublicVaultCreator.create(hostCtx, this.vm, request.name, kind, seedDemo,
+              request.useExisting);
+          if (outcome.folderMissing) {
+            this.getUIContext().getPromptAction().showToast({
+              message: $r('app.string.msg_vault_folder_missing')
+            });
+            return;
+          }
           if (outcome.permissionDenied) {
             this.getUIContext().getPromptAction().showToast({
               message: $r('app.string.msg_public_dir_permission_denied')

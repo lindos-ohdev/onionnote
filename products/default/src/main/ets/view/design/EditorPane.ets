@@ -9,6 +9,7 @@ import { MdDocumentView, MdDocumentViewController, WysiwygCodec } from '@ohos/ma
 import { CompletionCandidate, EditorTextUtils, ListContinuation } from '../../viewmodel/EditorTextUtils';
 import { DesignTokens } from '../../viewmodel/DesignTokens';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
+import { ShareNoteAction } from '../../viewmodel/ShareNoteAction';
 import { CompletionPopup } from './CompletionPopup';
 import { EditorToolbar } from './EditorToolbar';
 import { FindReplaceBar } from './FindReplaceBar';
@@ -1092,30 +1093,27 @@ export struct EditorPane {
         symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.doc_plaintext_and_pencil')),
         content: $r('app.string.action_rename')
       })
-        .onClick(() => {
-          this.onRequestRename();
-        })
+        .onClick(() => { this.onRequestRename(); })
       MenuItem({
         symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.folder')),
         content: $r('app.string.action_move')
       })
-        .onClick(() => {
-          this.onRequestMove();
-        })
+        .onClick(() => { this.onRequestMove(); })
       MenuItem({
         symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.share')),
         content: $r('app.string.action_share_note')
       })
-        .onClick(() => {
-          this.onRequestShare();
-        })
+        .onClick(() => { this.onRequestShare(); })
+      MenuItem({
+        symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.doc_plaintext')),
+        content: $r('app.string.action_share_image')
+      })
+        .onClick(() => { ShareNoteAction.runWithHost(this.vm, this.vm.selectedPath); })
       MenuItem({
         symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.square_and_arrow_down')),
         content: $r('app.string.action_save_as')
       })
-        .onClick(() => {
-          this.onRequestSaveAs();
-        })
+        .onClick(() => { this.onRequestSaveAs(); })
       MenuItem({
         symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.doc_text_on_doc_text')),
         content: $r('app.string.action_insert_template')

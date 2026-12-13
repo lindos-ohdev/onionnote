@@ -8,6 +8,7 @@ import { MdDocumentView, MdDocumentViewController, MdInlineFlattener } from '@oh
 import { AppCommand } from '../../viewmodel/AppCommand';
 import { SearchViewModel } from '../../viewmodel/SearchViewModel';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
+import { ShareNoteAction } from '../../viewmodel/ShareNoteAction';
 import { CalendarSheet } from './CalendarSheet';
 import { CommandPalette } from './CommandPalette';
 import { DesignDialogHandle, DesignDialogKind, DialogHostParams } from './DialogHost';
@@ -1106,33 +1107,30 @@ export struct WorkspaceView {
           symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.doc_plaintext_and_pencil')),
           content: $r('app.string.action_rename')
         })
-          .onClick(() => {
-            this.openRenameDialog(this.treeMenuPath);
-          })
+          .onClick(() => { this.openRenameDialog(this.treeMenuPath); })
         MenuItem({
           symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.folder')),
           content: $r('app.string.action_move')
         })
-          .onClick(() => {
-            this.openMoveDialog(this.treeMenuPath);
-          })
+          .onClick(() => { this.openMoveDialog(this.treeMenuPath); })
         MenuItem({
           symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.share')),
           content: $r('app.string.action_share_note')
         })
           .onClick(() => {
-            shareNoteAction(this.vm, this.treeMenuPath, (msg: ResourceStr): void => {
-              this.toast(msg);
-            });
+            shareNoteAction(this.vm, this.treeMenuPath, (msg: ResourceStr): void => { this.toast(msg); });
           })
+        MenuItem({
+          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.doc_plaintext')),
+          content: $r('app.string.action_share_image')
+        })
+          .onClick(() => { ShareNoteAction.runWithHost(this.vm, this.treeMenuPath); })
         MenuItem({
           symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.square_and_arrow_down')),
           content: $r('app.string.action_save_as')
         })
           .onClick(() => {
-            saveNoteAsAction(this.vm, this.treeMenuPath, (msg: ResourceStr): void => {
-              this.toast(msg);
-            });
+            saveNoteAsAction(this.vm, this.treeMenuPath, (msg: ResourceStr): void => { this.toast(msg); });
           })
         MenuItem({
           symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.trash'))

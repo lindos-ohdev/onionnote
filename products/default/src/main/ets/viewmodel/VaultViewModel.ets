@@ -307,27 +307,28 @@ export class VaultViewModel {
   /** 更新正文字号并持久化。 */
   public async setFontSize(size: number): Promise<void> {
     this.fontSize = size;
-    const context: common.Context | null = this.context;
-    if (context === null) {
-      return;
-    }
-    try {
-      const store: preferences.Preferences = await preferences.getPreferences(context,
-        PREFERENCE_STORE);
-      await store.put('fontSize', size);
-      await store.flush();
-    } catch (error) {
-      LOG.error('save font size failed');
-    }
+    await this.writePref('fontSize', size);
   }
 
+  /** 选用系统字体：清空导入字体文件，直接以系统字体族名作为正文字体。 */
+  public async useSystemFont(family: string): Promise<void> {
+    if (this.context !== null && this.customFontFile.length > 0) {
+      TypographyFontHelper.removeSandboxFont(this.context, this.customFontFile);
+    }
+    this.customFontFile = '';
+    this.customFontAlias = '';
+    this.customFontName = family;
+    this.customFontFamily = family.length > 0 ? family : TypographyFontHelper.DEFAULT_FONT_FAMILY;
+    await this.writePref('customFontName', this.customFontName);
+    await this.writePref('customFontFile', '');
+    await this.writePref('customFontAlias', '');
+  }
   /** 更新阅读与编辑行高倍率（1.2 ~ 2.2）并持久化。 */
   public async setLineHeightScale(scale: number): Promise<void> {
     const clamped: number = Math.round(Math.max(1.2, Math.min(2.2, scale)) * 10) / 10;
     this.lineHeightScale = clamped;
     await this.writePref('lineHeightScale', clamped);
   }
-
   /** 更新段落间距倍率（0.5 ~ 2.0）并持久化。 */
   public async setParagraphSpacingScale(scale: number): Promise<void> {
     const clamped: number = Math.round(Math.max(0.5, Math.min(2.0, scale)) * 10) / 10;
@@ -381,7 +382,6 @@ export class VaultViewModel {
     await this.writePref('customFontFile', '');
     await this.writePref('customFontAlias', '');
   }
-
   /** 更新主题模式（-1 跟随系统 / 0 深色 / 1 浅色）并持久化。 */
   public async setThemeMode(mode: number): Promise<void> {
     this.themeMode = mode;

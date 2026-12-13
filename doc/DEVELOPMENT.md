@@ -18,6 +18,17 @@
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
 
+## 近期变更（2026-12-13，公共目录仓库增强 + 键盘滚动排查）
+
+- **分享笔记为图片**：笔记长按菜单与**笔记预览页右上角菜单**都提供「分享为图片」。`NoteShareCard` 把 Markdown 按 6 块一段离屏渲染，再用 `drawing.Canvas` 纵向拼接成**整篇长图**（不再截断，块数不限；总高超过 8000px 时自动等比缩小后重渲染），排版复用阅读态 `MdBlockView`（标题/列表/引用/代码/表格与应用内一致）；卡片用 `WithTheme({ colorMode: ThemeColorMode.LIGHT })` 固定浅色主题，避免深色模式下浅字配白底看不清。`ShareAsImage` 编码 JPEG（质量 70）落盘到 cache 后经 `@kit.ShareKit` 的 `systemShare` 拉起系统分享面板。踩坑记录：分享 URI 必须用 `fileUri.getUriFromPath()` 生成，直接拼 `file://<沙箱绝对路径>` 会报 `1003702002 IPC data is oversized`。
+- **笔记列表多选**：`SearchResultHeader` 提取为独立组件、`SelectionUtil` 提供 `toggle/trashAll` 纯函数，搜索结果与笔记列表共用；`HomeRecentNoteCard`/`HomeTimelineNoteRow` 增加 `selectionMode/checked` 与勾选框；列表头部出现「选择」，进入后计数行变为「已选 N 项 / 取消 / 移入回收站」。5557 与 nova 14 实测通过。
+- **系统字体选择**：新增 `SystemFontPicker`（外观设置内横向字体条）与 `VaultViewModel.useSystemFont(family)`；优先用 `getSystemFontList()` 枚举，返回空时回退常见族名并用 `font.getFontByName` 探测可用性。选择后清空导入字体文件、持久化族名并即时应用到编辑/阅读两侧。5557 实测：出现 HarmonyOS Sans / HarmonyOS Sans SC / Noto Sans CJK SC 等选项，选中后标题名更新为所选字体。为满足棘轮：`setFontSize` 改为复用 `writePref`（顺带消除持久化重复实现），VaultViewModel 保持 3776 行、SettingsSheet 保持 880 行。
+- **键盘弹起时面板不可滚（视作系统约束）**：实验证明内容内边距随键盘变化可让 `scrollable` 变 true，但系统 sheet 拖拽手势仍吞掉垂直滑动；补丁已回滚，不再投入。
+- **纳管已有文件夹**：`VaultManager.attachVaultAt(name, baseDir)` 校验目录存在后建记录并立即 `scanVault` 建索引；新建仓库对话框（仅 2in1/平板）新增「使用已有文件夹」开关，勾选后填入已有目录名即可直接纳管 Git/项目目录，目录不存在时 toast 提示且不创建。5555 实测日志 `attached vault docs2`。
+- **目录丢失提示**：`VaultManager.listMissingVaults()` 返回目录已不存在的记录（原 `listVaults` 会静默过滤）；仓库管理面板顶部新增「N 个仓库目录已不存在」区块，可逐条移除记录（仅删记录，不动磁盘），并提示可用「使用已有文件夹」重新纳管。无缺失时不显示，无假阳性。
+- **外部同步提示**：新建对话框补充「云盘或 WebDAV 双写可能冲突；.onionnote 目录建议加入版本控制忽略列表」。
+- **键盘弹起时面板不可滚（未解决）**：实测键盘弹出后系统 sheet 的 Scroll 为 `scrollable=false`；通过内容底部内边距随键盘高度变化可触发重算变为 `scrollable=true`，但系统 sheet 的拖拽手势仍吞掉垂直滑动，内容依旧不可达——属系统 sheet 行为，已回滚该实验补丁，代码保持干净。
+
 ## 近期变更（2026-12-13，排版单一事实源 + 搜索页多选 + 公共目录权限验证）
 
 - **排版单一事实源（issue #7）**：新增 `features/markdown/src/main/ets/render/TypographyRhythm.ets`，收敛标题阶梯（h1..h6 = +10/+7/+5/+3/+2/+1）、行高钳制（1.2–2.4，代码 1.5 上限）与段距系数（正文 0.75 / 列表引用 0.625 / 紧密 0.1875 / 标题 0.5 与 0.375 / 分隔线 0.875）。渲染侧 `MdBlockView`、`MdInlineText`、`MdBlockSpacing` 与编辑侧 `WysiwygStyleHelper` 全部改为调用该模块；此前两侧各写一份并已漂移（阅读态 h1 +8、h4-h6 无层级；编辑态段距固定 12/4/3/2 而阅读态按字号相对）。新增 7 项单测（markdown 模块 100/100 通过）。

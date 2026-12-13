@@ -19,6 +19,7 @@ export enum VaultLocationKind {
 export class CreateVaultOutcome {
   public created: boolean = false;
   public permissionDenied: boolean = false;
+  public folderMissing: boolean = false;
   public vault: VaultInfo | null = null;
 }
 
@@ -81,7 +82,8 @@ export class PublicVaultCreator {
    * 不可用时回退应用内，并通过 outcome 告知调用方。
    */
   public static async create(context: common.Context, vm: VaultViewModel, name: string,
-    kind: VaultLocationKind, seedDemo: boolean): Promise<CreateVaultOutcome> {
+    kind: VaultLocationKind, seedDemo: boolean,
+    useExisting: boolean = false): Promise<CreateVaultOutcome> {
     const outcome: CreateVaultOutcome = new CreateVaultOutcome();
     if (kind === VaultLocationKind.SANDBOX || !PublicVaultCreator.isSupported()) {
       await vm.createVault(name, seedDemo);
@@ -97,6 +99,20 @@ export class PublicVaultCreator {
       return outcome;
     }
     const manager: VaultManager = await VaultManager.create(context);
+    if (useExisting) {
+      try {
+        const attached: VaultInfo = await manager.attachVaultAt(name, base);
+        await vm.refreshVaults();
+        await vm.selectVault(attached);
+        outcome.created = true;
+        outcome.vault = attached;
+      } catch (error) {
+        const err: BusinessError = error as BusinessError;
+        LOG.warn(`attach existing vault folder failed: ${err.message}`);
+        outcome.folderMissing = true;
+      }
+      return outcome;
+    }
     const vault: VaultInfo = await manager.createVaultAt(name, base);
     await vm.refreshVaults();
     await vm.selectVault(vault);

@@ -19,6 +19,21 @@
 
 ## 进行中
 
+### [2026-12-13] 公共目录仓库增强（已有文件夹 / 目录丢失提示）+ 键盘滚动排查
+- 状态：进行中
+- 目标：1) 新建仓库支持"使用已有文件夹"直接纳管；2) 目录被外部删除时提示并允许移除记录；3) 新建对话框补充云盘/WebDAV 双写与 `.onionnote` 提示；4) 排查键盘弹起时面板不可滚。
+- 范围：`VaultManager`（attach/listMissing）、`PublicVaultCreator`、`DialogHost`、`VaultManagerSheet`、`MissingVaultHelper`、`DesignIndex`。**不做**：笔记列表多选、自定义字体实测（另立）。
+- 分步清单：
+  - [x] 3：`attachVaultAt` 纳管已有文件夹（校验存在 + 立即建索引）+ 对话框「使用已有文件夹」开关；5555 实测 `attached vault docs2`
+  - [x] 4：`listMissingVaults` + `MissingVaultHelper` + 仓库管理面板「目录已不存在」区块（移除仅删记录）；无缺失时无假阳性
+  - [x] 7：对话框新增提示「云盘/WebDAV 双写可能冲突；.onionnote 建议加入忽略列表」
+  - [x] 2：笔记列表多选（`SearchResultHeader` 提取为独立组件 + `SelectionUtil` 纯函数复用；列表行 `HomeRecentNoteCard`/`HomeTimelineNoteRow` 增加勾选；5557 与 nova 14 实测「选择 → 已选 N 项 → 取消」）
+  - [x] 5：系统字体选择（`SystemFontPicker` 组件 + `VaultViewModel.useSystemFont`；`getSystemFontList` 为空时回退常见族名探测；5557 实测选中 Noto Sans CJK SC 并持久化）
+  - [x] 6：视作系统约束（键盘弹起时系统 sheet 拖拽手势吞掉滚动，已回滚实验补丁并记录，不再投入）
+  - [x] 分享笔记为图片：笔记长按菜单 + 笔记预览页右上角菜单均可分享；分块离屏渲染 + `drawing.Canvas` 纵向拼接成整篇长图（不限块数，超 8000px 自动等比缩小），排版复用阅读态 `MdBlockView`；卡片固定浅色主题（`WithTheme`）避免深色模式浅字白底；5557/nova 14 实测拉起分享面板
+- 风险与回滚：DesignIndex 仅剩 20 行余量，后续任何列表改动须先提取组件。回滚点 = 7e6fc62。
+- 最新进度：2026-12-13 3/4/7 完成并在 2in1 实测；6 定位为系统手势行为（未落码）；2 待提取组件后进行。
+
 ### [2026-12-13] 排版单一事实源 + 搜索页多选 + 公共目录仓库（2in1/平板）
 - 状态：已完成
 - 目标：1) 修复 issue #7「编辑态与阅读态排版不统一」；2) issue #7 新需求「搜索页多选批量操作」；3) 评估并验证「公共目录（Download/Documents）建仓库」。

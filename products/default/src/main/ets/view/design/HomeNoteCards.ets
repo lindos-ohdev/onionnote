@@ -98,6 +98,8 @@ export struct HomeRecentNoteCard {
   @Param item: RecentNoteItem = new RecentNoteItem();
   @Param bookmarked: boolean = false;
   @Param selected: boolean = false;
+  @Param selectionMode: boolean = false;
+  @Param checked: boolean = false;
   @Event onOpen: (path: string) => void = (_path: string): void => {};
   @Event onMore: (path: string, x: number, y: number) => void =
     (_p: string, _x: number, _y: number): void => {};
@@ -117,6 +119,17 @@ export struct HomeRecentNoteCard {
 
   build() {
     Row({ space: 12 }) {
+      if (this.selectionMode) {
+        Text(this.checked ? '✓' : '')
+          .fontSize(12)
+          .fontColor($r('app.color.design_on_accent'))
+          .width(20)
+          .height(20)
+          .textAlign(TextAlign.Center)
+          .borderRadius(10)
+          .backgroundColor(this.checked ? $r('app.color.design_accent') : $r('app.color.design_elevated'))
+          .border({ width: 1, color: $r('app.color.design_stroke') })
+      }
       Stack() {
         SymbolGlyph(isDailyNotePath(this.item.path) ? $r('sys.symbol.calendar') : $r('sys.symbol.doc_plaintext'))
           .fontSize(18)
@@ -309,6 +322,8 @@ export struct HomeTimelineNoteRow {
   @Param index: number = 0;
   @Param bookmarked: boolean = false;
   @Param selected: boolean = false;
+  @Param selectionMode: boolean = false;
+  @Param checked: boolean = false;
   @Event onOpen: (path: string) => void = (_path: string): void => {};
   @Event onToggleBookmark: (path: string) => void = (_path: string): void => {};
   @Event onMore: (path: string, x: number, y: number) => void =
@@ -329,6 +344,17 @@ export struct HomeTimelineNoteRow {
 
   build() {
     Row({ space: 12 }) {
+      if (this.selectionMode) {
+        Text(this.checked ? '✓' : '')
+          .fontSize(12)
+          .fontColor($r('app.color.design_on_accent'))
+          .width(20)
+          .height(20)
+          .textAlign(TextAlign.Center)
+          .borderRadius(10)
+          .backgroundColor(this.checked ? $r('app.color.design_accent') : $r('app.color.design_elevated'))
+          .border({ width: 1, color: $r('app.color.design_stroke') })
+      }
       Column({ space: 2 }) {
         Text(resolveTimelinePrimaryBadge(this.item, this.index))
           .fontSize(22)

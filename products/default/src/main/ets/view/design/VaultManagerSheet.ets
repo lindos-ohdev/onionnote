@@ -4,6 +4,7 @@ import { VaultInfo } from '@ohos/domain';
 import { Logger } from '@ohos/common';
 import { SyncViewModel } from '../../viewmodel/SyncViewModel';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
+import { MissingVaultHelper } from '../../viewmodel/MissingVaultHelper';
 
 const LOG: Logger = new Logger('VaultManagerSheet');
 
@@ -17,6 +18,35 @@ export struct VaultManagerSheet {
   @Param syncVm: SyncViewModel = new SyncViewModel();
   @Event onCreateVault: () => void = (): void => {};
   @Event onClose: () => void = (): void => {};
+
+  /** 目录已丢失的仓库记录（listVaults 会过滤，需单独提示）。 */
+  @Local missingVaults: VaultInfo[] = [];
+
+  aboutToAppear(): void {
+    this.loadMissingVaults();
+  }
+
+  private loadMissingVaults(): void {
+    const context = this.getUIContext().getHostContext();
+    if (context === undefined) {
+      return;
+    }
+    MissingVaultHelper.list(context).then((vaults: VaultInfo[]): void => {
+      this.missingVaults = vaults;
+    }).catch((): void => {
+    });
+  }
+
+  private removeMissingVault(vault: VaultInfo): void {
+    const context = this.getUIContext().getHostContext();
+    if (context === undefined) {
+      return;
+    }
+    MissingVaultHelper.remove(context, vault).then((): void => {
+      this.loadMissingVaults();
+    }).catch((): void => {
+    });
+  }
 
   build() {
       Column() {
@@ -46,6 +76,44 @@ export struct VaultManagerSheet {
         .alignItems(VerticalAlign.Center)
         .margin({ bottom: 10 })
         .flexShrink(0)
+
+        if (this.missingVaults.length > 0) {
+          Column({ space: 6 }) {
+            Text($r('app.string.vault_missing_title', this.missingVaults.length))
+              .fontSize(12)
+              .fontColor($r('app.color.design_danger'))
+              .width('100%')
+            ForEach(this.missingVaults, (vault: VaultInfo) => {
+              Row({ space: 8 }) {
+                Text(vault.name)
+                  .fontSize(13)
+                  .fontColor($r('app.color.design_text_primary'))
+                  .layoutWeight(1)
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                Text($r('app.string.vault_remove_record'))
+                  .fontSize(12)
+                  .fontColor($r('app.color.design_danger'))
+                  .padding({ left: 10, right: 10, top: 4, bottom: 4 })
+                  .borderRadius(12)
+                  .backgroundColor($r('app.color.design_elevated'))
+                  .onClick(() => {
+                    this.removeMissingVault(vault);
+                  })
+              }
+              .width('100%')
+            }, (vault: VaultInfo): string => `missing_${vault.id}`)
+            Text($r('app.string.vault_missing_hint'))
+              .fontSize(11)
+              .fontColor($r('app.color.design_text_secondary'))
+              .width('100%')
+          }
+          .width('100%')
+          .padding(10)
+          .borderRadius(12)
+          .border({ width: 1, color: $r('app.color.design_danger') })
+          .margin({ bottom: 8 })
+        }
 
         Column() {
           ForEach(this.vm.vaults, (vault: VaultInfo) => {

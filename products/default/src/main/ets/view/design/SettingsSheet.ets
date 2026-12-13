@@ -1,6 +1,7 @@
 import { bundleManager, ConfigurationConstant } from '@kit.AbilityKit';
 import { VaultBackupInfo } from '@ohos/vault';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
+import { SystemFontPicker } from './SystemFontPicker';
 
 export enum SettingsSheetMode {
   NONE = -1,
@@ -246,6 +247,11 @@ export struct SettingsSheet {
                 }
                 .width('100%')
                 .alignItems(VerticalAlign.Center)
+
+                SystemFontPicker({
+                  current: this.vm.customFontFamily,
+                  onPick: (family: string): void => { this.vm.useSystemFont(family); }
+                })
 
                 Column({ space: Math.round(12 * this.vm.paragraphSpacingScale) }) {
                   Text($r('app.string.settings_font_preview_label'))

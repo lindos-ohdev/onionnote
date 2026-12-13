@@ -75,6 +75,40 @@ export class VaultManager {
     return info;
   }
 
+  /** 列出目录已不存在的仓库记录（用于提示用户重新定位或删除）。 */
+  public async listMissingVaults(): Promise<VaultInfo[]> {
+    const vaults: VaultInfo[] = await VaultDao.list(this.context);
+    const missing: VaultInfo[] = [];
+    for (const vault of vaults) {
+      if (!fileIo.accessSync(vault.rootPath)) {
+        missing.push(vault);
+      }
+    }
+    return missing;
+  }
+
+  /** 纳管已存在的目录为仓库：目录必须存在，并立即建立索引。 */
+  public async attachVaultAt(name: string, baseDir: string): Promise<VaultInfo> {
+    if (baseDir.length === 0) {
+      throw new Error('vault base dir is empty');
+    }
+    const safeName: string = VaultPath.sanitizeName(name);
+    const root: string = `${baseDir}/${safeName}`;
+    if (!fileIo.accessSync(root)) {
+      throw new Error(`vault folder not found: ${root}`);
+    }
+    const now: number = Date.now();
+    const info: VaultInfo = new VaultInfo();
+    info.name = safeName;
+    info.rootPath = root;
+    info.createdAt = now;
+    info.updatedAt = now;
+    info.id = await VaultDao.insert(this.context, info);
+    await this.scanVault(info);
+    LOG.info(`attached vault ${info.name} at ${root}`);
+    return info;
+  }
+
   /** 在指定父目录（如下载/文档等公共目录）下新建仓库文件夹；目录已存在时复用。 */
   public async createVaultAt(name: string, baseDir: string): Promise<VaultInfo> {
     if (baseDir.length === 0 || !fileIo.accessSync(baseDir)) {
