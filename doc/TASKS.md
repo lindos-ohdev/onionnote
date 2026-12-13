@@ -20,7 +20,7 @@
 ## 进行中
 
 ### [2026-12-13] WebDAV 协议层抽离 + 单测补齐 + 4 项确定性 HTTP 修复
-- 状态：进行中
+- 状态：已完成
 - 目标：WebDavProvider.ets（1516/1516 棘轮满载、零单测）拆出纯协议层 WebDavProtocol.ets 并纳入单测；再落 4 项确定性修复（usingCache:false、Content-Type 按需、Depth:infinity 非 401 失败回退 BFS、describeCode 带 action + MOVE 400 降级路径 Destination）。
 - 范围：`features/sync/src/main/ets/provider/WebDavProvider.ets`、新建 `features/sync/src/main/ets/provider/WebDavProtocol.ets`、`features/sync/Index.ets`、sync 单测、`scripts/audit-guard.ps1` 基线下调。**不做**：stat() HEAD 语义改动、getetag→ETag 改名、MOVE 403 语义改动、能力缓存、用户侧兼容开关。
 - 方案要点：先拆后改（Step 1 纯抽离零运行时风险 → Step 2 四项修复 → Step 3 单测/build/audit-guard/真实服务端冒烟验证）。
@@ -29,7 +29,7 @@
   - [x] Step 2：4 处 HTTP 修复（usingCache:false；buildHeaders 不再默认 Content-Type、8 个 PUT 调用点显式 TEXT/BINARY_PUT_HEADERS；propfindRecursive 仅 401 上抛、其余非 2xx 回退 BFS；describeCode 全码文案带 [action] 标签 + 调用点 action 带 HTTP 方法 + MOVE 400 也降级路径 Destination）
   - [x] Step 3：单测 83/83（describeCode [action] 断言加强）+ arkts_check 零错 + devecocli build SUCCESS + audit-guard FAIL=0（WebDavProvider 基线 1140→1155，+15 行为修复注释与 usingCache 显式字段，决策记录于 DEVELOPMENT.md）
 - 风险与回滚：抽离须保持函数签名与可见性语义一致（private static → 导出函数，调用点同步改）；回滚点为当前 HEAD。
-- 最新进度：2026-12-13 Step 2/3 完成，等待用户确认提交（可选后续：真实服务端冒烟与外部只读探测脚本）。
+- 最新进度：2026-12-13 全部完成并分两步提交（Step 1 = 6a30ad0，Step 2 = b0e453c）；可选后续（真实服务端冒烟与外部只读探测脚本）未实施，如需要另立任务。
 
 ### [2026-12-13] 修复收藏页排序行常驻模糊（HDS 顶栏滚动模糊状态跨分段不重置）
 - 状态：已完成
