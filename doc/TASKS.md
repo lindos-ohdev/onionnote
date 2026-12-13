@@ -20,7 +20,7 @@
 ## 进行中
 
 ### [2026-12-13] 半模态面板内容不可滚动（issue #6 反馈：同步冲突/回收站触达不到）
-- 状态：进行中
+- 状态：已完成
 - 目标：修复窄屏下半模态面板（同步设置、回收站、外观设置等）内容超出视口后**无法滚动到全部内容**的问题；冲突文件、回收站条目在手机上可触达。
 - 范围：`products/default/src/main/ets/view/design/{SyncSettingsSheet,TrashSheet,SettingsSheet,TemplateSheet,HistorySheet,VaultManagerSheet}.ets` 的内层滚动容器；`WorkspaceView`/`DesignIndex` 的 bindSheet 选项。**不做**：视觉改版、面板信息架构重排（另立任务）。
 - 方案要点：系统 bindSheet 的 SheetPage 自带滚动容器（a11y 树 `SheetWrapper > SheetPage > Scroll > Column`），面板内再套 `Scroll().flexShrink(1)` 形成嵌套滚动 → 内层 `scrollable=false`、内容被裁、外层到不了内层底部（实测：字号调大造溢出后多次上滑，内容卡在"正文字体"不再下移）。本质修法 = 删除内层 Scroll，交给系统 sheet 滚动；先改 SyncSettingsSheet 做 A/B 实证，再全量推广。
