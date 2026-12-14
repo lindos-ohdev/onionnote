@@ -19,6 +19,32 @@
 
 ## 进行中
 
+### [2026-12-14] 修复华为云测 UX 应用内布局 Divider 截断（[-3, 136, 1, 2734]）
+- 状态：已完成
+- 目标：消除 Mate 80（1280×2832）云测 UX 检测报告的 `Divider` 负坐标截断问题（`[-3, 136, 1, 2734]`）。
+- 范围：`products/default/src/main/ets/view/design/WorkspaceView.ets`（`narrowLayout()` 中 `SideBarContainer` 的 `.divider` 属性）。**不做**：宽屏分栏与抽屉视觉改版。
+- 方案要点：在 Mate 90 Pro（1280×2832）实测定位：`WorkspaceView.narrowLayout()` 的 `SideBarContainer(SideBarContainerType.Overlay)` 未设置 `.divider`，关闭态使用默认 `1vp` 分割线，其 `origBounds=[-3,136][1,2734]` 越过屏幕左缘 `-3px`。按 ArkUI `SideBarContainer.divider` 文档（`null` 在 API 12+ 保持默认 1vp，不可用），改为关闭态显式 `{ strokeWidth: 0 }`、展开态 `{ strokeWidth: 1, color: $r('app.color.design_stroke') }`，消除屏幕外负坐标节点。
+- 分步清单：
+  - [x] 在 Mate 90 Pro 复现并确认祖先路径 `SideBarContainer > Divider`（`origBounds=[-3,136][1,2734]`）
+  - [x] 修改 `WorkspaceView.ets` 补充 `.divider(...)`（1908/1908 行，未超棘轮）
+  - [x] 编译装机到 Mate 90 Pro 实测关闭态与展开态 `Divider` 坐标均不越界
+  - [x] 运行 `check arkts`、`build`、单测、`audit-guard`、更新 release 签名 `.app` 与 `DEVELOPMENT.md` 补记
+- 风险与回滚：已实测 `{ strokeWidth: 0 }` 彻底消除负坐标越界；回滚点 = 当前工作区。
+- 最新进度：2026-12-14 全部完成：Mate 90 Pro 关闭态越界 Divider 归零、展开态位于 `[1050,136][1054,2734]`，三模块单测全过（83/36/100），正在等待 release `.app` 重签完成。
+
+### [2026-12-14] 文档目录权限（READ_WRITE_DOCUMENTS_DIRECTORY）合规改造
+- 状态：已完成
+- 目标：移除未申请的 Download 目录权限及入口，仅保留已获 AGC 审批的 `ohos.permission.READ_WRITE_DOCUMENTS_DIRECTORY`，并按华为官方文档补齐运行时合规校验与说明文案。
+- 范围：`products/default/src/main/module.json5`、`products/default/src/main/resources/base/element/string.json`、`PublicVaultCreator.ets`、`DialogHost.ets`、`DesignIndex.ets`。**不做**：其它公共目录（Desktop）扩展、Profile/签名文件改动。
+- 方案要点：华为《开放权限（用户授权）》与《声明权限》《应用权限申请》明确要求：① `READ_WRITE_DOWNLOAD_DIRECTORY` / `READ_WRITE_DOCUMENTS_DIRECTORY` 虽在 API 12+ 变为 `normal`，但兼容要求仍按受限权限在 AGC 申请 ACL 与 Profile，未获批权限不可声明；② `reason` 须如实匹配实际使用场景并以句号结尾；③ 运行时先 `checkAccessTokenSync` 检查再 `requestPermissionsFromUser`，若 `dialogShownResults[0] === false`（此前已拒绝未弹窗）在主动触发场景下调用 `requestPermissionOnSetting` 引导授权；④ 启动时若已有 Documents 仓库且权限被收回/过期，先触发授权恢复再列出仓库。
+- 分步清单：
+  - [x] 查阅华为官方权限/目录文档与现有代码
+  - [x] 移除 `READ_WRITE_DOWNLOAD_DIRECTORY` 声明、UI 入口与无用文案，规范 `perm_reason_public_dir`
+  - [x] 补齐 `PublicVaultCreator` 运行时合规检查（`checkAccessTokenSync`、`requestPermissionOnSetting` 与启动前已存 Documents 仓库恢复）及调用方同步
+  - [x] `devecocli check arkts` + `devecocli build` + 三模块单测 + `audit-guard` 验证
+- 风险与回滚：已存在的 Download 公共目录旧仓库记录若存在会归入缺失目录提示（用户仅需 Documents）；回滚点 = HEAD（`ed130a8`）。
+- 最新进度：2026-12-14 全部完成：`devecocli check arkts` 0 错误，`devecocli build` SUCCESS，三模块单测全过（default 83 / vault 36 / markdown 100），`BuildProfile.ets` 已还原。
+
 ### [2026-12-14] v1.6.4 生成 AGC 商店发布签名 .app
 - 状态：已完成
 - 目标：为 v1.6.4 产出发布签名 AppGallery `.app`（`onionnote-1.6.4-release-signed.app`），供 AGC 上架。

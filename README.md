@@ -44,7 +44,7 @@
 | **适配设备形态** | 手机（Phone）、折叠屏 / 阔直屏（Foldable）、平板（Tablet）与 PC / 2in1 键盘操作 |
 | **系统与构建工具** | HarmonyOS API 24+（`targetSdkVersion 26.0.0` / `compatible 6.1.1(24)`），`hvigor` / `devecocli` |
 | **状态与动效体系** | 严格模式 ArkTS，`@ComponentV2` + `@ObservedV2` / `@Trace` + `@Computed`；[`DesignMotion`](common/src/main/ets/utils/DesignMotion.ets) 设备分级弹簧动效与浅/深色自适应令牌 |
-| **权限与隐私** | 仅声明 `ohos.permission.INTERNET`（用于自配置 WebDAV 同步与外链跳转）；应用商店渠道接入标准化隐私声明托管，应用内「设置 → 关于 → 隐私政策」随时可查阅 |
+| **权限与隐私** | 默认声明 `ohos.permission.INTERNET`（用于自配置 WebDAV 同步与外链跳转），另在 2in1 / 平板按需声明 `ohos.permission.READ_WRITE_DOCUMENTS_DIRECTORY`（仅在用户主动选择将仓库存到「文档」目录时弹窗授权）；应用商店渠道接入标准化隐私声明托管，应用内「设置 → 关于 → 隐私政策」随时可查阅 |
 
 ---
 
@@ -262,7 +262,7 @@ hdc shell aa start -a DefaultAbility -b com.mrsong.onionnote
 
 | 版本 | 核心里程碑 |
 |---|---|
-| **`v1.6.4`** | **笔记列表多选、系统字体选择、分享为长图与公共目录仓库**：1）笔记列表与搜索结果新增「选择」多选模式，计数行支持「已选 N 项 / 取消 / 移入回收站」批量软删除（统一走 `.trash` 可恢复）；2）外观设置新增系统字体选择器，优先枚举系统字体族并即时应用到编辑/阅读两侧；3）新增「分享笔记为图片」——`NoteShareCard` 分段离屏渲染 + `drawing.Canvas` 纵向无损拼接整篇长图，经系统分享面板导出；4）2in1/平板新增「存储位置」公共目录仓库（下载/文档）与「使用已有文件夹」纳管，目录丢失时显式提示并可移除记录；5）排版统一收敛到 `TypographyRhythm` 单一事实源（标题阶梯/行高/段距），并修复六个半模态面板嵌套滚动导致长内容不可达（issue #6）；6）WebDAV 抽离纯协议层 `WebDavProtocol` 并完成 4 项确定性 HTTP 修复（禁用缓存、按需 Content-Type、Depth:infinity 非 401 回退 BFS、MOVE 400 降级）。 |
+| **`v1.6.4`** | **笔记列表多选、系统字体选择、分享为长图与文档目录仓库**：1）笔记列表与搜索结果新增「选择」多选模式，计数行支持「已选 N 项 / 取消 / 移入回收站」批量软删除（统一走 `.trash` 可恢复）；2）外观设置新增系统字体选择器，优先枚举系统字体族并即时应用到编辑/阅读两侧；3）新增「分享笔记为图片」——`NoteShareCard` 分段离屏渲染 + `drawing.Canvas` 纵向无损拼接整篇长图，经系统分享面板导出；4）2in1/平板新增「存储位置」文档目录仓库（`Documents`）与「使用已有文件夹」纳管，补齐运行时权限校验与丢失提示；5）排版统一收敛到 `TypographyRhythm` 单一事实源（标题阶梯/行高/段距），修复六个半模态面板嵌套滚动导致长内容不可达（issue #6）及窄屏阅读页 `SideBarContainer` 关闭态分割线越界问题；6）WebDAV 抽离纯协议层 `WebDavProtocol` 并完成 4 项确定性 HTTP 修复（禁用缓存、按需 Content-Type、Depth:infinity 非 401 回退 BFS、MOVE 400 降级）。 |
 | **`v1.6.3`** | **所见排版精修、自定义字体/行高段距、日记独立路径与 WebDAV 轻提示**：1）修复窄屏及大字号/自定义字体下所见即所得分割线（`---`）折行问题，自适应收敛字号与负字距并锁定系统字族；2）修复所见模式正文单换行（`\n`）与空行段落（`\n\n`）间距混同，并与阅读态统一接入段距缩放；3）外观设置新增行高倍率、段落间距、字符间距滑块及沙箱本地字体导入（`.ttf/.otf/.ttc`）双段实时预览；4）支持每仓独立配置日记默认目录与「按年月子目录存放」开关并兼容历史目录回退；5）WebDAV 同步新增「同步完成轻提示」开关（手动同步或真实变更提示、后台空轮询静默），阅读态同步支持远程徽章/图片渲染与「复制全文」入口。 |
 | **`v1.6.2`** | **HDS 系统组件化升级、Obsidian 阅读排版对齐与稳定性/属性修复**：1）笔记/搜索/更多顶栏接入 `HdsNavigation` 沉浸光感模糊与 `TabSegmentButtonV2`，全部半模态迁至系统 `.bindSheet()`，弹窗改 `openCustomDialog`、长按菜单改 `ContextMenu`、删笔记接入 5 秒 `HdsSnackBar` 撤销；2）阅读态引入块间距计算（[`MdBlockSpacing`](features/markdown/src/main/ets/render/MdBlockSpacing.ets)）与轻量 `<br/>` 间隔，并保留行内空格与空列表项；3）新增快捷工具栏 `Tab` / `⇧Tab` 缩进、新建笔记默认目录自定义及阅读双击快速编辑；4）根治 [`BlockParser`](features/markdown/src/main/ets/parser/BlockParser.ets) 对 Unicode 空白符列表死循环 OOM 崩溃；5）重构 [`NoteInfoPanel`](products/default/src/main/ets/view/NoteInfoPanel.ets) 拆出 `NotePropertyRow` + 串行写盘队列，修复列表属性不刷新与覆盖问题。 |
 | **`v1.6.1`** | **按仓同步隔离、模板工作流重构与多端弹窗/导航体验精修**：1）按仓隔离 WebDAV 同步配置与定时巡检、重构 Obsidian 风格模板中心并修复长标题顶栏越界；2）百分比受限弹窗统一视口自适应滚动高度修复键盘弹出越界，并将通用图标迁入 `common` 模块；3）将模板中心提升为全局浮层（移除 `WorkspaceLaunchSignal`），并补齐窄屏空工作台自动退栈守卫与兜底顶栏；4）清理不可达图谱页与冗余资源，沉淀架构红线与提交前自动化门禁。 |

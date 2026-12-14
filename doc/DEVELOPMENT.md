@@ -18,6 +18,20 @@
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
 
+## 近期变更（2026-12-14，华为云测 UX 布局 Divider 负坐标截断修复）
+
+- **问题定位（Mate 80 / Mate 90 Pro 1280×2832）**：云测报告在笔记阅读页报 `Divider` 坐标 `[-3, 136, 1, 2734]` 截断。在 Mate 90 Pro 通过 `uitest dumpLayout` 复现确认祖先路径为 `WorkspaceView.narrowLayout()` 的 `SideBarContainer(SideBarContainerType.Overlay) > Divider`（`origBounds=[-3,136][1,2734]`，`visible=true`）——侧栏关闭时 ArkUI 将默认 `1vp` 分割线推到屏幕左缘外 `-3px` 处。
+- **官方 API 预检（红线 6）**：查阅 `SideBarContainer.divider` 文档确认 API 12+ 传入 `null` 会保持默认 `1vp` 分割线，`strokeWidth` 合法范围为 `[0, +∞)`。
+- **修复**：在 `WorkspaceView.ets` `narrowLayout()` 的 `SideBarContainer` 增加 `.divider(this.showSideBar ? { strokeWidth: 1, color: $r('app.color.design_stroke') } : { strokeWidth: 0 })`（`1908/1908` 行，未超棘轮）。
+- **验证**：Mate 90 Pro 装机实测关闭态越界 `Divider` 完全消失（全页应用控件零越界）、展开态 `Divider` 位于 `[1050,136][1054,2734]`；`devecocli check arkts` 0 错误；三模块单测全过（`default@default` 83/83、`vault@default` 36/36、`markdown@default` 100/100）。
+
+## 近期变更（2026-12-14，文档目录权限 READ_WRITE_DOCUMENTS_DIRECTORY 合规改造）
+
+- **华为官方文档约束核对**：《开放权限（用户授权）》明确注明 `ohos.permission.READ_WRITE_DOCUMENTS_DIRECTORY` 与 `READ_WRITE_DOWNLOAD_DIRECTORY` 虽然在 API 12+ 级别调整为 `normal`，但为保证兼容性在当前版本仍须按受限权限在 AGC 申请 ACL 与 Profile；声明未获批的受限权限会导致安装失败或 AGC 审核驳回。
+- **最小化权限与入口收敛**：从 `module.json5` 移除未申请的 `ohos.permission.READ_WRITE_DOWNLOAD_DIRECTORY`，同步移除 `DialogHost` 的「下载」存储芯片、`PublicVaultCreator` 的 `DOWNLOAD` 分支、`DesignIndex` 的对应分支及 `string.json` 孤儿词条 `vault_location_download`；修正 `perm_reason_public_dir` 为「用于在文档目录中创建并读写笔记仓库文件夹，方便与其他工具共享。」（精确匹配实际用途、以句号结尾且 ≤ 36 中文字符），同步更新 `vault_location_desc`。
+- **运行时合规闭环（`PublicVaultCreator` + `DesignIndex`）**：新增 `hasPermission()`（`bundleManager.getBundleInfoForSelfSync` + `atManager.checkAccessTokenSync`）；`ensurePermission` 先校验授权态，未授权时调用 `requestPermissionsFromUser`，若被拒且 `dialogShownResults[0] === false`（此前已永久拒绝未弹窗）在主动新建/纳管场景下调用 `requestPermissionOnSetting` 引导二次授权；新增 `ensureStoredDocumentsPermission`，在 `DesignIndex` 启动加载仓库前仅当库内已登记 Documents 路径且当前无权限时触发恢复授权，避免无 Documents 仓库时启动弹框。
+- **验证**：`devecocli check arkts` 0 错误，`devecocli build` SUCCESS，三模块单测全过（`default@default` 83/83、`vault@default` 36/36、`markdown@default` 100/100），已还原生成 `BuildProfile.ets`。
+
 ## 近期变更（2026-12-14，v1.6.4 小版本发布）
 
 - **发布范围**：将 12-12 后累积的源码变更以 v1.6.4 小版本发布（versionCode 1000804 / buildVersion 19）。含 `05a49b8`（笔记列表多选 + 系统字体选择 + 公共目录仓库增强 + 分享为长图）、`f102a38`（排版单一事实源 `TypographyRhythm` + 搜索页多选 + 2in1/平板公共目录仓库）、`8ffae68`（移除半模态面板内层 Scroll 修复长内容不可滚动 issue #6）、`6a30ad0`/`b0e453c`（WebDAV 纯协议层抽离 `WebDavProtocol` + 4 项确定性 HTTP 修复）、`002ff74`（WebDAV 只读探测脚本）等。`05a49b8` 已于当日完成三端白天重验 PASS（红线 17）。
