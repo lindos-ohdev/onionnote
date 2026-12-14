@@ -275,6 +275,37 @@ if (Test-Path $devDocPath) {
   }
 }
 
+# 12. Late-night source commit daylight re-verification (2026-12-14 retro, rule 17):
+#     a source commit authored 00:00-06:59 must be daylight-re-verified (core-path smoke on
+#     three emulators) and noted in doc/DEVELOPMENT.md with a same-or-later dated section
+#     before pushing or cutting a release. Advisory WARN, not FAIL.
+$lastSrcDate = [string](git log -1 --format=%ad --date=short -- products features common 2>$null)
+$lastSrcDate = $lastSrcDate.Trim()
+$lastSrcHour = -1
+if (-not [string]::IsNullOrWhiteSpace($lastSrcDate)) {
+  $hourRaw = [string](git log -1 --format=%ad "--date=format:%H" -- products features common 2>$null)
+  $hourRaw = $hourRaw.Trim()
+  if ($hourRaw -match '^\d{1,2}$') { $lastSrcHour = [int]$hourRaw }
+}
+if ($lastSrcHour -ge 0 -and $lastSrcHour -lt 7) {
+  $maxDocDate2 = ''
+  if (Test-Path $devDocPath) {
+    $devDocRaw2 = [System.IO.File]::ReadAllText((Resolve-Path $devDocPath).Path, [System.Text.Encoding]::UTF8)
+    $sectionPrefix2 = -join @([char]0x8FD1, [char]0x671F, [char]0x53D8, [char]0x66F4)
+    $docDates2 = @([regex]::Matches($devDocRaw2, [regex]::Escape($sectionPrefix2) + '[' + [char]0xFF08 + '(](\d{4}-\d{2}-\d{2})') | ForEach-Object { $_.Groups[1].Value })
+    if ($docDates2.Count -gt 0) {
+      $maxDocDate2 = ($docDates2 | Sort-Object -Descending | Select-Object -First 1)
+    }
+  }
+  if ($maxDocDate2 -ge $lastSrcDate) {
+    Report-Pass ("Late-night source commit ($lastSrcDate) covered by DEVELOPMENT.md section dated $maxDocDate2.")
+  } else {
+    Report-Warn ("Late-night source commit $lastSrcDate (hour $lastSrcHour) lacks a daylight re-verification note (newest DEVELOPMENT.md section: '$maxDocDate2'). Re-verify core paths in daylight (three-emulator smoke) and append a dated DEVELOPMENT.md section recording the result before push/release (rule 17, e.g. commit 05a49b8).")
+  }
+} else {
+  Report-Pass "Latest source commit outside late-night window (hour $lastSrcHour)."
+}
+
 Write-Output "--- SUMMARY: FAIL=$($script:FailCount), WARN=$($script:WarnCount) ---"
 if ($script:FailCount -gt 0) {
   exit 1
