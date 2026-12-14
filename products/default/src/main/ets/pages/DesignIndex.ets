@@ -495,7 +495,8 @@ struct DesignIndex {
       }
       this.showSyncConflictAlertDialog(count);
     };
-    this.vm.init(context).then((): void => {
+    PublicVaultCreator.ensureStoredDocumentsPermission(context)
+      .then((): Promise<void> => this.vm.init(context)).then((): void => {
       this.initReady = true;
       this.lastObservedVaultId = this.vm.currentVault.id;
       this.handleLaunchParams();
@@ -4749,10 +4750,9 @@ struct DesignIndex {
     try {
       const hasSync: boolean = request.withSync && request.serverUrl.trim().length > 0;
       const seedDemo: boolean = !hasSync && !shouldImportExternal;
-      if (request.location > 0) {
+      if (request.location === VaultLocationKind.DOCUMENTS) {
         const hostCtx = this.getUIContext().getHostContext();
-        const kind: VaultLocationKind = request.location === VaultLocationKind.DOWNLOAD
-          ? VaultLocationKind.DOWNLOAD : VaultLocationKind.DOCUMENTS;
+        const kind: VaultLocationKind = VaultLocationKind.DOCUMENTS;
         if (hostCtx !== undefined) {
           const outcome: CreateVaultOutcome =
             await PublicVaultCreator.create(hostCtx, this.vm, request.name, kind, seedDemo,

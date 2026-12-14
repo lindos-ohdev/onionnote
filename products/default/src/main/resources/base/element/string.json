@@ -426,7 +426,7 @@
     },
     {
       "name": "perm_reason_public_dir",
-      "value": "用于在下载或文档目录中创建并读写笔记仓库文件夹，方便与其他工具共享"
+      "value": "用于在文档目录中创建并读写笔记仓库文件夹，方便与其他工具共享。"
     },
     {
       "name": "vault_location_label",
@@ -437,16 +437,12 @@
       "value": "应用内"
     },
     {
-      "name": "vault_location_download",
-      "value": "下载"
-    },
-    {
       "name": "vault_location_documents",
       "value": "文档"
     },
     {
       "name": "vault_location_desc",
-      "value": "存到下载或文档目录后，可用文件管理器、Git 或其他编辑器直接访问"
+      "value": "存到文档目录后，可用文件管理器、Git 或其他编辑器直接访问"
     },
     {
       "name": "msg_public_dir_permission_denied",

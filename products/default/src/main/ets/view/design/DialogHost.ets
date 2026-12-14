@@ -321,7 +321,6 @@ export struct DialogHost {
             .margin({ bottom: 6 })
           Row({ space: 8 }) {
             this.locationChip($r('app.string.vault_location_sandbox'), VaultLocationKind.SANDBOX)
-            this.locationChip($r('app.string.vault_location_download'), VaultLocationKind.DOWNLOAD)
             this.locationChip($r('app.string.vault_location_documents'), VaultLocationKind.DOCUMENTS)
           }
           .width('100%')
