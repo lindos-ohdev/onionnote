@@ -19,6 +19,20 @@
 
 ## 进行中
 
+### [2026-12-14] v1.6.4 小版本发布（提交 GitHub + Release 未签名 hap）
+- 状态：进行中
+- 目标：将 12-12 后累积的源码变更（多选/系统字体/分享长图/公共目录仓库/排版单源/WebDAV 修复/嵌套滚动修复）以 v1.6.4 小版本提交 GitHub 并发布未签名 hap。
+- 范围：`AppScope/app.json5`（versionCode 1000804 / versionName 1.6.4 / buildVersion 19）、`README.md`（徽章/链接/版本演进）、`doc/DEVELOPMENT.md`、`doc/TASKS.md`；**不做**业务代码改动、不改签名配置。
+- 方案要点：沿用既有发布约定——GitHub Release 仅上传未签名 `onionnote-1.6.4-unsigned.hap`（严禁附签名包）；revision/对应 v1.6.3 的 release commit 仅动版本与 README。
+- 分步清单：
+  - [x] 立项
+  - [ ] 升版本号 + README + 文档补记
+  - [ ] audit-guard + devecocli build + 三模块单测
+  - [ ] 生成未签名 hap 重命名
+  - [ ] commit + push + tag + Release(REST API)
+- 风险与回滚：release 构建会翻转 `BuildProfile.ets`，提交前需 `git checkout --` 还原；回滚点 = 9403b62。
+- 最新进度：2026-12-14 立项，开始升版本号。
+
 ### [2026-12-14] 分享长图管线加固（进度反馈 + 大小熔断 + 像素高度封顶分块）
 - 状态：待开工（用户已确认另立任务实施）
 - 目标：消除分享长图管线 3 处 UI 线程阻塞点与 1 处静默失败边界（红线 16 的首个落地对象）：大笔记分享不冻结 UI、超长内容不静默失败、用户有进度反馈。
