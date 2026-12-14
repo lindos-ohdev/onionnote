@@ -19,6 +19,19 @@
 
 ## 进行中
 
+### [2026-12-14] v1.6.4 生成 AGC 商店发布签名 .app
+- 状态：已完成
+- 目标：为 v1.6.4 产出发布签名 AppGallery `.app`（`onionnote-1.6.4-release-signed.app`），供 AGC 上架。
+- 范围：release 构建（混淆）→ unsigned app → hap-sign-tool sign-app 发布签名 → verify-app/verify-profile；**不入库**（`.app` 产物与证书均在仓库外，GitHub 不发布）。
+- 方案要点（见 AGENTS.md「AGC 上架发布签名与打包流程」）：不走 build-profile（明文密码不支持），改用 hap-sign-tool 对 unsigned.app 明文签名；证书 `鸿蒙调试与发布证书/`（release.cer / releaseRelease.p7b / release.p12 + release_key_password.txt）。
+- 分步清单：
+  - [x] release assembleApp 产出 `build/outputs/default/onionnote-default-unsigned.app`（JBR java 入 PATH，1153458 字节）
+  - [x] hap-sign-tool sign-app（SHA256withECDSA / releaseKey）→ `onionnote-1.6.4-release-signed.app`（1118175 字节）
+  - [x] verify-app success + verify-profile 确认 `type=release` / `app-distribution-type=app_gallery` / bundle 正确；解包核对 versionName 1.6.4 / versionCode 1000804 / buildMode release
+  - [x] 还原 BuildProfile.ets（release 构建已翻转，`git checkout --` 恢复）
+- 风险与回滚：签名材料为不可再生资产，仅只读引用未移动/覆盖；`.app` 不提交、不入 GitHub Release（仅上传 AGC）。
+- 最新进度：2026-12-14 全部完成，发布签名 `.app` 已生成并验证通过，位于 `build/outputs/default/onionnote-1.6.4-release-signed.app`。
+
 ### [2026-12-14] v1.6.4 小版本发布（提交 GitHub + Release 未签名 hap）
 - 状态：已完成
 - 目标：将 12-12 后累积的源码变更（多选/系统字体/分享长图/公共目录仓库/排版单源/WebDAV 修复/嵌套滚动修复）以 v1.6.4 小版本提交 GitHub 并发布未签名 hap。

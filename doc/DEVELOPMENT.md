@@ -23,6 +23,7 @@
 - **发布范围**：将 12-12 后累积的源码变更以 v1.6.4 小版本发布（versionCode 1000804 / buildVersion 19）。含 `05a49b8`（笔记列表多选 + 系统字体选择 + 公共目录仓库增强 + 分享为长图）、`f102a38`（排版单一事实源 `TypographyRhythm` + 搜索页多选 + 2in1/平板公共目录仓库）、`8ffae68`（移除半模态面板内层 Scroll 修复长内容不可滚动 issue #6）、`6a30ad0`/`b0e453c`（WebDAV 纯协议层抽离 `WebDavProtocol` + 4 项确定性 HTTP 修复）、`002ff74`（WebDAV 只读探测脚本）等。`05a49b8` 已于当日完成三端白天重验 PASS（红线 17）。
 - **发布约定**：GitHub Release 仅上传未签名 `onionnote-1.6.4-unsigned.hap`，严禁附签名包；release commit 仅动 `AppScope/app.json5` 版本号与 `README.md`（徽章/下载链接/版本演进表），不夹带业务代码（红线 14）。
 - **验证**：audit-guard FAIL=0、`devecocli build` SUCCESS、三模块单测（vault/default/markdown）Failure/Error 均为 0。
+- **AGC 商店发布签名 `.app`**：`hvigor assembleApp --buildMode release`（JBR java 入 PATH）产出 `build/outputs/default/onionnote-default-unsigned.app`，再经 `hap-sign-tool sign-app`（SHA256withECDSA / releaseKey，明文密码）签名得 `onionnote-1.6.4-release-signed.app`（1118175 字节）。`verify-app` success；`verify-profile` 确认 `type=release` / `app-distribution-type=app_gallery` / bundle `com.mrsong.onionnote`；解包核对 versionName 1.6.4 / versionCode 1000804 / buildMode release。发布签名 `.app` 不入库、不上 GitHub，仅供 AGC 上架；构建后已还原 `BuildProfile.ets`。
 
 ## 近期变更（2026-12-14，第三轮复盘：组合语义、性能基线接入与凌晨提交门禁）
 
