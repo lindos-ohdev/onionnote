@@ -633,6 +633,8 @@ export struct WorkspaceView {
       .maxSideBarWidth(360)
       .autoHide(true)
       .showControlButton(false)
+      .divider(this.showSideBar ? { strokeWidth: 1, color: $r('app.color.design_stroke') } :
+        { strokeWidth: 0 })
       .onChange((visible: boolean) => {
         this.showSideBar = visible;
       })
