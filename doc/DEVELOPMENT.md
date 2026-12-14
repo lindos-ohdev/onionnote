@@ -23,7 +23,7 @@
 - **问题定位（Mate 80 / Mate 90 Pro 1280×2832）**：云测报告在笔记阅读页报 `Divider` 坐标 `[-3, 136, 1, 2734]` 截断。在 Mate 90 Pro 通过 `uitest dumpLayout` 复现确认祖先路径为 `WorkspaceView.narrowLayout()` 的 `SideBarContainer(SideBarContainerType.Overlay) > Divider`（`origBounds=[-3,136][1,2734]`，`visible=true`）——侧栏关闭时 ArkUI 将默认 `1vp` 分割线推到屏幕左缘外 `-3px` 处。
 - **官方 API 预检（红线 6）**：查阅 `SideBarContainer.divider` 文档确认 API 12+ 传入 `null` 会保持默认 `1vp` 分割线，`strokeWidth` 合法范围为 `[0, +∞)`。
 - **修复**：在 `WorkspaceView.ets` `narrowLayout()` 的 `SideBarContainer` 增加 `.divider(this.showSideBar ? { strokeWidth: 1, color: $r('app.color.design_stroke') } : { strokeWidth: 0 })`（`1908/1908` 行，未超棘轮）。
-- **验证**：Mate 90 Pro 装机实测关闭态越界 `Divider` 完全消失（全页应用控件零越界）、展开态 `Divider` 位于 `[1050,136][1054,2734]`；`devecocli check arkts` 0 错误；三模块单测全过（`default@default` 83/83、`vault@default` 36/36、`markdown@default` 100/100）；`versionName` 保持 `1.6.4`，`versionCode` 升至 `1000805` 以适配 AGC 商店递增校验并重签 `.app` / 同步更新 GitHub `v1.6.4` 未签名 `.hap`。
+- **验证**：Mate 90 Pro 装机实测关闭态越界 `Divider` 完全消失（全页应用控件零越界）、展开态 `Divider` 位于 `[1050,136][1054,2734]`；`devecocli check arkts` 0 错误；三模块单测全过（`default@default` 83/83、`vault@default` 36/36、`markdown@default` 100/100）；`versionName` 保持 `1.6.4`，`versionCode` 升至 `1000806` 并将 `SettingsSheet.PRIVACY_POLICY_URL` 更新为新版 AGC 隐私托管链接（`agreementId=2105396087023002048`），同步重签 `.app` 与更新 GitHub `v1.6.4` 未签名 `.hap`。
 
 ## 近期变更（2026-12-14，文档目录权限 READ_WRITE_DOCUMENTS_DIRECTORY 合规改造）
 

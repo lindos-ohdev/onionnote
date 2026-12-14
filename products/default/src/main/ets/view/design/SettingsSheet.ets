@@ -22,7 +22,7 @@ export struct SettingsSheet {
   private static readonly LICENSE_URL: string = 'https://github.com/lindos-ohdev/onionnote/blob/main/LICENSE';
   // AGC 协议中心托管版隐私政策（应用市场标准化隐私弹窗即展示此协议；应用内入口跳转网页查看）
   private static readonly PRIVACY_POLICY_URL: string =
-    'https://agreement-drcn.hispace.dbankcloud.cn/index.html?lang=zh&agreementId=2093566050594510080';
+    'https://agreement-drcn.hispace.dbankcloud.cn/index.html?lang=zh&agreementId=2105396087023002048';
 
   @Param vm: VaultViewModel = new VaultViewModel();
   @Param mode: number = SettingsSheetMode.APPEARANCE;
