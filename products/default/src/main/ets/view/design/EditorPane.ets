@@ -735,7 +735,7 @@ export struct EditorPane {
     .alignItems(VerticalAlign.Center)
   }
 
-  /** 编辑器标题栏（56vp 对齐官方 HdsNavigation MINI 高度）：圆形毛玻璃操作钮 + 2in1 桌面主编辑胶囊 + 滚动浮现毛玻璃。 */
+  /** 编辑器标题栏（56vp 对齐官方 HdsNavigation MINI 高度）：圆形毛玻璃操作钮 + 2in1 桌面主编辑胶囊 + 阅读滚动同色渐隐遮罩。 */
   @Builder
   editorHeader() {
     Row() {
@@ -1002,14 +1002,15 @@ export struct EditorPane {
       right: 16 + (this.splitActive ? 0 : this.headerDecorAvoidVp)
     })
     .alignItems(VerticalAlign.Center)
-    .backgroundColor((this.vm.editMode || this.vm.isExternalMode || this.readingScrolled) ?
-      $r('app.color.design_glass_bg') : Color.Transparent)
-    .backgroundBlurStyle((this.vm.editMode || this.vm.isExternalMode || this.readingScrolled) ?
-      BlurStyle.COMPONENT_REGULAR : BlurStyle.NONE)
-    .border({
-      width: { bottom: 0.5 },
-      color: (this.vm.editMode || this.vm.isExternalMode || this.readingScrolled) ?
-        $r('app.color.design_glass_stroke') : Color.Transparent
+    .linearGradient({
+      direction: GradientDirection.Bottom,
+      colors: [
+        [(!this.vm.editMode && !this.vm.isExternalMode && this.readingScrolled) ?
+          (this.isWide ? $r('app.color.design_surface_solid') : $r('app.color.design_bg')) : Color.Transparent, 0],
+        [(!this.vm.editMode && !this.vm.isExternalMode && this.readingScrolled) ?
+          (this.isWide ? $r('app.color.design_surface_solid') : $r('app.color.design_bg')) : Color.Transparent, 0.72],
+        [Color.Transparent, 1]
+      ]
     })
   }
 

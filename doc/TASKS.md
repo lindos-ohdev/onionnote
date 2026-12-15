@@ -19,6 +19,19 @@
 
 ## 进行中
 
+### [2026-12-14] 编辑器顶栏状态栏割裂与双层模糊消融根治（EditorPane）
+- 状态：已完成
+- 目标：消除编辑态/外链预览态顶栏出现突兀白色横条、底边线及圆形玻璃按钮轮廓消融的问题，并统一阅读态滚动遮罩与画布/状态栏色彩连续性。
+- 范围：`products/default/src/main/ets/view/design/EditorPane.ets`（`editorHeader()` 背景/模糊/描边规则）。**不做**：顶栏按钮信息架构重排、外部 `HdsNavigation` 页面改动。
+- 方案要点：从第一性原理排查：`editorHeader()` 原将 `BlurStyle.COMPONENT_REGULAR` + `design_glass_bg`（浅色 `#3DFFFFFF`）+ 底边框同时绑定在 `editMode || isExternalMode || readingScrolled` 上。① `editMode`/`isExternalMode` 为 `Column` 流式布局，正文不从顶栏下方穿过，强开系统常规浅色模糊无防重影收益，反而因 `NavDestination` 状态栏区保留 `design_bg`（`#F7F4F1`）而在状态栏与正文之间夹出亮白横条；② 顶栏自身开启 `BlurStyle.COMPONENT_REGULAR` 会与子按钮（`<`/侧栏/`🔍`/`☆`/`i`/`⋯`）的同材质模糊相互消融，抹平按钮圆框轮廓。改为仅在 `Stack` 阅读态发生滚动（`!editMode && !isExternalMode && readingScrolled`）时启用与当前画布同源的向下渐变遮罩（窄屏 `design_bg` / 宽屏分栏 `design_surface_solid` → `Color.Transparent`），编辑态/外链态/未滚动阅读态保持纯透明无边框。
+- 分步清单：
+  - [x] 完成第一性原理与反证推演，确认问题非系统默认框而是双层模糊 + 布局拓扑混用
+  - [x] 修改 `EditorPane.ets` `editorHeader()`（保持 ≤1815 行棘轮内，现 1814 行）
+  - [x] Mate 90 Pro 浅/深色（阅读顶部、阅读滚动、编辑态）与 2in1 宽屏分栏装机实测截图对比
+  - [x] `check arkts` + `build` + 单元测试 + `audit-guard` + `DEVELOPMENT.md` 补记
+- 风险与回滚：渐变遮罩依赖 `isWide` 与 `WorkspaceView` 画布背景对应关系（窄屏 `design_bg`、宽屏 `design_surface_solid`）；回滚点 = `d618961`。
+- 最新进度：2026-12-14 已完成修复与验证：Mate 90 Pro（浅/深色阅读顶部、滚动、编辑态）与 Huawei_2in1_Foldable（宽屏分栏阅读滚动、编辑态）截图均确认白条与双层模糊消融消除；三模块单元测试全部通过（default 83/83、vault 36/36、markdown 100/100）。
+
 ### [2026-12-14] 修复华为云测 UX 应用内布局 Divider 截断（[-3, 136, 1, 2734]）
 - 状态：已完成
 - 目标：消除 Mate 80（1280×2832）云测 UX 检测报告的 `Divider` 负坐标截断问题（`[-3, 136, 1, 2734]`）。

@@ -1,6 +1,6 @@
 # 开发状态与设计决策
 
-> 最后更新：2026-12-14。本文档记录各里程碑的功能实现、关键设计决策、验证状态与已知问题，供后续开发（含 AI 协作）快速接续。
+> 最后更新：2026-12-15。本文档记录各里程碑的功能实现、关键设计决策、验证状态与已知问题，供后续开发（含 AI 协作）快速接续。
 
 ## 里程碑历史（git 提交）
 
@@ -17,6 +17,12 @@
 | v0.5.0 | **安全、性能与生产力增强**：Asset Store 密码硬件级加密、DB v4 同步哈希缓存、冲突处理中心、FTS5 自愈 + BM25 排序、未链接提及 RDB 化、页内查找替换、文件树节点操作菜单、图片全屏缩放预览、应用内主题切换 |
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
+
+## 近期变更（2026-12-15，编辑器顶栏状态栏割裂与双层模糊消融根治）
+
+- **根因定位（第一性原理）**：`EditorPane.ets` 的 `editorHeader()` 原在 `(this.vm.editMode || this.vm.isExternalMode || this.readingScrolled)` 时开启 `backgroundColor($r('app.color.design_glass_bg'))`（浅色 `#3DFFFFFF`）+ `backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR)` + `0.5vp` 底边框 `design_glass_stroke`。这造成两重结构性缺陷：① `editMode` 与 `isExternalMode` 下主体为不重叠的 `Column` 布局，正文从不穿入顶栏下方，开启常规浅色毛玻璃毫无防重影价值，反而因外层 `NavDestination` 状态栏区保留暖灰底 `design_bg`（`#F7F4F1`）而在状态栏与正文之间夹出一条孤立的亮白 56vp 横条；② 顶栏容器开启 `BlurStyle.COMPONENT_REGULAR` 会与子级圆形操作按钮（`<` / 侧栏 / `🔍` / `☆` / `i` / `⋯`）自身的 `BlurStyle.COMPONENT_REGULAR` + `design_glass_bg` 形成同材质双层模糊消融，抹平按钮圆框轮廓。
+- **修复方案**：仅在 `Stack` 阅读态确实发生滚动时（`!this.vm.editMode && !this.vm.isExternalMode && this.readingScrolled`）对 `editorHeader()` 应用与当前宿主画布同源的向下线性渐隐遮罩（窄屏使用 `$r('app.color.design_bg')`，宽屏分栏 `this.isWide` 使用 `$r('app.color.design_surface_solid')`，`0 -> 0.72` 实色过渡到 `1` 透明）；编辑态、外链只读态与未滚动阅读态均保持全透明无底边线，使状态栏、顶栏、圆形毛玻璃胶囊与文档画布保持连续一致。
+- **验证结论**：`EditorPane.ets` 1814 行（≤ 1815 棘轮上限）；`devecocli check arkts` 0 errors、`devecocli build` 成功；三模块单元测试全部通过（`default` 83/83、`vault` 36/36、`markdown` 100/100）；Mate 90 Pro（浅/深色阅读顶部、阅读滚动、编辑态）与 Huawei_2in1_Foldable（宽屏分栏阅读滚动、编辑态）装机实测截图确认亮白横条、底边线及双层模糊消融已彻底消除，宽屏分栏滚动渐隐与 `design_surface_solid` 严丝合缝。
 
 ## 近期变更（2026-12-14，华为云测 UX 布局 Divider 负坐标截断修复）
 
