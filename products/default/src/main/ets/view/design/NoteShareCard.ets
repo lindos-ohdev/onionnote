@@ -82,7 +82,9 @@ struct ShareProgressDialog {
     .width(260)
     .padding(24)
     .borderRadius(24)
-    .backgroundColor($r('app.color.design_surface'))
+    .backgroundColor($r('app.color.design_surface_solid'))
+    .border({ width: 1, color: $r('app.color.design_stroke') })
+    .shadow({ radius: 24, color: $r('app.color.design_shadow'), offsetY: 8 })
   }
 }
 
