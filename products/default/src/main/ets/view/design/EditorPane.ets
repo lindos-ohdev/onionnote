@@ -210,6 +210,7 @@ export struct EditorPane {
     this.wysiwygCompletion = null;
     this.readingSelecting = false;
     this.readingScrolled = false;
+    this.docController.scrollToTop();
     this.sourceMode = false;
     this.clearFormatState();
     this.wysiwygInitialCaret = 0;

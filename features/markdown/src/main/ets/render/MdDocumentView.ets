@@ -4,9 +4,10 @@ import { MdBlockSpacing } from './MdBlockSpacing';
 import { MdBlockView } from './MdBlockView';
 import { MdPropertiesView } from './MdPropertiesView';
 
-/** 文档滚动控制器：由 MdDocumentView 注册实现，供外部滚动到指定块。 */
+/** 文档滚动控制器：由 MdDocumentView 注册实现，供外部滚动到指定块或回到顶部。 */
 export class MdDocumentViewController {
   public scrollToBlock: (ordinal: number) => void = (ordinal: number): void => {};
+  public scrollToTop: () => void = (): void => {};
 }
 
 /**
@@ -56,6 +57,9 @@ export struct MdDocumentView {
         const offset: number = this.document.frontmatter.properties.length > 0 ? 1 : 0;
         this.scroller.scrollToIndex(ordinal + offset, true);
       }
+    };
+    this.controller.scrollToTop = (): void => {
+      this.scroller.scrollEdge(Edge.Top);
     };
   }
 
