@@ -19,6 +19,19 @@
 
 ## 进行中
 
+### [2026-12-20] 三端模拟器极端场景全量实测与 Bug 修复
+- 状态：已完成
+- 目标：在三台模拟器（`5557` Mate 90 Pro、`5555` Huawei_2in1_Foldable、`5559` MatePad Pro 13）上执行极端场景全量实测，暴露并修复所有真实/潜在 Bug（崩溃、卡死、静默失败、数据不一致、脏状态残留、深浅色与多形态布局缺陷）。
+- 范围：极端 Markdown 语料（空文件、仅 Frontmatter、400 行超长代码块、173KB 长文、578KB 超熔断文件、20 层嵌套/宽表格/Unicode 空白/畸形 Dataview/HTML 块对抗样本）、分享长图边界与取消中断、5557 FTS5 极端查询、Settings/Sync 窄屏滚动、三端 OOB 布局与 `hilog` 扫描。**不做**：BUG-8 启动同步全量索引重构（TaskPool 卸载暂不立项）。
+- 方案要点：5 个单 scope 提交修复 BUG-1~7——`3e92f5a`（`MdDocumentView.scrollToTop()` + `EditorPane.onNoteOrEditModeChanged()` 复位阅读滚动）、`6521cfb`（新增 `ShareBlockSplitter` 按估算视觉行数 18 行切片超长代码块/500 字符切分超长段落、独立分块、`share_empty_note` 提示、最大宽对齐白底填充、`try/finally` 释放 `PixelMap`）、`95ee136`（`DesignIndex` `Repeat.templateId` 改返回 `''` 命中默认 `.each()`）、`2bcab9f`（`MdBlockView` 任务项隐藏多余圆点 `•`）、`2901bac`（`SearchDao.escapeLike` 公开并在 `appendPropFilter`/`fillPropSnippets` 双处转义 + `ESCAPE '\\'`）。
+- 分步清单：
+  - [x] 立项登记并核对三台模拟器安装包/清空 hilog
+  - [x] 执行极端场景实测并汇总 `defect_report.md`（确认 BUG-1~7，FTS5 极端查询零报错，三端 0 OOB）
+  - [x] 修复全部 7 项确认 Bug（5 个单 scope 提交 + 新增 5 项单测）
+  - [x] 清理/重置 `5555` 测试仓库、构建、225/225 单测、三端装机回归与 `audit-guard` 收尾
+- 风险与回滚：各修复均为独立单 scope 提交，可按 commit 粒度回滚；回滚点 = `0004595`。
+- 最新进度：2026-12-20 全部完成：`devecocli build` SUCCESS（`25 s 171 ms`），四模块单测 **225/225** 通过（common 1 / markdown 100 / vault 37 / default 87），三端模拟器（5555/5557/5559）回归 `hilog` 零 `No template found`/`JSCRASH`/`FATAL`/`TypeError`/`RangeError`，`5555` 已验证切笔记自动回顶（`reg_bug1_top.jpeg`）、无多余圆点、仅 Frontmatter 笔记 toast（`final_bug3_fm_toast.jpeg`）、400 行代码块单块 `1152×2008`（未再触及 `2670px` 窗口裁切，`final_bug2_giant_done.jpeg`）及渲染中途返回键取消生效。
+
 ### [2026-12-20] 搜索单源化、视图目录收口与 VaultQueryService 拆解
 - 状态：已完成
 - 目标：落实认知成本审计后的后续结构收口——补齐分享长图边缘兜底、消除 `DesignIndex` 与 `SearchViewModel` 的搜索状态双写、修正命名/目录遗留并拆解 `VaultViewModel` 查询服务，同时下调 `audit-guard.ps1` 棘轮基线。

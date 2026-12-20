@@ -18,6 +18,17 @@
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
 
+## 近期变更（2026-12-20，三端模拟器极端场景实测与 7 项 Bug 修复）
+
+- **实测覆盖**：在三台模拟器（`5555` Huawei_2in1_Foldable、`5557` Mate 90 Pro、`5559` MatePad Pro 13）上执行极端测试——向 `5555` 注入 6 类极端 Markdown（`empty.md` 0B、`frontmatter_only.md` 54B、400 行超长代码块 `giant_codeblock.md` 35.8KB、`huge_100kb.md` 173KB、`over_300kb.md` 578KB、`adversarial.md` 6.6KB 含 20 层嵌套/20×25 宽表/NBSP·ZWSP·全角·RTL·Emoji/畸形 Dataview/HTML 块/未闭合围栏），在 `5557` 执行 FTS5 极端查询与 `SettingsSheet`/`SyncSettingsSheet` 底部滚动巡检，并在三端执行越界控件（OOB）与 `hilog` 扫描。
+- **已修复缺陷（5 个单 scope 提交）**：
+  - `3e92f5a` `Fix(editor)`（BUG-1，P1）：`MdDocumentViewController` 新增 `scrollToTop()`，`EditorPane.onNoteOrEditModeChanged()` 切笔记时调用，消除滚动偏移残留与透明顶栏撞字（`EditorPane.ets` 1815/1815 行）。
+  - `6521cfb` `Fix(share)`（BUG-2/3/4，P1/P2）：① 新增 `ShareBlockSplitter.ets`（含 4 项单测）按估算折行视觉行数（`18` 行，32 字符/行）切片超长代码块、按 `500` 字符切片超长段落，并将 `CODE`/长段落隔离为单块快照、`CHUNK_BLOCKS` 降至 `2`，根治 `snapshot.createFromBuilder` 在矮窗口（2in1 `1335px`）将单块静默裁切至 `2670px` 的缺陷（实测回归单块 `1152×2008`）；② 新增 `share_empty_note` 文案，空正文与仅 Frontmatter 笔记显式提示 toast（空白文本在弹窗前直接拦截，避免闪烁）；③ 拼接画布取最大宽度比例对齐并先铺白底，且 `parts`/`big` 统一置于 `try/finally` 中释放防泄漏。
+  - `95ee136` `Fix(home)`（BUG-5，P1）：`DesignIndex.ets` 三处 `Repeat.templateId()` 将未注册模板名 `'list'`/`'bookmark'`/`'cover'` 改为 `''` 命中默认 `.each()`，消除 `FIX THIS APPLICATION ERROR: __RepeatVirtualScroll2Impl(175): No template found` 报错（`DesignIndex.ets` 4756/4756 行）。
+  - `2bcab9f` `Fix(markdown)`（BUG-6，P2）：`MdBlockView.ets` 仅在 `!item.isTask` 时渲染无序圆点，消除任务复选框左侧多余 `•`。
+  - `2901bac` `Fix(search)`（BUG-7，P1）：`SearchDao.escapeLike()` 改为 `public static` 并补充单测，同时修复 `appendPropFilter()` 与 `fillPropSnippets()` 两处未转义 `%`/`_`/`\` 且缺 `ESCAPE '\\'` 的缺陷。
+- **验证与已知记录**：`devecocli check arkts` 全部修改文件 0 错误；`devecocli build` 成功（`25 s 171 ms`）；四模块单测 **225/225** 通过（`common` 1/1、`markdown` 100/100、`vault` 37/37、`default` 87/87）；复测 `5555` 确认 BUG-1 自动回顶、BUG-6 无圆点、BUG-3 仅 Frontmatter 弹出 `笔记内容为空，无法生成分享图片`、BUG-2 切片单块 `1152×2008`（不再触顶 `2670px`）且中途返回键取消生效；三端 `hilog` 均零 `No template found`/`JSCRASH`/`FATAL`/`TypeError`/`RangeError`；`5555`/`5557`/`5559` 布局 OOB 为 0；`over_300kb.md` 熔断 toast 正常弹出。另记录：`BUG-8` 启动重建含 578KB+173KB 大文件耗时约 13.7s，属既有同步解析基线（不在此轮改 TaskPool）；`AceSheet: radius is not correct type` 为 HarmonyOS 7.0 系统默认半模态日志噪声；`5555` 测试仓库已通过 `bm clean -d` 重置为干净状态。
+
 ## 近期变更（2026-12-20，搜索单源化、目录收口、VaultQueryService 拆解与三端冒烟验收）
 
 - **分享长图边缘加固与进度弹窗实色修复（`cd2139e` / `7d5aefa`）**：`NoteShareCard.beginShare()` 在 `setTimeout` 回调解析前增加 `if (this.progress.cancelled)` 提前退出；`renderChunkOrSplit()` 增加单块（`chunk.length === 1 && scale > 0.5`）异常半缩放重试兜底。三端模拟器冒烟时在 5555/5559 抓到 `ShareProgressDialog` 因使用半透明 `design_surface` 导致底层正文文字透出，随后改为 `design_surface_solid` + `1vp` `design_stroke` + `design_shadow`（不设 `.clip(true)`），与 `DialogHost.ets` 一致。
