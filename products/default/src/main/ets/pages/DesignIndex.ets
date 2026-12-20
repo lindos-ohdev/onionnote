@@ -2014,7 +2014,7 @@ struct DesignIndex {
               `tl_${this.currentFolderPath}_${this.filesSortMode}_${item.path}_${item.openedAt}_${this.isWide && this.vm.selectedPath === item.path ? 1 : 0}` :
               `note_${this.currentFolderPath}_${this.filesSortMode}_${item.path}_${item.openedAt}_${this.isWide && this.vm.selectedPath === item.path ? 1 : 0}`)
             .templateId((_item: RecentNoteItem, _index: number): string =>
-              this.filesViewMode === 1 ? 'timeline' : 'list')
+              this.filesViewMode === 1 ? 'timeline' : '')
             .each((ri: RepeatItem<RecentNoteItem>) => {
               ListItem() {
                 HomeRecentNoteCard({
@@ -2128,7 +2128,7 @@ struct DesignIndex {
               `bmtl_${this.filesSortMode}_${item.path}_${item.openedAt}_${this.isWide && this.vm.selectedPath === item.path ? 1 : 0}` :
               `bm_${this.filesSortMode}_${item.path}_${item.openedAt}_${this.isWide && this.vm.selectedPath === item.path ? 1 : 0}`)
             .templateId((_item: RecentNoteItem, _index: number): string =>
-              this.filesViewMode === 1 ? 'timeline' : 'bookmark')
+              this.filesViewMode === 1 ? 'timeline' : '')
             .each((ri: RepeatItem<RecentNoteItem>) => {
               ListItem() {
                 HomeBookmarkNoteCard({
@@ -2218,7 +2218,7 @@ struct DesignIndex {
         .key((item: RecentNoteItem, index: number) =>
           `grid_${onlyBookmarks ? 1 : 0}_${this.currentFolderPath}_${this.filesSortMode}_${item.path}_${item.openedAt}_${this.isWide && this.vm.selectedPath === item.path ? 1 : 0}`)
         .templateId((item: RecentNoteItem, index: number): string =>
-          (showFeatured && index === 0) ? 'featured' : 'cover')
+          (showFeatured && index === 0) ? 'featured' : '')
         .each((ri: RepeatItem<RecentNoteItem>) => {
           GridItem() {
             HomeBookCoverCard({
