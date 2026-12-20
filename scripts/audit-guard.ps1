@@ -202,13 +202,13 @@ if ($uiSyncIoCount -gt 0) {
 #    Baselines count physical lines via ReadAllLines. Lower only via deliberate extraction
 #    refactors (always allowed); raise requires a recorded decision in doc/DEVELOPMENT.md.
 $godFileBaselines = @{
-  'products\default\src\main\ets\pages\DesignIndex.ets' = 4882
-  'products\default\src\main\ets\viewmodel\VaultViewModel.ets' = 3776
+  'products\default\src\main\ets\pages\DesignIndex.ets' = 4756
+  'products\default\src\main\ets\viewmodel\VaultViewModel.ets' = 3380
   'products\default\src\main\ets\view\design\WysiwygEditorEngine.ets' = 3748
-  'products\default\src\main\ets\view\design\WorkspaceView.ets' = 1908
+  'products\default\src\main\ets\view\design\WorkspaceView.ets' = 1864
   'products\default\src\main\ets\view\design\EditorPane.ets' = 1815
   'products\default\src\main\ets\view\design\SettingsSheet.ets' = 880
-  'features\sync\src\main\ets\engine\SyncEngine.ets' = 1535
+  'features\sync\src\main\ets\engine\SyncEngine.ets' = 1531
   'features\sync\src\main\ets\provider\WebDavProvider.ets' = 1155
 }
 foreach ($gf in $godFileBaselines.Keys) {

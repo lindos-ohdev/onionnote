@@ -4,20 +4,20 @@ import { preferences } from '@kit.ArkData';
 import { systemShare } from '@kit.ShareKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { fileIo, fileUri, picker } from '@kit.CoreFileKit';
-import { BacklinkItem, BookmarkCodec, BookmarkDocument, CalendarDay, DataViewEntry, DataViewResult,
-  DataViewTask, FileNode, FlatFileNode, GraphData, GraphEdge, GraphNode, LinkRef, MdBlock, MdBlockType,
-  MdDocument, MdFrontmatter, MdListItem, MdPropType, MdProperty, NoteRow, OutlineEntry, SyncFileFilter,
-  TagRef, UnlinkedMention, VaultInfo } from '@ohos/domain';
+import { BacklinkItem, BookmarkCodec, BookmarkDocument, CalendarDay, DataViewResult,
+  DataViewTask, FileNode, FlatFileNode, GraphData, MdDocument, MdPropType, MdProperty, NoteRow, OutlineEntry,
+  SyncFileFilter, TagRef, UnlinkedMention, VaultInfo } from '@ohos/domain';
 import { DesignMotion, Logger } from '@ohos/common';
-import { DataViewQuery, FrontmatterSerializer, MarkdownParser, TaskMetadata } from '@ohos/markdown';
+import { FrontmatterSerializer, MarkdownParser, TaskMetadata } from '@ohos/markdown';
 import { AttachmentResolver, BlockDao, BookmarkStorage, DbHelper, DiffLine, ExtensionBridge,
   FileHistory, FileStatInfo, HistorySnapshot, IndexPipeline, LinkDao, LinkRewriter, NoteDao,
-  NoteResolver, PropDao, TagDao, TemplateEngine, TemplateRenderResult, TemplateSettings,
+  NoteResolver, TagDao, TemplateEngine, TemplateRenderResult, TemplateSettings,
   TemplateStorage, TrashFolderResult, TrashMoveRecord, VaultBackupInfo, VaultManager, VaultPath }
   from '@ohos/vault';
 import { AbilityContextHolder } from '../defaultability/AbilityContextHolder';
 import { ExternalLinkGuard, ExternalLinkValidation } from './ExternalLinkGuard';
 import { CustomFontImportResult, TypographyFontHelper } from './TypographyFontHelper';
+import { VaultQueryService } from './VaultQueryService';
 
 const LOG: Logger = new Logger('OnionNoteVM');
 const PREFERENCE_STORE: string = 'onionnote_preferences';
@@ -812,18 +812,6 @@ export class VaultViewModel {
     await this.refreshSecondaryIfOpen();
   }
 
-  /** 标签列表是否包含指定标签（大小写不敏感，含子标签：搜 #项目 命中 #项目/进行中）。 */
-  private static tagListMatches(tags: string[], tag: string): boolean {
-    const wanted: string = tag.toLowerCase();
-    for (const candidate of tags) {
-      const normalized: string = candidate.toLowerCase();
-      if (normalized === wanted || normalized.startsWith(`${wanted}/`)) {
-        return true;
-      }
-    }
-    return false;
-  }
-
   /** 按行号替换任务行；行号失配时回退首次精确匹配，避免重复任务行错改。 */
   private static replaceTaskLine(content: string, rawLine: string, nextLine: string,
     lineNumber: number): string {
@@ -842,265 +830,24 @@ export class VaultViewModel {
     return content.replace(rawLine, nextLine);
   }
 
-  /** 执行 Dataview 查询：TASK 任务聚合 / live TABLE/LIST 笔记条目（带缓存）。 */
+  /** 执行 Dataview 查询：委托 VaultQueryService 并维护内存缓存。 */
   public async runDataViewQuery(query: string): Promise<DataViewResult> {
     const manager: VaultManager | null = this.manager;
     const context: common.Context | null = this.context;
-    const result: DataViewResult = new DataViewResult();
     if (manager === null || context === null) {
-      return result;
+      return new DataViewResult();
     }
     const cacheKey: string = `${query}|${this.selectedPath}`;
     const cached: DataViewResult | undefined = this.dataViewCache.get(cacheKey);
     if (cached !== undefined) {
       return cached;
     }
-    const dvQuery: DataViewQuery = DataViewQuery.parse(query);
-    if (dvQuery.isTaskQuery()) {
-      const tasks: DataViewTask[] = [];
-      const rows: NoteRow[] = await NoteDao.listByVault(context, this.currentVault.id);
-      let tagFilterPaths: Set<string> | null = null;
-      if (dvQuery.fromTag.length > 0) {
-        const matchedPaths: string[] = await TagDao.notesByTag(
-          context, this.currentVault.id, dvQuery.fromTag);
-        if (matchedPaths.length > 0) {
-          tagFilterPaths = new Set<string>(matchedPaths);
-        }
-      }
-      for (const row of rows) {
-        if (row.ext !== 'md' || (dvQuery.excludeCurrent && row.path === this.selectedPath)) {
-          continue;
-        }
-        if (tagFilterPaths !== null && !tagFilterPaths.has(row.path)) {
-          continue;
-        }
-        const content: string = await manager.readNote(this.currentVault, row.path);
-        const parsed: MdDocument = MarkdownParser.parse(content);
-        // FROM #tag 为笔记级语义：先按页匹配来源标签，页内任务不再逐行检查。
-        if (!dvQuery.matchesPageSourceTag(content, parsed.frontmatter.tags)) {
-          continue;
-        }
-        this.collectTasks(parsed.blocks, dvQuery, row.path, tasks);
-      }
-      this.sortTasks(tasks, dvQuery);
-      this.applyLimit(tasks, dvQuery);
-      result.tasks = tasks;
-    } else if (dvQuery.live && (dvQuery.isTableQuery() || dvQuery.isListQuery())) {
-      result.entries = await this.collectEntries(dvQuery);
-    } else {
-      return result;
+    const result: DataViewResult = await VaultQueryService.runDataViewQuery(
+      context, manager, this.currentVault, this.selectedPath, query);
+    if (result.tasks.length > 0 || result.entries.length > 0) {
+      this.dataViewCache.set(cacheKey, result);
     }
-    this.dataViewCache.set(cacheKey, result);
     return result;
-  }
-
-  /**
-   * 聚合 live TABLE/LIST 查询的笔记条目（按路径升序）。
-   * 优先使用 RDB 中的 tag / prop 批量索引完成过滤与属性提取，仅在查询含正文关键词或未建索引时回退读文件。
-   */
-  private async collectEntries(query: DataViewQuery): Promise<DataViewEntry[]> {
-    const manager: VaultManager | null = this.manager;
-    const context: common.Context | null = this.context;
-    const entries: DataViewEntry[] = [];
-    if (manager === null || context === null) {
-      return entries;
-    }
-    const rows: NoteRow[] = await NoteDao.listByVault(context, this.currentVault.id);
-    const tagMap: Map<number, string[]> = await TagDao.tagsByVault(context, this.currentVault.id);
-    const propMap: Map<number, MdProperty[]> = await PropDao.propsByVault(context, this.currentVault.id);
-    const useRdbOnly: boolean = query.containsText.length === 0 &&
-      (tagMap.size > 0 || propMap.size > 0);
-    for (const row of rows) {
-      if (row.ext !== 'md') {
-        continue;
-      }
-      if (query.excludeCurrent && row.path === this.selectedPath) {
-        continue;
-      }
-      if (query.fromFolder.length > 0 &&
-        !(row.path === query.fromFolder || row.path.startsWith(`${query.fromFolder}/`))) {
-        continue;
-      }
-      if (useRdbOnly && (tagMap.has(row.id) || propMap.has(row.id) ||
-        (query.fromTag.length === 0 && query.requiredTags.length === 0))) {
-        const noteTags: string[] = tagMap.get(row.id) ?? [];
-        if (query.fromTag.length > 0 && !VaultViewModel.tagListMatches(noteTags, query.fromTag)) {
-          continue;
-        }
-        let allTagsMatched: boolean = true;
-        for (const reqTag of query.requiredTags) {
-          if (!VaultViewModel.tagListMatches(noteTags, reqTag)) {
-            allTagsMatched = false;
-            break;
-          }
-        }
-        if (!allTagsMatched) {
-          continue;
-        }
-        const fm: MdFrontmatter = new MdFrontmatter();
-        fm.tags = noteTags;
-        fm.properties = propMap.get(row.id) ?? [];
-        const entry: DataViewEntry = new DataViewEntry();
-        entry.path = row.path;
-        entry.fileName = this.noteDisplayName(row.path);
-        entry.cells = this.extractEntryCells(query, fm, entry.fileName);
-        entries.push(entry);
-        continue;
-      }
-      const content: string = await manager.readNote(this.currentVault, row.path);
-      const parsed: MdDocument = MarkdownParser.parse(content);
-      if (!query.matchesPage(content, parsed.frontmatter.tags, row.path, this.selectedPath)) {
-        continue;
-      }
-      const entry: DataViewEntry = new DataViewEntry();
-      entry.path = row.path;
-      entry.fileName = this.noteDisplayName(row.path);
-      entry.cells = this.extractEntryCells(query, parsed.frontmatter, entry.fileName);
-      entries.push(entry);
-    }
-    entries.sort((a: DataViewEntry, b: DataViewEntry): number => a.path.localeCompare(b.path));
-    this.sortEntries(entries, query);
-    this.applyEntryLimit(entries, query);
-    return entries;
-  }
-
-  /** 截断任务结果（LIMIT n）。 */
-  private applyLimit(tasks: DataViewTask[], query: DataViewQuery): void {
-    if (query.limit <= 0 || tasks.length <= query.limit) {
-      return;
-    }
-    tasks.length = query.limit;
-  }
-
-  /** 截断笔记条目结果（LIMIT n）。 */
-  private applyEntryLimit(entries: DataViewEntry[], query: DataViewQuery): void {
-    if (query.limit <= 0 || entries.length <= query.limit) {
-      return;
-    }
-    entries.length = query.limit;
-  }
-
-  /** 提取条目属性列值：LIST 取 listProp，TABLE 按 tableProps 顺序。 */
-  private extractEntryCells(query: DataViewQuery, frontmatter: MdFrontmatter,
-    fileName: string): string[] {
-    const keys: string[] = query.isListQuery() ? [query.listProp] : query.tableProps;
-    const cells: string[] = [];
-    for (const key of keys) {
-      if (key.length === 0) {
-        continue;
-      }
-      if (key === 'file' || key === 'File') {
-        cells.push(`[[${fileName}]]`);
-        continue;
-      }
-      cells.push(this.frontmatterValue(frontmatter, key));
-    }
-    return cells;
-  }
-
-  /** 按 key 查找 frontmatter 属性值（列表值逗号拼接），缺失返回空串。 */
-  private frontmatterValue(frontmatter: MdFrontmatter, key: string): string {
-    for (const property of frontmatter.properties) {
-      if (property.key === key) {
-        if (property.type === MdPropType.LIST) {
-          return property.listValue.join(', ');
-        }
-        return property.value;
-      }
-    }
-    return '';
-  }
-
-  /** 从文档块中收集 LIST 任务。 */
-  private collectTasks(blocks: MdBlock[], query: DataViewQuery, path: string,
-    out: DataViewTask[]): void {
-    for (const block of blocks) {
-      if (block.type === MdBlockType.LIST) {
-        this.collectTaskItems(block.items, query, path, out);
-      }
-    }
-  }
-
-  /** 递归收集列表项中的任务。 */
-  private collectTaskItems(items: MdListItem[], query: DataViewQuery, path: string,
-    out: DataViewTask[]): void {
-    for (const item of items) {
-      if (item.isTask && query.matchesItem(item)) {
-        const task: DataViewTask = new DataViewTask();
-        task.path = path;
-        task.fileName = this.noteDisplayName(path);
-        task.item = item;
-        out.push(task);
-      }
-      this.collectTaskItems(item.children, query, path, out);
-    }
-  }
-
-  /** 按查询字段排序任务。 */
-  private sortTasks(tasks: DataViewTask[], query: DataViewQuery): void {
-    if (query.sortField.length === 0) {
-      return;
-    }
-    tasks.sort((a: DataViewTask, b: DataViewTask): number => {
-      const left: string = this.taskFieldValue(a, query.sortField);
-      const right: string = this.taskFieldValue(b, query.sortField);
-      const result: number = left < right ? -1 : (left > right ? 1 : 0);
-      return query.sortDesc ? -result : result;
-    });
-  }
-
-  /** 取任务的排序字段值。 */
-  private taskFieldValue(task: DataViewTask, field: string): string {
-    const key: string = field.toLowerCase();
-    if (key === 'due' || key === 'duedate') {
-      return task.item.dueDate;
-    }
-    if (key === 'start' || key === 'startdate') {
-      return task.item.startDate;
-    }
-    if (key === 'scheduled' || key === 'scheduleddate') {
-      return task.item.scheduledDate;
-    }
-    if (key === 'priority') {
-      return task.item.priority;
-    }
-    if (key === 'file' || key === 'file.name' || key === 'filename') {
-      return task.fileName;
-    }
-    if (key === 'path') {
-      return task.path;
-    }
-    return task.item.rawLine;
-  }
-
-  /** 按查询字段排序笔记条目。 */
-  private sortEntries(entries: DataViewEntry[], query: DataViewQuery): void {
-    if (query.sortField.length === 0) {
-      return;
-    }
-    entries.sort((a: DataViewEntry, b: DataViewEntry): number => {
-      const left: string = this.entryFieldValue(a, query, query.sortField);
-      const right: string = this.entryFieldValue(b, query, query.sortField);
-      const result: number = left < right ? -1 : (left > right ? 1 : 0);
-      return query.sortDesc ? -result : result;
-    });
-  }
-
-  /** 取笔记条目的排序字段值。 */
-  private entryFieldValue(entry: DataViewEntry, query: DataViewQuery, field: string): string {
-    const key: string = field.toLowerCase();
-    if (key === 'file' || key === 'file.name' || key === 'filename') {
-      return entry.fileName;
-    }
-    if (key === 'path') {
-      return entry.path;
-    }
-    for (let index = 0; index < query.tableProps.length; index++) {
-      if (query.tableProps[index].toLowerCase() === key) {
-        return index < entry.cells.length ? entry.cells[index] : '';
-      }
-    }
-    return '';
   }
 
   /** 跨笔记勾选 Dataview 任务：回写来源笔记并刷新索引。 */
@@ -3323,139 +3070,29 @@ export class VaultViewModel {
     return true;
   }
 
-  /** 查询某月的日历数据（有日记标记 + 未完成任务角标，优先从 RDB 列表块索引统计）。 */
+  /** 查询某月的日历数据（委托 VaultQueryService）。 */
   public async calendarMonth(year: number, month: number): Promise<CalendarDay[]> {
     const manager: VaultManager | null = this.manager;
-    const context: common.Context | null = this.context;
-    const days: CalendarDay[] = [];
     if (manager === null) {
-      return days;
+      return [];
     }
-    const now: Date = new Date();
-    const todayKey: string = VaultViewModel.dateKey(now.getFullYear(), now.getMonth() + 1,
-      now.getDate());
-    const total: number = new Date(year, month, 0).getDate();
-    const pathByDay: Map<string, string> = new Map<string, string>();
-    const existingPaths: string[] = [];
-    for (let day = 1; day <= total; day++) {
-      const dateStr: string = VaultViewModel.dateKey(year, month, day);
-      const resolved: string = this.findExistingDailyPathFromTree(dateStr);
-      if (resolved.length > 0) {
-        pathByDay.set(dateStr, resolved);
-        existingPaths.push(resolved);
-      }
-    }
-    const listTextByPath: Map<string, string> = context !== null && existingPaths.length > 0 ?
-      await BlockDao.listBlocksByPaths(context, this.currentVault.id, existingPaths) :
-      new Map<string, string>();
-    for (let day = 1; day <= total; day++) {
-      const item: CalendarDay = new CalendarDay();
-      item.day = day;
-      item.date = VaultViewModel.dateKey(year, month, day);
-      item.today = item.date === todayKey;
-      const path: string = pathByDay.get(item.date) ?? '';
-      if (path.length > 0) {
-        item.hasNote = true;
-        const indexedListText: string | undefined = listTextByPath.get(path);
-        if (indexedListText !== undefined && indexedListText.length > 0) {
-          item.openTasks = VaultViewModel.countOpenTasks(indexedListText);
-        } else {
-          const content: string = await manager.readNote(this.currentVault, path);
-          item.openTasks = VaultViewModel.countOpenTasks(content);
-        }
-      }
-      days.push(item);
-    }
-    return days;
+    return VaultQueryService.calendarMonth(
+      this.context, manager, this.currentVault, year, month,
+      (dateStr: string): string => this.findExistingDailyPathFromTree(dateStr));
   }
 
   /** 日期键（YYYY-MM-DD）。 */
   public static dateKey(year: number, month: number, day: number): string {
-    const monthText: string = month < 10 ? `0${month}` : `${month}`;
-    const dayText: string = day < 10 ? `0${day}` : `${day}`;
-    return `${year}-${monthText}-${dayText}`;
+    return VaultQueryService.dateKey(year, month, day);
   }
 
-  /** 统计未完成任务数量。 */
-  private static countOpenTasks(content: string): number {
-    let count: number = 0;
-    const lines: string[] = content.split('\n');
-    for (const line of lines) {
-      if (/^\s*[-*+]\s+\[ \]\s/.test(line)) {
-        count++;
-      }
-    }
-    return count;
-  }
-
-  /**
-   * 构建局部关系图谱：当前笔记及其 1~2 跳关联笔记。
-   */
+  /** 构建局部关系图谱（委托 VaultQueryService）。 */
   public async localGraph(path: string): Promise<GraphData> {
     const context: common.Context | null = this.context;
-    const graph: GraphData = new GraphData();
     if (context === null || path.length === 0) {
-      return graph;
+      return new GraphData();
     }
-    const depths: Map<string, number> = new Map<string, number>();
-    const nodeMap: Map<string, GraphNode> = new Map<string, GraphNode>();
-    const queue: string[] = [path];
-    depths.set(path, 0);
-    const root: GraphNode = new GraphNode();
-    root.path = path;
-    root.title = this.noteDisplayName(path);
-    root.root = true;
-    nodeMap.set(path, root);
-    graph.nodes.push(root);
-
-    const maxDepth: number = 2;
-    while (queue.length > 0) {
-      const current: string | undefined = queue.shift();
-      if (current === undefined) {
-        break;
-      }
-      const depth: number = depths.get(current) ?? 0;
-      if (depth >= maxDepth) {
-        continue;
-      }
-      const note: NoteRow | null = await NoteDao.findByPath(context, this.currentVault.id, current);
-      if (note === null) {
-        continue;
-      }
-      const outgoing: LinkRef[] = await LinkDao.outgoing(context, note.id);
-      for (const link of outgoing) {
-        if (link.targetPath.length === 0) {
-          continue;
-        }
-        this.addGraphNode(graph, nodeMap, depths, queue, current, link.targetPath, depth + 1);
-      }
-      const backlinks: BacklinkItem[] = await LinkDao.backlinks(context, this.currentVault.id, current);
-      for (const item of backlinks) {
-        this.addGraphNode(graph, nodeMap, depths, queue, item.sourcePath, current, depth + 1);
-      }
-    }
-    return graph;
-  }
-
-  /** 登记图谱节点与连线。 */
-  private addGraphNode(graph: GraphData, nodeMap: Map<string, GraphNode>,
-    depths: Map<string, number>, queue: string[], from: string, to: string, depth: number): void {
-    const edge: GraphEdge = new GraphEdge();
-    edge.from = from;
-    edge.to = to;
-    graph.edges.push(edge);
-    if (!nodeMap.has(to)) {
-      const node: GraphNode = new GraphNode();
-      node.path = to;
-      node.title = this.noteDisplayName(to);
-      node.depth = depth;
-      nodeMap.set(to, node);
-      graph.nodes.push(node);
-    }
-    if (!depths.has(to) && depth < 3) {
-      depths.set(to, depth);
-      queue.push(to);
-    }
+    return VaultQueryService.localGraph(context, this.currentVault.id, path);
   }
 
   /** 新建仓库；仅在未直接配置 WebDAV 的首个仓库预填示例笔记，避免示例笔记污染已有远端库。 */
