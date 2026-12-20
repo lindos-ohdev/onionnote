@@ -14,7 +14,7 @@ import { DesignDialogHandle, DesignDialogKind, DialogHostParams } from './Dialog
 import { EditorPane } from './EditorPane';
 import { HandwriteSheet } from './HandwriteSheet';
 import { HistorySheet } from './HistorySheet';
-import { NoteInfoPanel } from '../NoteInfoPanel';
+import { NoteInfoPanel } from './NoteInfoPanel';
 import { QuickNoteSheet } from './QuickNoteSheet';
 import { QuickSwitcher } from './QuickSwitcher';
 import { RecentNotesPanel } from './RecentNotesPanel';
@@ -1015,7 +1015,7 @@ export struct WorkspaceView {
         .onClick(() => {
           this.openSplitPicker();
         })
-      MenuItem({ content: $r('app.string.action_share') })
+      MenuItem({ content: $r('app.string.action_quick_note') })
         .onClick(() => {
           this.animAssign((): void => {
             this.showQuickNoteSheet = true;

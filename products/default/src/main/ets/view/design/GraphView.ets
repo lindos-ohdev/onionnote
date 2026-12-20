@@ -1,6 +1,6 @@
 import { GraphData, GraphNode } from '@ohos/domain';
-import { GraphLayout } from '../viewmodel/GraphLayout';
-import { DesignPalette } from '../viewmodel/DesignPalette';
+import { GraphLayout } from '../../viewmodel/GraphLayout';
+import { DesignPalette } from '../../viewmodel/DesignPalette';
 
 /**
  * 局部关系图谱：ArkUI Canvas 绘制节点与连线，力导向布局。

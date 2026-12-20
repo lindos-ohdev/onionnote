@@ -172,7 +172,7 @@ export struct DialogHost {
   /** 输入框文本（重命名 / 新建文件夹 / 新建仓库名共用）。 */
   @Local inputText: string = '';
   /** 新建仓库：是否同时配置 WebDAV 同步。 */
-  @Local createWithSync: boolean = true;
+  @Local createWithSync: boolean = false;
   @Local vaultLocation: number = VaultLocationKind.SANDBOX;
   @Local useExistingVault: boolean = false;
   /** 新建仓库：WebDAV 四字段。 */
