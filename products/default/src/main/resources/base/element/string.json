@@ -505,6 +505,38 @@
       "value": "分享失败"
     },
     {
+      "name": "share_read_failed",
+      "value": "读取笔记内容失败"
+    },
+    {
+      "name": "share_too_large",
+      "value": "笔记过大，暂不支持生成分享长图"
+    },
+    {
+      "name": "share_generating",
+      "value": "正在生成分享图片，请稍候"
+    },
+    {
+      "name": "share_compressed",
+      "value": "内容超长，长图已按比例压缩"
+    },
+    {
+      "name": "share_stage_parse",
+      "value": "正在解析笔记内容…"
+    },
+    {
+      "name": "share_stage_render",
+      "value": "正在渲染长图（%d/%d）"
+    },
+    {
+      "name": "share_stage_stitch",
+      "value": "正在拼接图片…"
+    },
+    {
+      "name": "share_stage_save",
+      "value": "正在保存并拉起分享…"
+    },
+    {
       "name": "msg_save_note_as_failed",
       "value": "另存失败"
     },

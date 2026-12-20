@@ -21,15 +21,17 @@ export class ShareNoteAction {
     if (root.length === 0) {
       return;
     }
-    try {
-      const content: string = fileIo.readTextSync(`${root}/${path}`);
-      const parts: string[] = path.split('/');
-      const name: string = parts.length > 0 ? parts[parts.length - 1] : path;
-      const title: string = name.replace(/\.md$/i, '');
-      controller.share(title, content);
-    } catch (error) {
-      const err: BusinessError = error as BusinessError;
-      LOG.error(`read note for share failed, code=${err.code}`);
-    }
+    // 异步读取：笔记越大越不应在 UI 线程同步 readTextSync。
+    fileIo.readText(`${root}/${path}`)
+      .then((content: string): void => {
+        const parts: string[] = path.split('/');
+        const name: string = parts.length > 0 ? parts[parts.length - 1] : path;
+        const title: string = name.replace(/\.md$/i, '');
+        controller.share(title, content);
+      })
+      .catch((error: BusinessError): void => {
+        LOG.error(`read note for share failed, code=${error.code}`);
+        controller.notifyError($r('app.string.share_read_failed'));
+      });
   }
 }

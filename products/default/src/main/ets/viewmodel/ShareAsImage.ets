@@ -14,7 +14,7 @@ export class ShareAsImage {
     title: string): Promise<boolean> {
     try {
       const packer: image.ImagePacker = image.createImagePacker();
-      const buffer: ArrayBuffer = await packer.packing(pixelMap, { format: 'image/jpeg', quality: 70 });
+      const buffer: ArrayBuffer = await packer.packing(pixelMap, { format: 'image/jpeg', quality: 88 });
       packer.release();
       LOG.info(`share image bytes=${buffer.byteLength}`);
       const dir: string = `${context.cacheDir}/share`;
