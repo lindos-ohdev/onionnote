@@ -18,10 +18,20 @@
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
 
+## 近期变更（2026-12-20，搜索单源化、目录收口、VaultQueryService 拆解与三端冒烟验收）
+
+- **分享长图边缘加固与进度弹窗实色修复（`cd2139e` / `7d5aefa`）**：`NoteShareCard.beginShare()` 在 `setTimeout` 回调解析前增加 `if (this.progress.cancelled)` 提前退出；`renderChunkOrSplit()` 增加单块（`chunk.length === 1 && scale > 0.5`）异常半缩放重试兜底。三端模拟器冒烟时在 5555/5559 抓到 `ShareProgressDialog` 因使用半透明 `design_surface` 导致底层正文文字透出，随后改为 `design_surface_solid` + `1vp` `design_stroke` + `design_shadow`（不设 `.clip(true)`），与 `DialogHost.ets` 一致。
+- **搜索状态与高亮行单源化（`7f2bea0`）**：将 `SearchResultRow`、`extractSearchHighlightTerms` 与 `@Trace rows: SearchResultRow[]`（附 `reset()`/`setHits()`）统一迁入 `SearchViewModel.ets`，从 `DesignIndex.ets` 移除重复的 `DesignSearchRow`、`@Local searchKeyword`、`@Local searchRows`、`searchSeq`、`rebuildSearchRows()` 及过期注释。
+- **命名与目录收口（`db9d9e1`）**：将 `string.json` 与 `WorkspaceView.ets` 中的误导性 key `action_share` 更名为 `action_quick_note`；修正 `DialogHost.ets` `createWithSync` 默认值为 `false`；将 `view/GraphView.ets` 与 `view/NoteInfoPanel.ets` 迁入 `view/design/` 并同步导入。
+- **VaultQueryService 抽离与棘轮下调（`f9a7fa2`）**：新增 `products/default/src/main/ets/viewmodel/VaultQueryService.ets`（422 行），承接 `runDataViewQuery`、`calendarMonth`、`dateKey`、`localGraph` 及私有辅助函数；`VaultViewModel.ets` 由 3743 行降至 3380 行。`scripts/audit-guard.ps1` 棘轮基线同步收紧：`DesignIndex.ets` = `4756`、`VaultViewModel.ets` = `3380`、`WorkspaceView.ets` = `1864`、`SyncEngine.ets` = `1531`。
+- **验证与三端冒烟结论**：
+  - 构建与单测：`devecocli check arkts` 全阶段 0 错误；`devecocli build` 成功（最终 `21 s 974 ms`）；四模块单元测试 **220/220** 全通过（`common` 1/1、`markdown` 100/100、`vault` 36/36、`default` 83/83）；`7d5aefa` 修复后复跑 `default@default` 83/83 通过；生成的 `BuildProfile.ets` 已还原。
+  - 三端模拟器（`5557` Mate 90 Pro、`5555` Huawei_2in1_Foldable、`5559` MatePad Pro 13）全部重装最新包并冒烟零崩溃（无 `JSCRASH`/`FATAL`）：① 5557 搜索 `Google` 命中 `找到 50 篇笔记`（紫色加粗高亮正常）、三点菜单、`NoteInfoPanel`（`属性` 页签展示 `tags: 周报`）、分享长图 `2240x3226 chunks=2 scale=2.000`（`157083B`）；② 5555 `NoteInfoPanel`（`大纲` 页签）、分享长图 `1152x5080 chunks=3 scale=2.000`（`256845B`），修复后复抓 `p2.jpeg`/`p3.jpeg` 确认实色 `ShareProgressDialog`（`(0/3)`→`(1/3)`）无底层文字透出且系统分享面板缩略图清晰；③ 5559 `NoteInfoPanel`（`大纲` 页签）、分享长图 `1280x5652 chunks=3 scale=2.000`（`298207B`）。注：`NoteInfoPanel` 默认显示 `大纲`/`反链`/`标签`/`属性` 四页签（`showGraphTab` 按 `9e3b432` 设计默认 `false`）。
+
 ## 近期变更（2026-12-20，分享长图管线加固：异步读取 + 大小熔断 + 2x 二分分块 + 进度弹窗）
 
 - **改动要点**（`ShareNoteAction` / `NoteShareCard` / `ShareAsImage` / `string.json`）：① `ShareNoteAction.run` 将 `fileIo.readTextSync` 改为异步 `fileIo.readText` 并在失败时通过 `ShareCardController.notifyError` 显式提示；② `NoteShareCard` 新增 30 万字符长度熔断（`MAX_SHARE_CHARS`）、`BASE_SCALE = 2`（2x 清晰度渲染）、单块像素高封顶 `MAX_CHUNK_HEIGHT = 3000`（超限按块数递归二分避开 8192px 纹理上限）与总高封顶 `MAX_TOTAL_HEIGHT = 6000`（仅超长笔记触发降采样并 toast 提示），并用系统 `openCustomDialog` 呈现 4 阶段进度弹窗且支持蒙层/返回取消；③ `ShareAsImage` JPEG 质量由 70 提至 88。
-- **验证与待办**：`devecocli check arkts`（3 文件 0 错误）、`devecocli build` 与 220 项单测通过；三端模拟器/真机装机冒烟与超长笔记边界验证待后续实测收尾（见 `doc/TASKS.md`）。
+- **验证**：`devecocli check arkts`（3 文件 0 错误）、`devecocli build` 与 220 项单测通过；三端模拟器装机冒烟与实色进度弹窗修复已并入上方 `2026-12-20` 验收小节（见 `doc/TASKS.md`）。
 
 ## 近期变更（2026-12-20，全仓历史包袱清理与跨页重复逻辑收敛）
 

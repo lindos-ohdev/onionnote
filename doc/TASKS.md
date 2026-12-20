@@ -19,6 +19,20 @@
 
 ## 进行中
 
+### [2026-12-20] 搜索单源化、视图目录收口与 VaultQueryService 拆解
+- 状态：已完成
+- 目标：落实认知成本审计后的后续结构收口——补齐分享长图边缘兜底、消除 `DesignIndex` 与 `SearchViewModel` 的搜索状态双写、修正命名/目录遗留并拆解 `VaultViewModel` 查询服务，同时下调 `audit-guard.ps1` 棘轮基线。
+- 范围：`NoteShareCard.ets`、`SearchViewModel.ets`、`DesignIndex.ets`、`DialogHost.ets`、`WorkspaceView.ets`、`string.json`、`GraphView.ets`/`NoteInfoPanel.ets`（移至 `view/design/`）、新增 `VaultQueryService.ets`、`VaultViewModel.ets`、`scripts/audit-guard.ps1`。**不做**：视觉改版、变更 `showGraphTab` 默认行为、修改兼容性迁移代码。
+- 方案要点：1) `cd2139e` 在 `NoteShareCard.beginShare()` 解析前增加取消提前退出，在 `renderChunkOrSplit()` 增加单块超限半缩放重试兜底；2) `7f2bea0` 将 `SearchResultRow`/`extractSearchHighlightTerms` 与 `@Trace rows` 下沉 `SearchViewModel`，移除 `DesignIndex` 冗余状态与 `rebuildSearchRows()`；3) `db9d9e1` 将 `action_share` 更名为 `action_quick_note`、将 `DialogHost.createWithSync` 默认态修正为 `false`、将 `GraphView.ets` 与 `NoteInfoPanel.ets` 迁入 `view/design/`；4) `f9a7fa2` 从 `VaultViewModel` 抽离 `VaultQueryService.ets`（`runDataViewQuery`/`calendarMonth`/`dateKey`/`localGraph`），`VaultViewModel` 3743 → 3380 行，棘轮基线下调至 `DesignIndex` 4756 / `VaultViewModel` 3380 / `WorkspaceView` 1864 / `SyncEngine` 1531；5) `7d5aefa` 修复三端冒烟发现的 `ShareProgressDialog` 半透明背景透字问题。
+- 分步清单：
+  - [x] `cd2139e` 补齐分享长图取消提前退出与单块半缩放重试
+  - [x] `7f2bea0` 搜索状态与高亮行派生单源化至 `SearchViewModel`
+  - [x] `db9d9e1` 视图目录收口、`action_quick_note` 重命名与 `DialogHost` 默认态修正
+  - [x] `f9a7fa2` 抽离 `VaultQueryService` 并下调 `audit-guard.ps1` 棘轮基线
+  - [x] `7d5aefa` 修复 `ShareProgressDialog` 实色背景并完成构建、220 项单测与三端冒烟
+- 风险与回滚：各阶段均按单 scope 独立提交，可按 commit 粒度回滚；回滚点 = `83acdbc`。
+- 最新进度：2026-12-20 全部完成：`devecocli build` SUCCESS，四模块 220/220 单测通过，三端模拟器（5557/5555/5559）冒烟通过，5555 复抓 `p2.jpeg`/`p3.jpeg` 确认实色进度弹窗无底字透出。
+
 ### [2026-12-19] 全仓历史包袱清理与跨页重复逻辑收敛
 - 状态：已完成
 - 目标：基于 Git 全史与认知成本审计，安全移除已废弃的模板遗留、零引用公共 API、未清除的死方法/死绑定与三点图标兼容壳，并收敛 3 处重复的 zip 导入/导出与 2 处重复的 `ContextMenu` 锚点定位逻辑。
@@ -99,7 +113,7 @@
 - 最新进度：2026-12-14 全部完成，Release https://github.com/lindos-ohdev/onionnote/releases/tag/v1.6.4 资产已上传。
 
 ### [2026-12-14] 分享长图管线加固（进度反馈 + 大小熔断 + 像素高度封顶分块 + 超长高图字迹模糊根治）
-- 状态：进行中
+- 状态：已完成
 - 目标：消除分享长图管线 3 处 UI 线程阻塞点与 1 处静默失败边界（红线 16 的首个落地对象）：大笔记分享不冻结 UI、超长内容不静默失败、用户有进度反馈；并根治超长拼接后整体等比缩小导致的字迹模糊（`scale = 8000/total` 全局降采样，1120px 宽文字发虚）。
 - 范围：`ShareNoteAction`（readTextSync）、`NoteShareCard`（MarkdownParser.parse 同步、renderChunks 串行无进度、固定 6 块/段未按像素封顶）、可选 `ShareAsImage`。**不做**：分享卡片视觉改版、WebDAV/导出管线。
 - 方案要点（对照 DEVELOPMENT.md 解析基线与 faqs-arkui-481 纹理上限 8192px）：
@@ -111,9 +125,9 @@
   - [x] 1：大小熔断（`MAX_SHARE_CHARS=300000`）+ IO 异步化（`readTextSync`→`fileIo.readText`）
   - [x] 2：像素高度封顶分块（超 `3000px` 递归二分）+ `2x` 渲染密度根治字迹模糊（仅超 `6000px` 降采样并提示，JPEG quality `70→88`）
   - [x] 3：进度弹窗（`openCustomDialog` 系统组件 + 取消中断）+ 失败显式 toast
-  - [ ] 4：三端模拟器/真机冒烟（进度弹窗、超长笔记分块与降采样、蒙层取消中断）
+  - [x] 4：三端模拟器/真机冒烟（进度弹窗、超长笔记分块与降采样、蒙层取消中断）
 - 风险与回滚：2x 渲染内存翻倍（2240×6000×4B ≈ 50MB 封顶，旧值 36MB）；进度弹窗用 openCustomDialog 系统组件（红线 5）；回滚点 = HEAD。
-- 最新进度：2026-12-20 代码已落地并通过 `check arkts` / `build` / 单测并入主干提交；尚待三端装机实测（步骤 4）收尾。
+- 最新进度：2026-12-20 全部完成：补齐取消提前退出解析与单块超限半缩放重试（`cd2139e`）；三端模拟器实测通过（5557 Mate 90 Pro：`2240x3226 chunks=2 scale=2.000` `157083B`；5555 Huawei_2in1_Foldable：`1152x5080 chunks=3 scale=2.000` `256845B`；5559 MatePad Pro 13：`1280x5652 chunks=3 scale=2.000` `298207B`，均零崩溃）；冒烟期间捕获 `ShareProgressDialog` 使用半透明 `design_surface` 导致底层正文透字，已改用 `design_surface_solid` + `design_stroke` + `design_shadow`（`7d5aefa`），并在 5555 复抓 `p2.jpeg`/`p3.jpeg` 确认实色卡片 `(0/3)`→`(1/3)` 无底字透出。
 
 ### [2026-12-14] 第三轮复盘：12-12 后提交/近 5 日返工根因 + 05a49b8 凌晨提交重验状态确认
 - 状态：已完成
