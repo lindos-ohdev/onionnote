@@ -192,6 +192,10 @@ export struct NoteShareCard {
     this.progressHandle.open(this.getUIContext(), this.progress);
     // 让进度弹窗先渲染一帧，再执行同步解析（解析基线 ~5ms/KB）。
     setTimeout((): void => {
+      if (this.progress.cancelled) {
+        this.finishShare();
+        return;
+      }
       const doc: MdDocument = MarkdownParser.parse(markdown);
       const chunks: MdBlock[][] = [];
       for (let i = 0; i < doc.blocks.length; i += CHUNK_BLOCKS) {
@@ -263,9 +267,19 @@ export struct NoteShareCard {
       return;
     }
     const snapshot = this.getUIContext().getComponentSnapshot();
-    const part: image.PixelMap = await snapshot.createFromBuilder((): void => {
-      this.blocksCard(chunk, showTitle);
-    }, 60, true, { scale: scale });
+    let part: image.PixelMap;
+    try {
+      part = await snapshot.createFromBuilder((): void => {
+        this.blocksCard(chunk, showTitle);
+      }, 60, true, { scale: scale });
+    } catch (error) {
+      if (chunk.length === 1 && scale > 0.5) {
+        LOG.warn(`single block snapshot failed at scale=${scale}, retrying at half scale`);
+        await this.renderChunkOrSplit(chunk, showTitle, scale * 0.5, parts);
+        return;
+      }
+      throw error as Error;
+    }
     const info: image.ImageInfo = await part.getImageInfo();
     if (info.size.height > MAX_CHUNK_HEIGHT && chunk.length > 1) {
       part.release();
