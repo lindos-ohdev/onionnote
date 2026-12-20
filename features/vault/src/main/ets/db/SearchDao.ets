@@ -237,9 +237,10 @@ export class SearchDao {
     let result: string = sql;
     if (query.propKey.length > 0 || query.propValue.length > 0) {
       const idColumn: string = noteAlias.length > 0 ? `${noteAlias}.id` : 'id';
-      result += `AND ${idColumn} IN (SELECT note_id FROM prop WHERE prop_key LIKE ? AND prop_value LIKE ?) `;
-      args.push(`%${query.propKey}%`);
-      args.push(`%${query.propValue}%`);
+      result += `AND ${idColumn} IN (SELECT note_id FROM prop ` +
+        `WHERE prop_key LIKE ? ESCAPE '\\' AND prop_value LIKE ? ESCAPE '\\') `;
+      args.push(`%${SearchDao.escapeLike(query.propKey)}%`);
+      args.push(`%${SearchDao.escapeLike(query.propValue)}%`);
     }
     return result;
   }
@@ -376,7 +377,7 @@ export class SearchDao {
   }
 
   /** 转义 LIKE 通配符，使用户输入的 % _ \ 按字面匹配。 */
-  private static escapeLike(text: string): string {
+  public static escapeLike(text: string): string {
     return text.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_');
   }
 
@@ -391,10 +392,10 @@ export class SearchDao {
         continue;
       }
       const args: Array<relationalStore.ValueType> =
-        [hit.noteId, `%${query.propKey}%`, `%${query.propValue}%`];
+        [hit.noteId, `%${SearchDao.escapeLike(query.propKey)}%`, `%${SearchDao.escapeLike(query.propValue)}%`];
       const result = await store.querySql(
-        'SELECT prop_key, prop_value FROM prop WHERE note_id = ? AND prop_key LIKE ? ' +
-        'AND prop_value LIKE ? LIMIT 1', args);
+        'SELECT prop_key, prop_value FROM prop WHERE note_id = ? ' +
+        'AND prop_key LIKE ? ESCAPE \'\\\' AND prop_value LIKE ? ESCAPE \'\\\' LIMIT 1', args);
       if (result.goToFirstRow()) {
         hit.snippet = `${result.getString(0)}: ${result.getString(1)}`;
       }

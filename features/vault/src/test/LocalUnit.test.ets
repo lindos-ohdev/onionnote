@@ -7,6 +7,7 @@ import { AttachmentResolver } from '../main/ets/manager/AttachmentResolver';
 import { TemplateEngine, TemplateRenderResult } from '../main/ets/manager/TemplateEngine';
 import { TemplateSettings, TemplateStorage } from '../main/ets/manager/TemplateStorage';
 import { VaultPath } from '../main/ets/manager/VaultPath';
+import { SearchDao } from '../main/ets/db/SearchDao';
 
 export default function vaultUtilTest() {
   describe('VaultUtilTest', () => {
@@ -334,6 +335,13 @@ export default function vaultUtilTest() {
       expect(cands.includes('Journal/2026-12-12.md')).assertTrue();
       expect(cands.includes('日记/2026-12/2026-12-12.md')).assertTrue();
       expect(cands.includes('2026-12-12.md')).assertTrue();
+    });
+
+    it('escapesLikeWildcardsForPropQueries', 0, () => {
+      expect(SearchDao.escapeLike('100%')).assertEqual('100\\%');
+      expect(SearchDao.escapeLike('a_b')).assertEqual('a\\_b');
+      expect(SearchDao.escapeLike('a\\b_%')).assertEqual('a\\\\b\\_\\%');
+      expect(SearchDao.escapeLike('normal')).assertEqual('normal');
     });
   });
 }
