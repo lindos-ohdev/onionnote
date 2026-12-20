@@ -1,4 +1,4 @@
-import { MdBlock, MdDocument } from '@ohos/domain';
+import { MdBlock, MdBlockType, MdDocument } from '@ohos/domain';
 import { MarkdownParser, MdBlockView } from '@ohos/markdown';
 import { image } from '@kit.ImageKit';
 import { drawing } from '@kit.ArkGraphics2D';
@@ -7,10 +7,11 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '@ohos/common';
 import { AbilityContextHolder } from '../../defaultability/AbilityContextHolder';
 import { ShareAsImage } from '../../viewmodel/ShareAsImage';
+import { splitOversizedBlocks } from './ShareBlockSplitter';
 
 const LOG: Logger = new Logger('NoteShareCard');
-/** 首轮分块包含的 Markdown 块数：块越少单张快照越稳；超限后按像素高度递归二分。 */
-const CHUNK_BLOCKS: number = 6;
+/** 首轮分块包含的 Markdown 块数：块越少越不容易超过宿主窗口高度导致静默裁切。 */
+const CHUNK_BLOCKS: number = 2;
 /** 卡片宽度（vp）：必须小于窗口宽度，否则离屏渲染会被窗口裁掉左右两侧。 */
 const CARD_WIDTH: number = 320;
 /** 渲染密度（× 设备密度）：2x 时 320vp × 2 × 3.5 ≈ 2240px 宽，长图字迹清晰可读。 */
@@ -181,6 +182,10 @@ export struct NoteShareCard {
       this.toast($r('app.string.share_generating'));
       return;
     }
+    if (markdown.trim().length === 0) {
+      this.toast($r('app.string.share_empty_note'));
+      return;
+    }
     if (markdown.length > MAX_SHARE_CHARS) {
       this.toast($r('app.string.share_too_large'));
       return;
@@ -199,13 +204,31 @@ export struct NoteShareCard {
         return;
       }
       const doc: MdDocument = MarkdownParser.parse(markdown);
+      if (doc.blocks.length === 0) {
+        this.finishShare();
+        this.toast($r('app.string.share_empty_note'));
+        return;
+      }
+      const prepared: MdBlock[] = splitOversizedBlocks(doc.blocks);
       const chunks: MdBlock[][] = [];
-      for (let i = 0; i < doc.blocks.length; i += CHUNK_BLOCKS) {
-        const part: MdBlock[] = [];
-        for (let j = i; j < doc.blocks.length && j < i + CHUNK_BLOCKS; j++) {
-          part.push(doc.blocks[j]);
+      let pending: MdBlock[] = [];
+      for (const b of prepared) {
+        if (b.type === MdBlockType.CODE || (b.type === MdBlockType.PARAGRAPH && b.rawContent.length >= 300)) {
+          if (pending.length > 0) {
+            chunks.push(pending);
+            pending = [];
+          }
+          chunks.push([b]);
+        } else {
+          pending.push(b);
+          if (pending.length >= CHUNK_BLOCKS) {
+            chunks.push(pending);
+            pending = [];
+          }
         }
-        chunks.push(part);
+      }
+      if (pending.length > 0) {
+        chunks.push(pending);
       }
       this.chunks = chunks;
       this.progress.total = chunks.length;
@@ -324,51 +347,87 @@ export struct NoteShareCard {
       return;
     }
     let scale: number = BASE_SCALE;
-    let parts: image.PixelMap[] = await this.renderAdaptive(scale);
-    if (parts.length === 0) {
-      return;
-    }
-    let total: number = await this.totalHeight(parts);
-    if (total > MAX_TOTAL_HEIGHT) {
-      // 超长笔记：仅此时按总像素高度比例降采样（常规笔记恒为 2x 全清晰度）。
-      for (const part of parts) {
-        part.release();
-      }
-      scale = BASE_SCALE * MAX_TOTAL_HEIGHT / total;
+    let parts: image.PixelMap[] = [];
+    let big: image.PixelMap | null = null;
+    try {
       parts = await this.renderAdaptive(scale);
       if (parts.length === 0) {
         return;
       }
-      total = await this.totalHeight(parts);
-      this.toast($r('app.string.share_compressed'));
+      let total: number = await this.totalHeight(parts);
+      if (total > MAX_TOTAL_HEIGHT) {
+        // 超长笔记：仅此时按总像素高度比例降采样（常规笔记恒为 2x 全清晰度）。
+        for (const part of parts) {
+          part.release();
+        }
+        parts = [];
+        scale = BASE_SCALE * MAX_TOTAL_HEIGHT / total;
+        parts = await this.renderAdaptive(scale);
+        if (parts.length === 0) {
+          return;
+        }
+        total = await this.totalHeight(parts);
+        this.toast($r('app.string.share_compressed'));
+      }
+      this.progress.stage = STAGE_STITCH;
+      let width: number = 0;
+      const infos: image.ImageInfo[] = [];
+      for (const part of parts) {
+        const info: image.ImageInfo = await part.getImageInfo();
+        infos.push(info);
+        if (info.size.width > width) {
+          width = info.size.width;
+        }
+      }
+      // 兼容单块半缩放重试：若某块宽度小于目标画布宽，按比例放大对齐后再计算总高度。
+      let alignedTotal: number = 0;
+      for (let i = 0; i < parts.length; i++) {
+        const info: image.ImageInfo = infos[i];
+        if (info.size.width > 0 && info.size.width < width) {
+          const ratio: number = width / info.size.width;
+          await parts[i].scale(ratio, ratio);
+          infos[i] = await parts[i].getImageInfo();
+        }
+        alignedTotal += infos[i].size.height;
+      }
+      total = alignedTotal;
+      big = image.createPixelMapSync({
+        size: { width: width, height: total },
+        pixelFormat: image.PixelMapFormat.RGBA_8888,
+        editable: true
+      });
+      const canvas: drawing.Canvas = new drawing.Canvas(big);
+      canvas.drawColor({ alpha: 255, red: 255, green: 255, blue: 255 });
+      let y: number = 0;
+      for (let i = 0; i < parts.length; i++) {
+        canvas.drawImage(parts[i], 0, y);
+        y += infos[i].size.height;
+        parts[i].release();
+      }
+      parts = [];
+      LOG.info(`share image ${width}x${total} chunks=${this.chunks.length} scale=${scale.toFixed(3)}`);
+      if (this.progress.cancelled) {
+        return;
+      }
+      this.progress.stage = STAGE_SAVE;
+      const context = AbilityContextHolder.context;
+      if (context !== undefined) {
+        await ShareAsImage.share(context, big, this.cardTitle);
+      }
+    } finally {
+      for (const part of parts) {
+        try {
+          part.release();
+        } catch (_err) {
+        }
+      }
+      if (big !== null) {
+        try {
+          big.release();
+        } catch (_err) {
+        }
+      }
     }
-    this.progress.stage = STAGE_STITCH;
-    const firstInfo: image.ImageInfo = await parts[0].getImageInfo();
-    const width: number = firstInfo.size.width;
-    const big: image.PixelMap = image.createPixelMapSync({
-      size: { width: width, height: total },
-      pixelFormat: image.PixelMapFormat.RGBA_8888,
-      editable: true
-    });
-    const canvas: drawing.Canvas = new drawing.Canvas(big);
-    let y: number = 0;
-    for (const part of parts) {
-      const info: image.ImageInfo = await part.getImageInfo();
-      canvas.drawImage(part, 0, y);
-      y += info.size.height;
-      part.release();
-    }
-    LOG.info(`share image ${width}x${total} chunks=${this.chunks.length} scale=${scale.toFixed(3)}`);
-    if (this.progress.cancelled) {
-      big.release();
-      return;
-    }
-    this.progress.stage = STAGE_SAVE;
-    const context = AbilityContextHolder.context;
-    if (context !== undefined) {
-      await ShareAsImage.share(context, big, this.cardTitle);
-    }
-    big.release();
   }
 
   build() {

@@ -513,6 +513,10 @@
       "value": "笔记过大，暂不支持生成分享长图"
     },
     {
+      "name": "share_empty_note",
+      "value": "笔记内容为空，无法生成分享图片"
+    },
+    {
       "name": "share_generating",
       "value": "正在生成分享图片，请稍候"
     },
