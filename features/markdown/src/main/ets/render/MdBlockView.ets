@@ -290,10 +290,12 @@ export struct MdBlockView {
   listItemView(item: MdListItem, depth: number) {
     Column() {
       Row() {
-        Text(this.bulletText(item))
-          .fontSize(this.fontSize)
-          .fontColor($r('app.color.md_text_secondary'))
-          .width(24)
+        if (!item.isTask) {
+          Text(this.bulletText(item))
+            .fontSize(this.fontSize)
+            .fontColor($r('app.color.md_text_secondary'))
+            .width(24)
+        }
         if (item.isTask) {
           SymbolGlyph(item.checked ? $r('sys.symbol.checkmark_circle') : $r('sys.symbol.circle'))
             .fontSize(20)
