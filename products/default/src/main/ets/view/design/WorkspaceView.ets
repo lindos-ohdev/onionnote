@@ -1,9 +1,8 @@
 import { SymbolGlyphModifier } from '@kit.ArkUI';
-import { picker } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { MdBlock, MdBlockType, MdPropType, OutlineEntry, VaultInfo } from '@ohos/domain';
 import { VaultPath } from '@ohos/vault';
-import { DesignMotion, FileTreeView, Logger } from '@ohos/common';
+import { DesignMotion, FileTreeView, Logger, MoreDotsIcon } from '@ohos/common';
 import { MdDocumentView, MdDocumentViewController, MdInlineFlattener } from '@ohos/markdown';
 import { AppCommand } from '../../viewmodel/AppCommand';
 import { SearchViewModel } from '../../viewmodel/SearchViewModel';
@@ -22,8 +21,8 @@ import { RecentNotesPanel } from './RecentNotesPanel';
 import { SearchOverlay } from './SearchOverlay';
 import { TrashSheet } from './TrashSheet';
 import { ImagePreviewOverlay } from './ImagePreviewOverlay';
-import { confirmTrashFolderAction, confirmTrashNoteAction, noteTitleFromPath, saveNoteAsAction, shareNoteAction,
-  ThreeDotsIcon } from './NoteActionHelper';
+import { computeContextMenuPosition, confirmTrashFolderAction, confirmTrashNoteAction, ContextMenuPosition,
+  exportVaultAction, importVaultAction, noteTitleFromPath, saveNoteAsAction, shareNoteAction } from './NoteActionHelper';
 
 const LOG: Logger = new Logger('WorkspaceView');
 
@@ -62,8 +61,6 @@ export struct WorkspaceView {
   @Event onEditorKeyboardMode: (active: boolean) => void = (active: boolean): void => {};
   @Event onOpenTag: (tag: string) => void = (tag: string): void => {};
   @Event onNoteMutated: () => void = (): void => {};
-  /** 无仓库引导：打开 WebDAV 同步设置。 */
-  @Event onRequestSync: () => void = (): void => {};
   /** 外部 Markdown 只读预览：导入当前仓库（editAfter 表示导入后进入编辑态）。 */
   @Event onRequestImportExternal: (editAfter: boolean) => void = (_editAfter: boolean): void => {};
   /** 外部 Markdown 只读预览：关闭预览并恢复会话。 */
@@ -871,7 +868,11 @@ export struct WorkspaceView {
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .layoutWeight(1)
       Stack() {
-        ThreeDotsIcon(3.5, 3, $r('app.color.design_text_primary'), 0.85)
+        MoreDotsIcon({
+          iconSize: 18,
+          tintColor: $r('app.color.design_text_primary'),
+          iconOpacity: 0.85
+        })
       }
       .width(40)
       .height(40)
@@ -1154,29 +1155,11 @@ export struct WorkspaceView {
     }
     this.treeMenuPath = path;
     this.treeMenuIsDir = isDir;
-    // 与 DesignIndex.openItemMenu 相同的钳制与方向选择：目标位置保持在屏内，
-    // 防止菜单因空间不足被框架自动调整而丢弃 offset。锚点在根容器左上角，
-    // 锚点窗口位置 + 根容器尺寸 ≈ 工作台可视窗口边界。
-    const menuWidthVp = 152;
-    const menuFitVp = 356; // 7 项菜单实测约 331vp，留余量
-    const edgeMargin = 8;
-    const winLeft: number = this.treeMenuAnchorX;
-    const winTop: number = this.treeMenuAnchorY;
-    const winRight: number = winLeft + this.rootWidthVp;
-    const winBottom: number = winTop + this.rootHeightVp;
-    const maxX: number = Math.max(winLeft + edgeMargin, winRight - menuWidthVp - edgeMargin);
-    const clampedX: number = Math.min(Math.max(x, winLeft + edgeMargin), maxX);
-    if (winBottom - y - edgeMargin >= menuFitVp) {
-      this.treeMenuPlace = Placement.BottomLeft;
-    } else if (y - winTop >= menuFitVp + edgeMargin) {
-      this.treeMenuPlace = Placement.TopLeft;
-    } else {
-      this.treeMenuPlace = Placement.BottomLeft; // 极矮窗口兜底：配合下方 y 钳制
-    }
-    const maxBottomY: number = Math.max(winTop + edgeMargin, winBottom - menuFitVp - edgeMargin);
-    const clampedY: number = Math.min(Math.max(y, winTop + edgeMargin), maxBottomY);
-    this.treeMenuX = clampedX;
-    this.treeMenuY = clampedY;
+    const pos: ContextMenuPosition = computeContextMenuPosition(
+      x, y, this.treeMenuAnchorX, this.treeMenuAnchorY, this.rootWidthVp, this.rootHeightVp);
+    this.treeMenuPlace = pos.placement;
+    this.treeMenuX = pos.x;
+    this.treeMenuY = pos.y;
     this.treeMenuVisible = true;
   }
 
@@ -1858,47 +1841,20 @@ export struct WorkspaceView {
 
   /** 导入 zip 仓库。 */
   private async importVault(): Promise<void> {
-    const context = this.getUIContext().getHostContext();
-    if (context === undefined) {
-      return;
-    }
-    try {
-      const documentPicker = new picker.DocumentViewPicker(context);
-      const options = new picker.DocumentSelectOptions();
-      options.maxSelectNumber = 1;
-      const uris: string[] = await documentPicker.select(options);
-      if (uris.length === 0) {
-        return;
-      }
-      await this.vm.importVault(uris[0], 'imported');
+    const imported: boolean = await importVaultAction(this.getUIContext(), this.vm,
+      (msg: ResourceStr): void => {
+        this.toast(msg);
+      });
+    if (imported) {
       this.onNoteMutated();
-    } catch (error) {
-      const err = error as BusinessError;
-      LOG.error(`import vault failed, code=${err.code}, message=${err.message}`);
-      this.toast($r('app.string.msg_import_failed'));
     }
   }
 
   /** 导出仓库为 zip。 */
   private async exportVault(vault: VaultInfo): Promise<void> {
-    const context = this.getUIContext().getHostContext();
-    if (context === undefined) {
-      return;
-    }
-    try {
-      const documentPicker = new picker.DocumentViewPicker(context);
-      const options = new picker.DocumentSaveOptions();
-      options.newFileNames = [`${vault.name}.zip`];
-      const uris: string[] = await documentPicker.save(options);
-      if (uris.length === 0) {
-        return;
-      }
-      await this.vm.exportVault(vault, uris[0]);
-    } catch (error) {
-      const err = error as BusinessError;
-      LOG.error(`export vault failed, code=${err.code}, message=${err.message}`);
-      this.toast($r('app.string.msg_export_failed'));
-    }
+    await exportVaultAction(this.getUIContext(), this.vm, vault, (msg: ResourceStr): void => {
+      this.toast(msg);
+    });
   }
 
   /** 轻提示（使用 UIContext 的 PromptAction，避免全局 promptAction 的弃用告警）。 */

@@ -1,38 +1,5 @@
 import { GraphData, GraphNode } from '@ohos/domain';
 
-/** 一次布局的结构统计（供图谱页展示洞见）。 */
-export class GraphLayoutStats {
-  /** 链接群簇数（≥2 篇互链的连通分量）。 */
-  clusters: number = 0;
-  /** 未链接笔记数（孤立节点）。 */
-  orphans: number = 0;
-  /** 最高连接度。 */
-  maxDegree: number = 0;
-  /** 最活跃笔记标题。 */
-  hubTitle: string = '';
-
-  /** 超宽标签截断（二分搜索最大可容纳字符数，追加省略号）。 */
-  public static clipLabel(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
-    if (text.length === 0) {
-      return text;
-    }
-    if (ctx.measureText(text).width <= maxWidth) {
-      return text;
-    }
-    let lo: number = 1;
-    let hi: number = text.length - 1;
-    while (lo < hi) {
-      const mid: number = Math.floor((lo + hi + 1) / 2);
-      if (ctx.measureText(text.substring(0, mid)).width + 10 <= maxWidth) {
-        lo = mid;
-      } else {
-        hi = mid - 1;
-      }
-    }
-    return `${text.substring(0, lo)}…`;
-  }
-}
-
 /**
  * 关系图谱布局（「星图」式分簇布局）。
  *
@@ -72,13 +39,11 @@ export class GraphLayout {
    * @param graph 图谱数据
    * @param width 画布宽（vp）
    * @param height 画布高（vp）
-   * @return 结构统计（群簇数 / 未链接数 / 枢纽）
    */
-  public static compute(graph: GraphData, width: number, height: number): GraphLayoutStats {
-    const stats: GraphLayoutStats = new GraphLayoutStats();
+  public static compute(graph: GraphData, width: number, height: number): void {
     const count: number = graph.nodes.length;
     if (count === 0 || width <= 0 || height <= 0) {
-      return stats;
+      return;
     }
     const nodes: GraphNode[] = graph.nodes;
 
@@ -101,12 +66,6 @@ export class GraphLayout {
       edgeTo.push(b);
       degree[a] += 1;
       degree[b] += 1;
-    }
-    for (let i = 0; i < count; i++) {
-      if (degree[i] > stats.maxDegree) {
-        stats.maxDegree = degree[i];
-        stats.hubTitle = nodes[i].title;
-      }
     }
     // 节点半径：基础 + 枢纽加成（连接越多越显眼）
     const huge: boolean = count > 400;
@@ -152,9 +111,6 @@ export class GraphLayout {
         orphans.push(members[0]);
       }
     });
-    stats.clusters = components.length;
-    stats.orphans = orphans.length;
-
     // 孤立笔记收纳到底部「未链接」网格区（零模拟成本）
     let clusterBottom: number = height;
     if (orphans.length > 0) {
@@ -212,7 +168,6 @@ export class GraphLayout {
       node.x = Math.max(node.radius + 2, Math.min(width - node.radius - 2, node.x));
       node.y = Math.max(node.radius + 2, Math.min(height - node.radius - 2, node.y));
     }
-    return stats;
   }
 
   /** Union-Find 查根（迭代式路径压缩）。 */

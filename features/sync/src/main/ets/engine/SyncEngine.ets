@@ -130,10 +130,6 @@ export class SyncEngine {
   /** 规划阶段已预载到沙箱临时目录的冲突二进制路径：plan 未成形就抛异常时兜底清理。 */
   private preloadedTempPaths: string[] = [];
 
-  public getStatus(): SyncStatus {
-    return this.status;
-  }
-
   public getConflicts(): SyncConflict[] {
     return this.conflicts;
   }

@@ -19,6 +19,19 @@
 
 ## 进行中
 
+### [2026-12-19] 全仓历史包袱清理与跨页重复逻辑收敛
+- 状态：已完成
+- 目标：基于 Git 全史与认知成本审计，安全移除已废弃的模板遗留、零引用公共 API、未清除的死方法/死绑定与三点图标兼容壳，并收敛 3 处重复的 zip 导入/导出与 2 处重复的 `ContextMenu` 锚点定位逻辑。
+- 范围：`common/src/main/ets/constants/CommonConstants.ets`（整文件删除）、`features/vault`（`VaultManager`、`PropDao`、`IndexPipeline`）、`features/sync`（`SyncEngine`）、`products/default`（`GraphLayout`、`VaultViewModel`、`NoteActionHelper`、`DesignIndex`、`WorkspaceView`、`EditorPane`、`VaultManagerSheet`）。**不做**：破坏未完成的工作区分享长图改动（`NoteShareCard`/`ShareAsImage`/`ShareNoteAction`/`string.json`）、不删除仍在护航旧版升级用户的兼容性迁移（`DbHelper.migrate`、`FileHistory.encodePathLegacy`、`SyncViewModel.migrateLegacyIfNeeded`、`readLegacyBookmarkPref`、`.mysidian/*` 只读回退、`VaultPath.dailyNoteCandidates`）。
+- 方案要点：1) 移除零引用死代码与危险遗留（`CommonConstants`、`VaultManager.deleteNote`/`getVaultsRoot`、`PropDao.ofNote`、`IndexPipeline.reindexVault`、`SyncEngine.getStatus`、`GraphLayoutStats`/`clipLabel`、`VaultViewModel.selectedNoteName`/`listSubFolders`/`onTagSelected`、`DesignIndex.filesCollapsed`/`tint*Of`、`WorkspaceView.onRequestSync`）；2) 去壳并直调 `@ohos/common` `MoreDotsIcon`，移除 `NoteActionHelper.ThreeDotsIcon`；3) 在 `NoteActionHelper` 抽出 `computeContextMenuPosition` 与 `importVaultAction`/`exportVaultAction` 消除 2x/3x 跨文件拷贝。
+- 分步清单：
+  - [x] 完成 Git 全史演进与全仓引用审计
+  - [x] 清理死代码与历史模板遗留（`CommonConstants`、死 API、死 `@Local`/`@Event`/包装器）
+  - [x] 合并 `ThreeDotsIcon` → `MoreDotsIcon`、抽出 `computeContextMenuPosition` 与 `importVaultAction`/`exportVaultAction`
+  - [x] `devecocli check arkts` + `devecocli build` + 四模块单测 + `audit-guard` + `DEVELOPMENT.md` 补记
+- 风险与回滚：不触碰当前工作区未提交的分享长图 WIP；所有待删符号均经全仓（含单测）`git grep` 校验零外部引用；回滚点 = `c7adfc9`。
+- 最新进度：2026-12-19 已完成全部清理与收敛验证：`devecocli check arkts` 11 文件 0 错误，`devecocli build` SUCCESS，四模块 220 项单测全绿（common 1 / markdown 100 / vault 36 / default 83），`BuildProfile.ets` 已还原。
+
 ### [2026-12-14] 编辑器顶栏状态栏割裂与双层模糊消融根治（EditorPane）
 - 状态：已完成
 - 目标：消除编辑态/外链预览态顶栏出现突兀白色横条、底边线及圆形玻璃按钮轮廓消融的问题，并统一阅读态滚动遮罩与画布/状态栏色彩连续性。
@@ -85,9 +98,9 @@
 - 风险与回滚：已还原 `BuildProfile.ets`；工作区干净；回滚点 = 9403b62。
 - 最新进度：2026-12-14 全部完成，Release https://github.com/lindos-ohdev/onionnote/releases/tag/v1.6.4 资产已上传。
 
-### [2026-12-14] 分享长图管线加固（进度反馈 + 大小熔断 + 像素高度封顶分块）
-- 状态：待开工（用户已确认另立任务实施）
-- 目标：消除分享长图管线 3 处 UI 线程阻塞点与 1 处静默失败边界（红线 16 的首个落地对象）：大笔记分享不冻结 UI、超长内容不静默失败、用户有进度反馈。
+### [2026-12-14] 分享长图管线加固（进度反馈 + 大小熔断 + 像素高度封顶分块 + 超长高图字迹模糊根治）
+- 状态：进行中
+- 目标：消除分享长图管线 3 处 UI 线程阻塞点与 1 处静默失败边界（红线 16 的首个落地对象）：大笔记分享不冻结 UI、超长内容不静默失败、用户有进度反馈；并根治超长拼接后整体等比缩小导致的字迹模糊（`scale = 8000/total` 全局降采样，1120px 宽文字发虚）。
 - 范围：`ShareNoteAction`（readTextSync）、`NoteShareCard`（MarkdownParser.parse 同步、renderChunks 串行无进度、固定 6 块/段未按像素封顶）、可选 `ShareAsImage`。**不做**：分享卡片视觉改版、WebDAV/导出管线。
 - 方案要点（对照 DEVELOPMENT.md 解析基线与 faqs-arkui-481 纹理上限 8192px）：
   1. IO/解析移出 UI 线程或加大小熔断：读取前按文件大小预估（基线 ~5ms/KB），超阈值（如 200KB≈1s）先弹确认或直接熔断提示；`readTextSync` 换 taskpool 异步。
@@ -95,12 +108,12 @@
   3. 进度反馈 + 失败显式提示：renderChunks 循环加进度浮层（N/M 块）与 catch 内 toast/AlertDialog（当前 catch 仅 LOG.error，用户点了没反应）。
   4. 内存峰值：8000px 上限 ≈36MB RGBA 缓冲，拼接前后及时 release（现状已部分做，复查）。
 - 分步清单：
-  - [ ] 1：大小熔断 + IO 异步化（taskpool）
-  - [ ] 2：像素高度封顶分块（替换固定 6 块/段）
-  - [ ] 3：进度浮层 + 失败显式提示
-  - [ ] 4：三端冒烟（含超长笔记真机，红线 12：模拟器 IME/Unicode 盲区）+ audit-guard + 文档补记
-- 风险与回滚：taskpool 传输大字符串有序列化成本，需实测（超长笔记 fallback：熔断不异步）；进度浮层禁止手写全屏 Stack（红线 5，用系统组件）；回滚点 = 05a49b8。
-- 最新进度：2026-12-14 立项（源自第三轮复盘发现），未开工。
+  - [x] 1：大小熔断（`MAX_SHARE_CHARS=300000`）+ IO 异步化（`readTextSync`→`fileIo.readText`）
+  - [x] 2：像素高度封顶分块（超 `3000px` 递归二分）+ `2x` 渲染密度根治字迹模糊（仅超 `6000px` 降采样并提示，JPEG quality `70→88`）
+  - [x] 3：进度弹窗（`openCustomDialog` 系统组件 + 取消中断）+ 失败显式 toast
+  - [ ] 4：三端模拟器/真机冒烟（进度弹窗、超长笔记分块与降采样、蒙层取消中断）
+- 风险与回滚：2x 渲染内存翻倍（2240×6000×4B ≈ 50MB 封顶，旧值 36MB）；进度弹窗用 openCustomDialog 系统组件（红线 5）；回滚点 = HEAD。
+- 最新进度：2026-12-20 代码已落地并通过 `check arkts` / `build` / 单测并入主干提交；尚待三端装机实测（步骤 4）收尾。
 
 ### [2026-12-14] 第三轮复盘：12-12 后提交/近 5 日返工根因 + 05a49b8 凌晨提交重验状态确认
 - 状态：已完成

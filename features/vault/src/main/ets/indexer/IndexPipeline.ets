@@ -63,20 +63,6 @@ export class IndexPipeline {
     await store.executeSql('INSERT INTO note_fts (rowid, title, terms) VALUES (?, ?, ?)', insertArgs);
   }
 
-  /** 重建整个仓库的索引。 */
-  public static async reindexVault(context: common.Context, vaultId: number,
-    documents: Map<string, MdDocument>): Promise<void> {
-    const notes: NoteRow[] = await NoteDao.listByVault(context, vaultId);
-    const resolver: Map<string, string> = IndexPipeline.buildResolverFromNotes(notes);
-    for (const note of notes) {
-      const document: MdDocument | undefined = documents.get(note.path);
-      if (document === undefined) {
-        continue;
-      }
-      await IndexPipeline.indexNote(context, note, document, resolver);
-    }
-  }
-
   /** 构建「文件名 → 相对路径」的解析表。 */
   private static async buildResolver(context: common.Context, vaultId: number):
     Promise<Map<string, string>> {

@@ -30,23 +30,6 @@ export class PropDao {
     }
   }
 
-  /** 查询一篇笔记的属性。 */
-  public static async ofNote(context: common.Context, noteId: number): Promise<MdProperty[]> {
-    const store = await DbHelper.getStore();
-    const args: Array<relationalStore.ValueType> = [noteId];
-    const result = await store.querySql(
-      'SELECT prop_key, prop_value, vtype FROM prop WHERE note_id = ? ORDER BY prop_key ASC', args);
-    const properties: MdProperty[] = [];
-    if (result.goToFirstRow()) {
-      do {
-        properties.push(PropDao.parseRow(
-          result.getString(0), result.getString(1), result.getString(2)));
-      } while (result.goToNextRow());
-    }
-    result.close();
-    return properties;
-  }
-
   /** 批量查询指定仓库下每篇笔记的 frontmatter 属性（noteId -> properties）。 */
   public static async propsByVault(context: common.Context,
     vaultId: number): Promise<Map<number, MdProperty[]>> {

@@ -1,9 +1,11 @@
 import { UIContext } from '@kit.ArkUI';
+import { picker } from '@kit.CoreFileKit';
 import { BusinessError, pasteboard } from '@kit.BasicServicesKit';
 import { HdsSnackBar, SnackBarIconOptions, SnackBarMessageOptions,
   SnackBarOperationOptions, SnackBarOperationType } from '@kit.UIDesignKit';
+import { VaultInfo } from '@ohos/domain';
 import { TrashMoveRecord } from '@ohos/vault';
-import { Logger, MoreDotsIcon } from '@ohos/common';
+import { Logger } from '@ohos/common';
 import { noteTitleFromPath } from '../../viewmodel/EditorTextUtils';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
 
@@ -52,17 +54,87 @@ export class ItemLongPressModifier implements GestureModifier {
   }
 }
 
-/** 通用三点「更多操作」图标：统一走单节点矢量 SVG >= 16vp，避免微粒 Circle 与 sys.symbol.more 四宫格混淆。 */
-@Builder
-export function ThreeDotsIcon(dotSize: number, _gap: number, color: Resource, iconOpacity: number) {
-  MoreDotsIcon({
-    iconSize: dotSize >= 3.4 ? 18 : 16,
-    tintColor: color,
-    iconOpacity: iconOpacity
-  })
+export { noteTitleFromPath } from '../../viewmodel/EditorTextUtils';
+
+/** 系统 ContextMenu 锚点钳制坐标与展开方向（防止贴边触发框架 auto-adjust 丢弃 offset）。 */
+export class ContextMenuPosition {
+  x: number = 0;
+  y: number = 0;
+  placement: Placement = Placement.BottomLeft;
 }
 
-export { noteTitleFromPath } from '../../viewmodel/EditorTextUtils';
+/** 计算系统 ContextMenu 钳制位置（首页与工作台侧栏条目菜单共用）。 */
+export function computeContextMenuPosition(x: number, y: number, winLeft: number, winTop: number,
+  winWidth: number, winHeight: number): ContextMenuPosition {
+  const menuWidthVp = 152;
+  const menuFitVp = 356; // 7 项菜单实测约 331vp，留余量
+  const edgeMargin = 8;
+  const winRight: number = winLeft + winWidth;
+  const winBottom: number = winTop + winHeight;
+  const maxX: number = Math.max(winLeft + edgeMargin, winRight - menuWidthVp - edgeMargin);
+  const clampedX: number = Math.min(Math.max(x, winLeft + edgeMargin), maxX);
+  let placement: Placement = Placement.BottomLeft;
+  if (winBottom - y - edgeMargin >= menuFitVp) {
+    placement = Placement.BottomLeft;
+  } else if (y - winTop >= menuFitVp + edgeMargin) {
+    placement = Placement.TopLeft;
+  }
+  const maxBottomY: number = Math.max(winTop + edgeMargin, winBottom - menuFitVp - edgeMargin);
+  const clampedY: number = Math.min(Math.max(y, winTop + edgeMargin), maxBottomY);
+  const pos: ContextMenuPosition = new ContextMenuPosition();
+  pos.x = clampedX;
+  pos.y = clampedY;
+  pos.placement = placement;
+  return pos;
+}
+
+/** 通过系统文件选择器导入 zip 仓库（首页 / 工作台 / 仓库管理共用）。 */
+export async function importVaultAction(ui: UIContext, vm: VaultViewModel,
+  onError: (msg: ResourceStr) => void): Promise<boolean> {
+  const context = ui.getHostContext();
+  if (context === undefined) {
+    return false;
+  }
+  try {
+    const documentPicker = new picker.DocumentViewPicker(context);
+    const options = new picker.DocumentSelectOptions();
+    options.maxSelectNumber = 1;
+    const uris: string[] = await documentPicker.select(options);
+    if (uris.length === 0) {
+      return false;
+    }
+    await vm.importVault(uris[0], 'imported');
+    return true;
+  } catch (error) {
+    const err = error as BusinessError;
+    LOG.error(`import vault failed, code=${err.code}, message=${err.message}`);
+    onError($r('app.string.msg_import_failed'));
+    return false;
+  }
+}
+
+/** 通过系统保存选择器导出指定仓库为 zip（工作台 / 仓库管理共用）。 */
+export async function exportVaultAction(ui: UIContext, vm: VaultViewModel, vault: VaultInfo,
+  onError: (msg: ResourceStr) => void): Promise<void> {
+  const context = ui.getHostContext();
+  if (context === undefined) {
+    return;
+  }
+  try {
+    const documentPicker = new picker.DocumentViewPicker(context);
+    const options = new picker.DocumentSaveOptions();
+    options.newFileNames = [`${vault.name}.zip`];
+    const uris: string[] = await documentPicker.save(options);
+    if (uris.length === 0) {
+      return;
+    }
+    await vm.exportVault(vault, uris[0]);
+  } catch (error) {
+    const err = error as BusinessError;
+    LOG.error(`export vault failed, code=${err.code}, message=${err.message}`);
+    onError($r('app.string.msg_export_failed'));
+  }
+}
 
 /** 通过系统分享面板把笔记分享为 Markdown 文件（微信/华为分享等）；失败轻提示（首页与工作台共用）。 */
 export function shareNoteAction(vm: VaultViewModel, path: string,

@@ -42,11 +42,6 @@ export class VaultManager {
     return manager;
   }
 
-  /** 仓库根目录。 */
-  public getVaultsRoot(): string {
-    return this.vaultsRoot;
-  }
-
   /** 查询全部仓库。 */
   public async listVaults(): Promise<VaultInfo[]> {
     const vaults: VaultInfo[] = await VaultDao.list(this.context);
@@ -416,16 +411,6 @@ export class VaultManager {
       }
       throw error as Error;
     }
-    await VaultDao.touch(this.context, vault.id);
-  }
-
-  /** 删除笔记文件。 */
-  public async deleteNote(vault: VaultInfo, relativePath: string): Promise<void> {
-    const absolute: string = VaultPath.absolute(vault.rootPath, relativePath);
-    if (fileIo.accessSync(absolute)) {
-      fileIo.unlinkSync(absolute);
-    }
-    this.removeStaleTempFile(absolute);
     await VaultDao.touch(this.context, vault.id);
   }
 

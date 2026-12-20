@@ -39,16 +39,18 @@ import {
   HomeTimelineNoteRow
 } from '../view/design/HomeNoteCards';
 import {
+  computeContextMenuPosition,
   confirmTrashFolderAction,
   confirmTrashNoteAction,
+  ContextMenuPosition,
+  importVaultAction,
   ItemLongPressModifier,
   noteTintBg,
   noteTintFg,
   noteTintPill,
   noteTitleFromPath as resolveNoteTitle,
   saveNoteAsAction,
-  shareNoteAction,
-  ThreeDotsIcon
+  shareNoteAction
 } from '../view/design/NoteActionHelper';
 import { WorkspaceView, WorkspaceBackSignal } from '../view/design/WorkspaceView';
 import { OnboardView } from '../view/design/OnboardView';
@@ -194,7 +196,6 @@ struct DesignIndex {
   @Local leftInset: number = 0;            // 左侧避让宽度（横屏摄像头挖孔等，vp）
   @Local rightInset: number = 0;           // 右侧避让宽度（横屏摄像头挖孔等，vp）
   @Local decorAvoidWidthVp: number = 0;    // PC 三键区避让宽度（vp，0=无装饰窗口无需避让）
-  @Local filesCollapsed: boolean = false;  // 文件页：目录区收起
   @Local filesSegment: number = 0;         // 文件页子页签：0 笔记 / 1 收藏
   @Local currentFolderPath: string = '';   // 文件页：当前抽屉选中的文件夹路径（'' 为全部笔记）
   @Local filesViewMode: number = 0;        // 文件页视图模式：0 素雅列表 / 1 时间线流 / 2 书架宫格
@@ -1062,9 +1063,6 @@ struct DesignIndex {
           onNoteMutated: (): void => {
             this.syncNowIfAuto();
           },
-          onRequestSync: (): void => {
-            this.showSyncPanel = true;
-          },
           onRequestImportExternal: (editAfter: boolean): void => {
             this.handleImportExternalRequest(editAfter);
           },
@@ -1450,14 +1448,14 @@ struct DesignIndex {
       Stack() {
         SymbolGlyph($r('sys.symbol.folder'))
           .fontSize(15)
-          .fontColor([this.tintFgOf(folder.path)])
+          .fontColor([noteTintFg(folder.path)])
           .width(16)
           .height(16)
       }
       .width(28)
       .height(28)
       .borderRadius(8)
-      .backgroundColor(this.tintPillOf(folder.path))
+      .backgroundColor(noteTintPill(folder.path))
 
       Text(folder.name)
         .fontSize(14.5)
@@ -1471,20 +1469,20 @@ struct DesignIndex {
       Text(`${folder.noteCount + folder.attachmentCount}`)
         .fontSize(12)
         .fontColor(this.filesSegment === 0 && this.currentFolderPath === folder.path ?
-          this.tintFgOf(folder.path) : $r('app.color.design_text_secondary'))
+          noteTintFg(folder.path) : $r('app.color.design_text_secondary'))
 
-      this.itemMoreButton(folder.path, true, this.tintFgOf(folder.path), true)
+      this.itemMoreButton(folder.path, true, noteTintFg(folder.path), true)
     }
     .width('100%')
     .height(44)
     .padding({ left: 6 + folder.depth * 14, right: 6 })
     .borderRadius(12)
     .backgroundColor(this.filesSegment === 0 && this.currentFolderPath === folder.path ?
-      this.tintBgOf(folder.path) : Color.Transparent)
+      noteTintBg(folder.path) : Color.Transparent)
     .border({
       width: 0.8,
       color: this.filesSegment === 0 && this.currentFolderPath === folder.path ?
-        this.tintPillOf(folder.path) : Color.Transparent
+        noteTintPill(folder.path) : Color.Transparent
     })
     .alignItems(VerticalAlign.Center)
     .gestureModifier(this.longPressFor(folder.path, true))
@@ -1962,25 +1960,25 @@ struct DesignIndex {
         Row({ space: 5 }) {
           SymbolGlyph($r('sys.symbol.folder'))
             .fontSize(13)
-            .fontColor([this.tintFgOf(this.currentFolderPath)])
+            .fontColor([noteTintFg(this.currentFolderPath)])
             .width(14)
             .height(14)
           Text(this.folderLeafName(this.currentFolderPath))
             .fontSize(11.5)
             .fontWeight(FontWeight.Medium)
-            .fontColor(this.tintFgOf(this.currentFolderPath))
+            .fontColor(noteTintFg(this.currentFolderPath))
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .flexShrink(1)
           SymbolGlyph($r('sys.symbol.xmark'))
             .fontSize(12)
-            .fontColor([this.tintFgOf(this.currentFolderPath)])
+            .fontColor([noteTintFg(this.currentFolderPath)])
             .width(14)
             .height(14)
         }
         .padding({ left: 9, right: 8, top: 4, bottom: 4 })
         .borderRadius(12)
-        .backgroundColor(this.tintPillOf(this.currentFolderPath))
+        .backgroundColor(noteTintPill(this.currentFolderPath))
         .constraintSize({ maxWidth: '100%' })
         .margin({ right: 8, top: 2, bottom: 2 })
         .onClick(() => {
@@ -2568,18 +2566,6 @@ struct DesignIndex {
     return slash >= 0 ? folderPath.substring(slash + 1) : folderPath;
   }
 
-  private tintBgOf(path: string): Resource {
-    return noteTintBg(path);
-  }
-
-  private tintPillOf(path: string): Resource {
-    return noteTintPill(path);
-  }
-
-  private tintFgOf(path: string): Resource {
-    return noteTintFg(path);
-  }
-
   /** 搜索页标签排序切换胶囊（按数量从多到少 / 按名称）。 */
   @Builder
   tagSortPill(mode: number, label: Resource) {
@@ -2626,7 +2612,7 @@ struct DesignIndex {
     Row({ space: 6 }) {
       SymbolGlyph($r('sys.symbol.doc_text'))
         .fontSize(14)
-        .fontColor([this.tintFgOf(item.path)])
+        .fontColor([noteTintFg(item.path)])
         .width(16)
         .height(16)
       Text(item.name)
@@ -2640,16 +2626,16 @@ struct DesignIndex {
         Text(item.ext)
           .fontSize(10)
           .fontWeight(FontWeight.Bold)
-          .fontColor(this.tintFgOf(item.path))
+          .fontColor(noteTintFg(item.path))
           .padding({ left: 5, right: 5, top: 1, bottom: 1 })
           .borderRadius(6)
-          .backgroundColor(this.tintPillOf(item.path))
+          .backgroundColor(noteTintPill(item.path))
       }
     }
     .padding({ left: 10, right: 10, top: 6, bottom: 6 })
     .borderRadius(12)
-    .backgroundColor(this.tintBgOf(item.path))
-    .border({ width: 0.8, color: this.tintPillOf(item.path) })
+    .backgroundColor(noteTintBg(item.path))
+    .border({ width: 0.8, color: noteTintPill(item.path) })
     .onClick(() => {
       this.handleCardTap(() => {
         this.openHomeAttachment(item);
@@ -2671,7 +2657,7 @@ struct DesignIndex {
         } else {
           SymbolGlyph($r('sys.symbol.doc_text'))
             .fontSize(18)
-            .fontColor([this.tintFgOf(item.path)])
+            .fontColor([noteTintFg(item.path)])
             .width(20)
             .height(20)
         }
@@ -2679,7 +2665,7 @@ struct DesignIndex {
       .width(38)
       .height(42)
       .borderRadius(11)
-      .backgroundColor(this.tintPillOf(item.path))
+      .backgroundColor(noteTintPill(item.path))
 
       Column({ space: 5 }) {
         Text(item.name)
@@ -2694,10 +2680,10 @@ struct DesignIndex {
             Text(item.ext)
               .fontSize(11)
               .fontWeight(FontWeight.Medium)
-              .fontColor(this.tintFgOf(item.path))
+              .fontColor(noteTintFg(item.path))
               .padding({ left: 7, right: 7, top: 2, bottom: 2 })
               .borderRadius(7)
-              .backgroundColor(this.tintPillOf(item.path))
+              .backgroundColor(noteTintPill(item.path))
               .maxLines(1)
           }
           Text(item.path)
@@ -2716,8 +2702,8 @@ struct DesignIndex {
     .width('100%')
     .padding({ left: 12, right: 12, top: 12, bottom: 12 })
     .borderRadius(16)
-    .backgroundColor(this.tintBgOf(item.path))
-    .border({ width: 0.8, color: this.tintPillOf(item.path) })
+    .backgroundColor(noteTintBg(item.path))
+    .border({ width: 0.8, color: noteTintPill(item.path) })
     .onClick(() => {
       this.handleCardTap(() => {
         this.openHomeAttachment(item);
@@ -2729,7 +2715,11 @@ struct DesignIndex {
   @Builder
   itemMoreButton(path: string, isDir: boolean, tintColor: Resource, compact: boolean) {
     Stack() {
-      ThreeDotsIcon(compact ? 2.6 : 3.2, compact ? 2.2 : 2.8, tintColor, 0.78)
+      MoreDotsIcon({
+        iconSize: 16,
+        tintColor: tintColor,
+        iconOpacity: 0.78
+      })
     }
     .width(compact ? 26 : 34)
     .height(compact ? 24 : 34)
@@ -4483,25 +4473,11 @@ struct DesignIndex {
     }
     this.homeMenuIsDir = isDir;
     this.homeMenuPath = path;
-    // 横向钳制：144vp 宽菜单不越右缘，避免水平方向的自动调整使 offset 失效。
-    const menuWidthVp = 152;
-    const menuFitVp = 356; // 7 项菜单实测约 331vp，留余量
-    const edgeMargin = 8;
-    const maxX: number = Math.max(edgeMargin, this.screenWidthVp - menuWidthVp - edgeMargin);
-    const clampedX: number = Math.min(Math.max(x, edgeMargin), maxX);
-    // 纵向：触发点下方放得下则向下展开，否则向上展开；两方向都保证目标在屏内，
-    // 防止菜单因空间不足被框架自动调整而丢弃 offset。
-    if (this.screenHeightVp - y - edgeMargin >= menuFitVp) {
-      this.homeMenuPlace = Placement.BottomLeft;
-    } else if (y >= menuFitVp + edgeMargin) {
-      this.homeMenuPlace = Placement.TopLeft;
-    } else {
-      this.homeMenuPlace = Placement.BottomLeft; // 极矮窗口兜底：配合下方 y 钳制
-    }
-    const maxBottomY: number = Math.max(edgeMargin, this.screenHeightVp - menuFitVp - edgeMargin);
-    const clampedY: number = Math.min(Math.max(y, edgeMargin), maxBottomY);
-    this.homeMenuX = clampedX;
-    this.homeMenuY = clampedY;
+    const pos: ContextMenuPosition = computeContextMenuPosition(
+      x, y, 0, 0, this.screenWidthVp, this.screenHeightVp);
+    this.homeMenuPlace = pos.placement;
+    this.homeMenuX = pos.x;
+    this.homeMenuY = pos.y;
     this.homeMenuVisible = true;
   }
 
@@ -4718,25 +4694,13 @@ struct DesignIndex {
 
   /** 从首页 / 零仓库引导页导入 zip 仓库，导入完成后刷新主页与宽屏分栏。 */
   private async importVaultFromHome(): Promise<void> {
-    const context = this.getUIContext().getHostContext();
-    if (context === undefined) {
-      return;
-    }
-    try {
-      const documentPicker = new picker.DocumentViewPicker(context);
-      const options = new picker.DocumentSelectOptions();
-      options.maxSelectNumber = 1;
-      const uris: string[] = await documentPicker.select(options);
-      if (uris.length === 0) {
-        return;
-      }
-      await this.vm.importVault(uris[0], 'imported');
+    const imported: boolean = await importVaultAction(this.getUIContext(), this.vm,
+      (msg: ResourceStr): void => {
+        this.toast(msg);
+      });
+    if (imported) {
       this.ensureSplitWorkspace();
       this.refreshDerivedViews();
-    } catch (error) {
-      const err = error as BusinessError;
-      LOG.error(`import vault from home failed, code=${err.code}, message=${err.message}`);
-      this.toast($r('app.string.msg_import_failed'));
     }
   }
 

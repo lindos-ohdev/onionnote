@@ -3,7 +3,7 @@ import { picker } from '@kit.CoreFileKit';
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { DataViewResult, DataViewTask, SyncFileFilter } from '@ohos/domain';
-import { EmptyState, DesignMotion, Logger } from '@ohos/common';
+import { EmptyState, DesignMotion, Logger, MoreDotsIcon } from '@ohos/common';
 import { TemplateRenderResult, VaultManager } from '@ohos/vault';
 import { MdDocumentView, MdDocumentViewController, WysiwygCodec } from '@ohos/markdown';
 import { CompletionCandidate, EditorTextUtils, ListContinuation } from '../../viewmodel/EditorTextUtils';
@@ -13,7 +13,7 @@ import { ShareNoteAction } from '../../viewmodel/ShareNoteAction';
 import { CompletionPopup } from './CompletionPopup';
 import { EditorToolbar } from './EditorToolbar';
 import { FindReplaceBar } from './FindReplaceBar';
-import { ThreeDotsIcon, copyNoteAction } from './NoteActionHelper';
+import { copyNoteAction } from './NoteActionHelper';
 import { FindReplaceUtils } from '../../viewmodel/FindReplaceUtils';
 import { SourceFormatActions, SourceTextEdit } from '../../viewmodel/SourceFormatActions';
 import { WysiwygCompletionQuery, WysiwygFormatState } from './WysiwygEditorEngine';
@@ -950,7 +950,7 @@ export struct EditorPane {
         })
         if (this.vm.selectedPath.length > 0) {
           Row() {
-            ThreeDotsIcon(3.2, 2.8, $r('app.color.design_text_primary'), 0.9)
+            MoreDotsIcon({ iconSize: 16, tintColor: $r('app.color.design_text_primary'), iconOpacity: 0.9 })
           }
           .width(36)
           .height(36)

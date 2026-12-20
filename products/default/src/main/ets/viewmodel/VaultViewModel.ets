@@ -2249,11 +2249,6 @@ export class VaultViewModel {
     return titles;
   }
 
-  /** 当前笔记的文件名（不含扩展名）。 */
-  public selectedNoteName(): string {
-    return VaultPath.basenameWithoutExt(this.selectedPath);
-  }
-
   /** 仓库内的目录列表（移动目标选择用）。 */
   public listDirs(): string[] {
     const dirs: string[] = [];
@@ -2528,29 +2523,6 @@ export class VaultViewModel {
         output.set(node.path, node.mtime);
       }
     }
-  }
-
-  /** 列出指定目录（'' 表示根目录）的直接子目录摘要（含子目录递归笔记数）。 */
-  public listSubFolders(parentPath: string): RootFolderSummary[] {
-    if (parentPath.length === 0) {
-      return this.rootFolders;
-    }
-    const targetNode: FileNode | null = this.findDirNode(this.tree, parentPath);
-    if (targetNode === null) {
-      return [];
-    }
-    const folders: RootFolderSummary[] = [];
-    for (const child of targetNode.children) {
-      if (!child.isDir) {
-        continue;
-      }
-      const summary: RootFolderSummary = new RootFolderSummary();
-      summary.name = child.name;
-      summary.path = child.path;
-      summary.noteCount = this.countMarkdownFilesUnder(`${child.path}/`);
-      folders.push(summary);
-    }
-    return folders;
   }
 
   /** 将当前仓库目录树按给定展开路径集合平铺为左侧抽屉目录列表。 */
@@ -2859,11 +2831,6 @@ export class VaultViewModel {
   /** 切换信息面板页签。 */
   public setInfoTab(index: number): void {
     this.infoTabIndex = index;
-  }
-
-  /** 打开标签检索（M4 接入搜索页）。 */
-  public onTagSelected(tag: string): void {
-    LOG.info(`tag selected: ${tag}`);
   }
 
   /** 在当前仓库根目录（或指定子目录）新建空笔记并打开。 */

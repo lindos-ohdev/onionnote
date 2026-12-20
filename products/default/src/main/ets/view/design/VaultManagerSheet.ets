@@ -1,10 +1,10 @@
-import { picker } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { VaultInfo } from '@ohos/domain';
 import { Logger } from '@ohos/common';
 import { SyncViewModel } from '../../viewmodel/SyncViewModel';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
 import { MissingVaultHelper } from '../../viewmodel/MissingVaultHelper';
+import { exportVaultAction, importVaultAction } from './NoteActionHelper';
 
 const LOG: Logger = new Logger('VaultManagerSheet');
 
@@ -256,46 +256,16 @@ export struct VaultManagerSheet {
 
   /** 导入 zip 仓库。 */
   private async importVault(): Promise<void> {
-    const context = this.getUIContext().getHostContext();
-    if (context === undefined) {
-      return;
-    }
-    try {
-      const documentPicker = new picker.DocumentViewPicker(context);
-      const options = new picker.DocumentSelectOptions();
-      options.maxSelectNumber = 1;
-      const uris: string[] = await documentPicker.select(options);
-      if (uris.length === 0) {
-        return;
-      }
-      await this.vm.importVault(uris[0], 'imported');
-    } catch (error) {
-      const err = error as BusinessError;
-      LOG.error(`import vault failed, code=${err.code}, message=${err.message}`);
-      this.toast($r('app.string.msg_import_failed'));
-    }
+    await importVaultAction(this.getUIContext(), this.vm, (msg: ResourceStr): void => {
+      this.toast(msg);
+    });
   }
 
   /** 导出仓库为 zip。 */
   private async exportVault(vault: VaultInfo): Promise<void> {
-    const context = this.getUIContext().getHostContext();
-    if (context === undefined) {
-      return;
-    }
-    try {
-      const documentPicker = new picker.DocumentViewPicker(context);
-      const options = new picker.DocumentSaveOptions();
-      options.newFileNames = [`${vault.name}.zip`];
-      const uris: string[] = await documentPicker.save(options);
-      if (uris.length === 0) {
-        return;
-      }
-      await this.vm.exportVault(vault, uris[0]);
-    } catch (error) {
-      const err = error as BusinessError;
-      LOG.error(`export vault failed, code=${err.code}, message=${err.message}`);
-      this.toast($r('app.string.msg_export_failed'));
-    }
+    await exportVaultAction(this.getUIContext(), this.vm, vault, (msg: ResourceStr): void => {
+      this.toast(msg);
+    });
   }
 
   /** 删除仓库二次确认。 */

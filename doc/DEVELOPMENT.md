@@ -1,6 +1,6 @@
 # 开发状态与设计决策
 
-> 最后更新：2026-12-15。本文档记录各里程碑的功能实现、关键设计决策、验证状态与已知问题，供后续开发（含 AI 协作）快速接续。
+> 最后更新：2026-12-20。本文档记录各里程碑的功能实现、关键设计决策、验证状态与已知问题，供后续开发（含 AI 协作）快速接续。
 
 ## 里程碑历史（git 提交）
 
@@ -17,6 +17,21 @@
 | v0.5.0 | **安全、性能与生产力增强**：Asset Store 密码硬件级加密、DB v4 同步哈希缓存、冲突处理中心、FTS5 自愈 + BM25 排序、未链接提及 RDB 化、页内查找替换、文件树节点操作菜单、图片全屏缩放预览、应用内主题切换 |
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
+
+## 近期变更（2026-12-20，分享长图管线加固：异步读取 + 大小熔断 + 2x 二分分块 + 进度弹窗）
+
+- **改动要点**（`ShareNoteAction` / `NoteShareCard` / `ShareAsImage` / `string.json`）：① `ShareNoteAction.run` 将 `fileIo.readTextSync` 改为异步 `fileIo.readText` 并在失败时通过 `ShareCardController.notifyError` 显式提示；② `NoteShareCard` 新增 30 万字符长度熔断（`MAX_SHARE_CHARS`）、`BASE_SCALE = 2`（2x 清晰度渲染）、单块像素高封顶 `MAX_CHUNK_HEIGHT = 3000`（超限按块数递归二分避开 8192px 纹理上限）与总高封顶 `MAX_TOTAL_HEIGHT = 6000`（仅超长笔记触发降采样并 toast 提示），并用系统 `openCustomDialog` 呈现 4 阶段进度弹窗且支持蒙层/返回取消；③ `ShareAsImage` JPEG 质量由 70 提至 88。
+- **验证与待办**：`devecocli check arkts`（3 文件 0 错误）、`devecocli build` 与 220 项单测通过；三端模拟器/真机装机冒烟与超长笔记边界验证待后续实测收尾（见 `doc/TASKS.md`）。
+
+## 近期变更（2026-12-20，全仓历史包袱清理与跨页重复逻辑收敛）
+
+- **全史认知成本与遗留包袱审计结论**：底层 `domain`/`markdown`/`vault`/`sync` HAR 分层清晰且单测完备，但 `products/default` 因 v0.4.0 单页重设计未彻底收尾及棘轮压迫下的微文件扩散，叠加了命名化石（`Design*`/`view/design/` 与 `view/` 混放、`action_share` key 实为「快速闪念」）、跨层重复逻辑与死代码。经逐个引用核实后保留全部仍在护航旧版用户升级的兼容性迁移（`DbHelper.migrate`、`FileHistory.encodePathLegacy`、`SyncViewModel.migrateLegacyIfNeeded`、`readLegacyBookmarkPref`、`.mysidian/*` 只读回退、`VaultPath.dailyNoteCandidates`、Obsidian 互操作回退），移除纯死代码与冗余封装。
+- **已清理的历史包袱与冗余封装**：
+  - 删除 `common/src/main/ets/constants/CommonConstants.ets`（DevEco 空模板 `4f998a2` 遗留的过时断点常量 `0/600/840/1320`，全仓零引用且与现行 `WidthBreakpoint` 冲突）。
+  - 删除零引用低层 API：`VaultManager.deleteNote`（绕过回收站的危险永久删文件方法）与 `getVaultsRoot`、`PropDao.ofNote`（已被 `propsByVault` 取代）、`IndexPipeline.reindexVault`、`SyncEngine.getStatus`、`GraphLayoutStats` 与 `GraphLayoutStats.clipLabel`（随 `db4bdb6` 删除全库图谱页遗留，`GraphLayout.compute` 改为 `void`）。
+  - 删除 `VaultViewModel` 死方法 `selectedNoteName`、`listSubFolders`、`onTagSelected`（`9e3b432` 遗漏清理项）；删除 `DesignIndex` 死状态 `@Local filesCollapsed`、`tintBgOf`/`tintPillOf`/`tintFgOf` 单行透传包装器，以及 `DesignIndex ↔ WorkspaceView` 之间未消费的 `@Event onRequestSync`。
+  - 移除 `NoteActionHelper.ThreeDotsIcon`（含死参数 `_gap`）兼容壳，`DesignIndex`/`EditorPane`/`WorkspaceView` 直接调用 `@ohos/common` 的 `MoreDotsIcon`；在 `NoteActionHelper` 抽出 `computeContextMenuPosition`（收敛 `DesignIndex.openItemMenu` 与 `WorkspaceView.openTreeItemMenu` 重复钳制计算）以及 `importVaultAction`/`exportVaultAction`（收敛 `DesignIndex`/`WorkspaceView`/`VaultManagerSheet` 三处重复的 `DocumentViewPicker` 导入导出模板）。
+- **验证**：`devecocli check arkts` 11 个修改文件 0 错误；`devecocli build` 成功；四模块 220 项单测全通过（`common` 1/1、`markdown` 100/100、`vault` 36/36、`default` 83/83）；`audit-guard` `FAIL=0`。
 
 ## 近期变更（2026-12-15，编辑器顶栏状态栏割裂与双层模糊消融根治）
 
