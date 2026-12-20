@@ -2,6 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { NoteRow, SearchHit, SearchQuery, TagRef } from '@ohos/domain';
 import { Logger } from '@ohos/common';
+import { HighlightSegment, SearchTextParser } from '@ohos/markdown';
 import { FuzzyMatcher, NoteDao, SearchDao, TagDao } from '@ohos/vault';
 
 const LOG: Logger = new Logger('OnionNoteSearchVM');
@@ -15,10 +16,55 @@ export class TagSortMode {
   static readonly NAME_ASC: number = 1;
 }
 
+/** 搜索结果高亮行（由 SearchViewModel 单源派生，供首页列表渲染）。 */
+export class SearchResultRow {
+  keyId: string;
+  path: string;
+  titleSegments: HighlightSegment[];
+  bodySegments: HighlightSegment[];
+
+  constructor(keyId: string, path: string, titleSegments: HighlightSegment[],
+    bodySegments: HighlightSegment[]) {
+    this.keyId = keyId;
+    this.path = path;
+    this.titleSegments = titleSegments;
+    this.bodySegments = bodySegments;
+  }
+}
+
+/** 解析当前搜索输入对应的多关键词高亮列表（全文走组合语法提取，属性按键值拆词）。 */
+export function extractSearchHighlightTerms(keyword: string, searchMode: number): string[] {
+  const trimmed: string = keyword.trim();
+  if (trimmed.length === 0) {
+    return [];
+  }
+  if (searchMode === 2) {
+    const colon: number = trimmed.indexOf(':');
+    if (colon >= 0) {
+      const terms: string[] = [];
+      const k: string = trimmed.substring(0, colon).trim();
+      const v: string = trimmed.substring(colon + 1).trim();
+      if (k.length > 0) {
+        terms.push(k);
+      }
+      if (v.length > 0) {
+        terms.push(v);
+      }
+      return terms;
+    }
+    return [trimmed];
+  }
+  if (searchMode === 1) {
+    return [];
+  }
+  return SearchTextParser.parse(trimmed).highlightTerms();
+}
+
 @ObservedV2
 export class SearchViewModel {
   @Trace keyword: string = '';
   @Trace hits: SearchHit[] = [];
+  @Trace rows: SearchResultRow[] = [];
   @Trace busy: boolean = false;
   @Trace searchMode: number = 0;
   @Trace tagChips: TagRef[] = [];
@@ -36,12 +82,39 @@ export class SearchViewModel {
     this.context = context;
   }
 
+  /** 重置搜索状态并作废在途请求（切仓或清空时调用）。 */
+  public reset(): void {
+    this.searchSeq++;
+    this.keyword = '';
+    this.activeTag = '';
+    this.hits = [];
+    this.rows = [];
+    this.tagChips = [];
+    this.busy = false;
+  }
+
+  /** 更新命中结果并同步派生高亮行。 */
+  private setHits(hits: SearchHit[]): void {
+    this.hits = hits;
+    const rows: SearchResultRow[] = [];
+    const terms: string[] = extractSearchHighlightTerms(this.keyword, this.searchMode);
+    for (const hit of hits) {
+      const titleSegments: HighlightSegment[] = SearchTextParser.splitHighlightSegments(hit.title, terms);
+      const rawBody: string = hit.snippet.trim().length > 0 ? hit.snippet : hit.path;
+      const snippet: string = rawBody.replace(/\n/g, ' ');
+      const bodySegments: HighlightSegment[] = SearchTextParser.splitHighlightSegments(snippet, terms);
+      rows.push(new SearchResultRow(`${hit.noteId}-${rows.length}`, hit.path,
+        titleSegments, bodySegments));
+    }
+    this.rows = rows;
+  }
+
   /** 切换搜索模式并重置结果。 */
   public async setMode(vaultId: number, mode: number): Promise<void> {
     this.searchMode = mode;
     this.keyword = '';
     this.activeTag = '';
-    this.hits = [];
+    this.setHits([]);
     this.tagChips = [];
     await this.search(vaultId, '');
   }
@@ -70,7 +143,7 @@ export class SearchViewModel {
       if (seq !== this.searchSeq) {
         return;
       }
-      this.hits = hits;
+      this.setHits(hits);
     } catch (error) {
       const err = error as BusinessError;
       LOG.error(`search failed, code=${err.code}, message=${err.message}`);
@@ -97,7 +170,7 @@ export class SearchViewModel {
     }
     this.tagChips = SearchViewModel.sortTags(filtered, this.tagSortMode);
     if (this.activeTag.length === 0) {
-      this.hits = [];
+      this.setHits([]);
       return;
     }
     const query: SearchQuery = new SearchQuery();
@@ -106,7 +179,7 @@ export class SearchViewModel {
     if (seq !== this.searchSeq) {
       return;
     }
-    this.hits = hits;
+    this.setHits(hits);
   }
 
   /** 属性模式：输入「属性名:属性值」（任一段可空）检索笔记。 */
@@ -125,14 +198,14 @@ export class SearchViewModel {
       query.propValue = input;
     }
     if (query.propKey.length === 0 && query.propValue.length === 0) {
-      this.hits = [];
+      this.setHits([]);
       return;
     }
     const hits: SearchHit[] = await SearchDao.search(context, vaultId, query);
     if (seq !== this.searchSeq) {
       return;
     }
-    this.hits = hits;
+    this.setHits(hits);
   }
 
   /** 切换标签排序方式（数量从多到少 / 按名称）并立即重排已加载标签。 */

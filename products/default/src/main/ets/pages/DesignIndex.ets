@@ -24,7 +24,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { SyncState, TagRef, VaultInfo } from '@ohos/domain';
 import { ExtensionBridge, ShareNotifyPayload, TemplateRenderResult } from '@ohos/vault';
 import { DesignMotion, Logger, MoreDotsIcon } from '@ohos/common';
-import { HighlightSegment, SearchTextParser } from '@ohos/markdown';
+import { HighlightSegment } from '@ohos/markdown';
 import { SettingsSheet, SettingsSheetMode } from '../view/design/SettingsSheet';
 import { SyncSettingsSheet } from '../view/design/SyncSettingsSheet';
 import { TemplateSheet } from '../view/design/TemplateSheet';
@@ -59,7 +59,7 @@ import { SearchResultHeader } from '../view/design/SearchResultHeader';
 import { NoteShareCard, ShareCardController } from '../view/design/NoteShareCard';
 import { ShareNoteAction } from '../viewmodel/ShareNoteAction';
 import { SelectionUtil } from '../viewmodel/SelectionUtil';
-import { SearchViewModel, TagSortMode } from '../viewmodel/SearchViewModel';
+import { SearchResultRow, SearchViewModel, TagSortMode } from '../viewmodel/SearchViewModel';
 import { SyncViewModel } from '../viewmodel/SyncViewModel';
 import { SyncHandoffHint } from '../viewmodel/SyncHandoffHelper';
 import { DrawerFolderItem, RecentNoteItem, VaultAttachmentItem, VaultViewModel } from '../viewmodel/VaultViewModel';
@@ -98,22 +98,6 @@ class DesignTabDef {
   }
 }
 
-// ===== 搜索页：命中结果（支持多关键词同时高亮） =====
-class DesignSearchRow {
-  keyId: string;
-  path: string;
-  titleSegments: HighlightSegment[];
-  bodySegments: HighlightSegment[];
-
-  constructor(keyId: string, path: string, titleSegments: HighlightSegment[],
-    bodySegments: HighlightSegment[]) {
-    this.keyId = keyId;
-    this.path = path;
-    this.titleSegments = titleSegments;
-    this.bodySegments = bodySegments;
-  }
-}
-
 // ===== 更多页：入口（宫格 + 列表通用） =====
 class DesignMoreEntry {
   keyId: string;
@@ -140,34 +124,6 @@ class DesignBubbleAction {
     this.label = label;
     this.symbol = symbol;
   }
-}
-
-/** 解析当前搜索输入对应的多关键词高亮列表（全文走组合语法提取，属性按键值拆词）。 */
-function extractSearchHighlightTerms(keyword: string, searchMode: number): string[] {
-  const trimmed: string = keyword.trim();
-  if (trimmed.length === 0) {
-    return [];
-  }
-  if (searchMode === 2) {
-    const colon: number = trimmed.indexOf(':');
-    if (colon >= 0) {
-      const terms: string[] = [];
-      const k: string = trimmed.substring(0, colon).trim();
-      const v: string = trimmed.substring(colon + 1).trim();
-      if (k.length > 0) {
-        terms.push(k);
-      }
-      if (v.length > 0) {
-        terms.push(v);
-      }
-      return terms;
-    }
-    return [trimmed];
-  }
-  if (searchMode === 1) {
-    return [];
-  }
-  return SearchTextParser.parse(trimmed).highlightTerms();
 }
 
 /**
@@ -207,8 +163,6 @@ struct DesignIndex {
   @Local expandedDrawerDirs: string[] = [];// 左侧抽屉内展开的子目录路径列表
   @Local showHomeTrashSheet: boolean = false; // 抽屉打开的回收站浮层
   @Local templateSheetMode: string = ''; // 模板中心浮层模式（'' 关闭 / 'create' 新建 / 'insert' 光标插入）
-  @Local searchKeyword: string = '';       // 搜索页：关键词
-  @Local searchRows: DesignSearchRow[] = [];// 搜索页：命中结果（含高亮分段）
   @Local searchSelecting: boolean = false;// 搜索页：多选模式
   @Local searchSelected: string[] = [];// 搜索页：已选路径
   @Local listSelecting: boolean = false;// 笔记列表：多选模式
@@ -255,7 +209,6 @@ struct DesignIndex {
   private searchScroller: Scroller = new Scroller(); // 搜索页内容滚动（顶栏玻璃渐变判定基准）
   private moreScroller: Scroller = new Scroller(); // 更多页内容滚动（绑定 HdsNavigation 渐进模糊）
   private searchDebounceId: number = -1;
-  private searchSeq: number = 0;                 // 搜索请求序号：晚到的旧结果不得覆盖新结果
   private disposed: boolean = false;             // 页面已销毁：阻止销毁后注册回调/消费定时器
   private itemLongPressConsumed: boolean = false; // 列表/卡片长按释放防误触打开
   private itemLongPressTimer: number = -1;
@@ -412,7 +365,7 @@ struct DesignIndex {
     };
   }
 
-  // ===== 静态定义（图谱页签当前隐藏，代码完整保留供后续按需开启） =====
+  // ===== 静态定义 =====
   readonly tabDefs: DesignTabDef[] = [
     new DesignTabDef('t_files', $r('app.string.design_tab_files'), $r('sys.symbol.doc_plaintext')),
     new DesignTabDef('t_search', $r('app.string.design_tab_search'), $r('sys.symbol.magnifyingglass')),
@@ -612,13 +565,7 @@ struct DesignIndex {
       this.itemLongPressConsumed = false;
       // 搜索状态按仓库闭包：残留旧仓库的搜索结果会引导 openWorkspace
       // 打开新仓库里不存在的路径，编辑保存后会在新仓库凭空创建该文件。
-      this.searchKeyword = '';
-      this.searchRows = [];
-      this.searchVm.keyword = '';
-      this.searchVm.activeTag = '';
-      this.searchVm.hits = [];
-      this.searchVm.tagChips = [];
-      this.searchSeq++;
+      this.searchVm.reset();
       if (this.searchDebounceId >= 0) {
         clearTimeout(this.searchDebounceId);
         this.searchDebounceId = -1;
@@ -658,10 +605,7 @@ struct DesignIndex {
   @Monitor('vm.indexRevision')
   onIndexRevisionChanged(): void {
     if (this.vm.currentVault.id <= 0) {
-      this.searchVm.hits = [];
-      this.searchVm.tagChips = [];
-      this.searchVm.activeTag = '';
-      this.searchRows = [];
+      this.searchVm.reset();
       return;
     }
     this.refreshDerivedViews();
@@ -2737,7 +2681,7 @@ struct DesignIndex {
   @Builder
   searchTopControlsBuilder() {
     Column({ space: 8 }) {
-      Search({ value: this.searchKeyword, placeholder: $r('app.string.design_search_hint') })
+      Search({ value: this.searchVm.keyword, placeholder: $r('app.string.design_search_hint') })
         .width('100%')
         .height(40)
         .backgroundColor($r('app.color.design_surface_solid'))
@@ -2945,7 +2889,7 @@ struct DesignIndex {
             if (this.hasSearched) {
               SearchResultHeader({
                 countLabel: this.searchCountLabel, selecting: this.searchSelecting,
-                selectedCount: this.searchSelected.length, hasResults: this.searchRows.length > 0,
+                selectedCount: this.searchSelected.length, hasResults: this.searchVm.rows.length > 0,
                 onStartSelect: (): void => { this.searchSelecting = true; this.searchSelected = []; },
                 onCancel: (): void => { this.exitSearchSelection(); },
                 onTrash: (): void => { this.trashSearchSelection(); }
@@ -2953,9 +2897,9 @@ struct DesignIndex {
             }
 
             // 命中列表（关键词高亮）
-            ForEach(this.searchRows, (row: DesignSearchRow) => {
+            ForEach(this.searchVm.rows, (row: SearchResultRow) => {
               this.searchHitCell(row)
-            }, (row: DesignSearchRow) => row.keyId)
+            }, (row: SearchResultRow) => row.keyId)
         }
         .width('100%')
         // 宽 navBar（用户拖宽分栏）下内容限宽居中，Scroll.align(Top) 提供水平居中；玻璃顶栏保持通栏
@@ -3025,7 +2969,7 @@ struct DesignIndex {
   }
 
   @Builder
-  searchHitCell(row: DesignSearchRow) {
+  searchHitCell(row: SearchResultRow) {
     Column({ space: 6 }) {
       Row({ space: 6 }) {
         if (this.searchSelecting) {
@@ -3152,8 +3096,7 @@ struct DesignIndex {
   /** 逐条移入回收站（走回收站可恢复），完成后重跑搜索刷新结果。 */
   private async trashSearchPaths(paths: string[]): Promise<void> {
     await SelectionUtil.trashAll(paths, (p: string): Promise<void> => this.vm.trashNote(p).then((): void => {}));
-    await this.searchVm.search(this.vm.currentVault.id, this.searchKeyword);
-    this.rebuildSearchRows();
+    await this.searchVm.search(this.vm.currentVault.id, this.searchVm.keyword);
   }
 
   // ==================== 更多页 ====================
@@ -3523,14 +3466,14 @@ struct DesignIndex {
   /** 是否已有搜索条件（关键词或选中标签）。 */
   @Computed
   get hasSearched(): boolean {
-    return this.searchKeyword.trim().length > 0 || this.searchVm.activeTag.length > 0;
+    return this.searchVm.keyword.trim().length > 0 || this.searchVm.activeTag.length > 0;
   }
 
   /** 搜索结果计数文案。 */
   @Computed
   get searchCountLabel(): ResourceStr {
-    if (this.searchRows.length > 0) {
-      return $r('app.string.design_search_result_count', this.searchRows.length);
+    if (this.searchVm.rows.length > 0) {
+      return $r('app.string.design_search_result_count', this.searchVm.rows.length);
     }
     return $r('app.string.design_search_no_result');
   }
@@ -4283,10 +4226,11 @@ struct DesignIndex {
     this.changeTab(1);
     if (this.vm.currentVault.id > 0) {
       this.searchVm.setMode(this.vm.currentVault.id, 1).then((): void => {
-        this.searchVm.selectTag(this.vm.currentVault.id, tag).then((): void => {
-          this.searchKeyword = this.searchVm.keyword;
-          this.rebuildSearchRows();
+        this.searchVm.selectTag(this.vm.currentVault.id, tag).catch((error: BusinessError): void => {
+          LOG.error(`open workspace tag search failed: ${error.message}`);
         });
+      }).catch((error: BusinessError): void => {
+        LOG.error(`set tag search mode failed: ${error.message}`);
       });
     }
   }
@@ -4297,7 +4241,7 @@ struct DesignIndex {
       this.clearSearch();
       return;
     }
-    this.searchKeyword = value;
+    this.searchVm.keyword = value;
     if (this.searchDebounceId >= 0) {
       clearTimeout(this.searchDebounceId);
     }
@@ -4312,22 +4256,16 @@ struct DesignIndex {
       clearTimeout(this.searchDebounceId);
       this.searchDebounceId = -1;
     }
-    this.searchKeyword = '';
+    this.searchVm.keyword = '';
     this.runSearch();
   }
 
-  /** 执行搜索并重建高亮行。 */
+  /** 执行搜索（结果与高亮行由 SearchViewModel 单源派生）。 */
   private runSearch(): void {
     if (this.vm.currentVault.id <= 0) {
       return;
     }
-    const seq: number = ++this.searchSeq;
-    this.searchVm.search(this.vm.currentVault.id, this.searchKeyword).then((): void => {
-      if (seq !== this.searchSeq) {
-        return;
-      }
-      this.rebuildSearchRows();
-    }).catch((error: BusinessError): void => {
+    this.searchVm.search(this.vm.currentVault.id, this.searchVm.keyword).catch((error: BusinessError): void => {
       LOG.error(`search failed: ${error.message}`);
     });
   }
@@ -4341,14 +4279,7 @@ struct DesignIndex {
       clearTimeout(this.searchDebounceId);
       this.searchDebounceId = -1;
     }
-    const seq: number = ++this.searchSeq;
-    this.searchVm.setMode(this.vm.currentVault.id, mode).then((): void => {
-      if (seq !== this.searchSeq) {
-        return;
-      }
-      this.searchKeyword = this.searchVm.keyword;
-      this.rebuildSearchRows();
-    }).catch((error: BusinessError): void => {
+    this.searchVm.setMode(this.vm.currentVault.id, mode).catch((error: BusinessError): void => {
       LOG.error(`switch search mode failed: ${error.message}`);
     });
   }
@@ -4358,30 +4289,9 @@ struct DesignIndex {
     if (this.vm.currentVault.id <= 0) {
       return;
     }
-    const seq: number = ++this.searchSeq;
-    this.searchVm.selectTag(this.vm.currentVault.id, tag).then((): void => {
-      if (seq !== this.searchSeq) {
-        return;
-      }
-      this.rebuildSearchRows();
-    }).catch((error: BusinessError): void => {
+    this.searchVm.selectTag(this.vm.currentVault.id, tag).catch((error: BusinessError): void => {
       LOG.error(`select tag search failed: ${error.message}`);
     });
-  }
-
-  /** 把命中结果按组合关键词拆分为多段高亮行。 */
-  private rebuildSearchRows(): void {
-    const rows: DesignSearchRow[] = [];
-    const terms: string[] = extractSearchHighlightTerms(this.searchVm.keyword, this.searchVm.searchMode);
-    for (const hit of this.searchVm.hits) {
-      const titleSegments: HighlightSegment[] = SearchTextParser.splitHighlightSegments(hit.title, terms);
-      const rawBody: string = hit.snippet.trim().length > 0 ? hit.snippet : hit.path;
-      const snippet: string = rawBody.replace(/\n/g, ' ');
-      const bodySegments: HighlightSegment[] = SearchTextParser.splitHighlightSegments(snippet, terms);
-      rows.push(new DesignSearchRow(`${hit.noteId}-${rows.length}`, hit.path,
-        titleSegments, bodySegments));
-    }
-    this.searchRows = rows;
   }
 
   /** 从工作台返回：恢复最近会话（仓库/笔记/图谱/搜索）。 */
@@ -4396,7 +4306,7 @@ struct DesignIndex {
   /** 需要时刷新搜索结果。 */
   private refreshDerivedViews(): void {
     if (this.searchVm.searchMode === 1 ||
-      this.searchKeyword.trim().length > 0 ||
+      this.searchVm.keyword.trim().length > 0 ||
       this.searchVm.activeTag.length > 0) {
       this.runSearch();
     }
