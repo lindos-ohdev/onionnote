@@ -18,6 +18,15 @@
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
 
+## 近期变更（2026-12-21，第四轮复盘沉淀：门禁 13/15、红线 18/19/20、分享 TaskPool 延期决策）
+
+- **第四轮复盘结论（近 5 天 22 commits）**：12-20 上午一次重构拆 4 个单 scope 提交是红线 14 正向兑现；同窗口出现 3 条 fix-on-fix 链（分享管线 5 连补丁、`2af2fa6→d062449` 半抽象、`0741389→2c11d96` locale 漂移）+ 1 条重构回归（`95ee136` Repeat 模板名）。跨链共因 = **同一语义的多个承载点失去单源**（并发模型 / i18n 键值 / 运行时字符串契约），红线 11 只覆盖了谓词一种形态。已写入 AGENTS.md 红线 18（抽象收敛律，含纯类判断合法例外）、19（UI 线程计算卸载律，TaskPool + 跨 HAR 隔离注意）、20（i18n 资源即代码须配 locale 对等门禁）。
+- **门禁 13（FAIL，locale parity）**：audit-guard 比对各模块 base/en/zh_Hant string.json 的 `name` 键集合必须完全一致；新增键只改一个 locale 即 FAIL。已做正/负向验证（注入额外键触发 FAIL、还原后 PASS）。当前 base/en/zh_Hant = 504/504/504、markdown 模块 5/5/5 对等。
+- **门禁 15（WARN，Repeat templateId 契约）**：静态核对 `.templateId()` 返回的非空模板名必须存在 `.template('<name>', ...)` 注册（运行时字符串契约编译器不可见，`95ee136` 即此类回归）。当前 DesignIndex 三处 `timeline/featured` 均注册，PASS。
+- **分享解析 TaskPool 化延期（红线 19 首判例）**：调研确认 `MdBlock`/`MdListItem`/`MdInline` 为纯数据类（无方法/无循环引用）可结构化克隆，但 TaskPool 线程加载 `@ohos/markdown` HAR 受模块化线程隔离（faqs-arkts-47）且类实例跨线程丢失原型，跨 HAR + 原型丢失两项风险使代价高于收益；现状 `setTimeout(40)` 让帧 + 进度浮层 + `MAX_SHARE_CHARS=300000` 熔断 + `MAX_TOTAL_HEIGHT=6000`（已远低于 8192 纹理上限）满足红线 16。已在 `NoteShareCard.ets` 解析调用点注释记录延期理由，量化超标后再单独立项。
+- **调研澄清两条原拟改项**：①现存 11 处裸 `WysiwygBlockKind.HEADING` 判断经逐一分类为**合法**——serialize/parse/构造/trigger 属「源码 markdown 形态」纯类判断，`WysiwygEditorEngine:2253` Enter-split 属「列表内嵌标题须走列表续行而非标题退出」，强行改 `isHeadingParagraph` 会引入回归；②`FormCard` 保持 `@Component`(V1) 属**平台约束**（服务卡片绑定 `LocalStorage`，`@LocalStorageProp` 为 V1-only，`@ComponentV2` 不支持），是有意设计非历史包袱。两者均不改动，仅记录分类结论（红线 18 合法例外实例）。
+- **验证**：`devecocli build` SUCCESS（23.6s）；audit-guard **FAIL=0 WARN=1**（WARN 为既存大文件建议性提示）。本次仅新增门禁/文档/注释，不改运行逻辑，四模块单测无受影响用例。
+
 ## 近期变更（2026-12-21，修复 GitHub Issue #11/#10/#9：Callout 容器与公式、列表内嵌标题、繁英多语言）
 
 - **Issue #11 根因与修复（`d94f8f4`）**：① 标题文字设置了 `.copyOption(CopyOptions.LocalDevice)` 会吞掉点击手势，导致只有无 `copyOption` 的箭头能触发展开——移除标题 `copyOption` 使整行标题均可点击折叠；② Callout 本质是**容器块**而非叶子行内文本，原先扁平解析正文导致块级 `$$...$$` 被单 `$` 误拆、`aligned` 环境与 `&` 原样泄露——在 `MdBlock` 新增 `children: MdBlock[]`，`BlockParser.parseBlocks()` 递归解析（限深 6），`InlineParser` 优先匹配 `$$...$$`，`MathRenderer` 新增 `preprocessEnvironments()`（剥离 `aligned`/`align*`/`cases`/`matrix`/`pmatrix`/`bmatrix`/`gather*`/`split`/`array`、兼容 `\\` 与单 `\` 换行、哨兵保留 `\&` 避开 ArkTS 后行断言），`MdBlockView` 递归渲染 `children`。新增 3 项单测。

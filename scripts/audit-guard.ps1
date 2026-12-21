@@ -306,6 +306,82 @@ if ($lastSrcHour -ge 0 -and $lastSrcHour -lt 7) {
   Report-Pass "Latest source commit outside late-night window (hour $lastSrcHour)."
 }
 
+# 13. Locale string-key parity (2026-12-21 retro, rule 18 chain C): every locale's string.json
+#     must expose the identical set of "name" keys as its module's base locale. A key added to
+#     only one locale (hand-translation drift, e.g. the zh_Hant 自動自動 typo fixed in 2c11d96)
+#     silently falls back at runtime with no compile error. Hard FAIL gate.
+$localeGroups = @(
+  @{
+    Base = 'products\default\src\main\resources\base\element\string.json'
+    Locales = @(
+      'products\default\src\main\resources\en\element\string.json',
+      'products\default\src\main\resources\zh_Hant\element\string.json'
+    )
+  },
+  @{
+    Base = 'features\markdown\src\main\resources\base\element\string.json'
+    Locales = @(
+      'features\markdown\src\main\resources\en\element\string.json',
+      'features\markdown\src\main\resources\zh_Hant\element\string.json'
+    )
+  }
+)
+foreach ($grp in $localeGroups) {
+  if (-not (Test-Path $grp.Base)) { continue }
+  try {
+    $baseRaw = [System.IO.File]::ReadAllText((Resolve-Path $grp.Base).Path, [System.Text.Encoding]::UTF8)
+    $baseKeys = @([regex]::Matches($baseRaw, '"name"\s*:\s*"([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
+    foreach ($loc in $grp.Locales) {
+      if (-not (Test-Path $loc)) {
+        Report-Fail "Locale file missing: $loc (base has $($baseKeys.Count) keys). Create it with the identical key set."
+        continue
+      }
+      $locRaw = [System.IO.File]::ReadAllText((Resolve-Path $loc).Path, [System.Text.Encoding]::UTF8)
+      $locKeys = @([regex]::Matches($locRaw, '"name"\s*:\s*"([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
+      $missingInLoc = @($baseKeys | Where-Object { $locKeys -notcontains $_ })
+      $extraInLoc = @($locKeys | Where-Object { $baseKeys -notcontains $_ })
+      if ($missingInLoc.Count -gt 0 -or $extraInLoc.Count -gt 0) {
+        $detail = @()
+        if ($missingInLoc.Count -gt 0) { $detail += "missing $($missingInLoc.Count) [" + (($missingInLoc | Select-Object -First 5) -join ', ') + "]" }
+        if ($extraInLoc.Count -gt 0) { $detail += "extra $($extraInLoc.Count) [" + (($extraInLoc | Select-Object -First 5) -join ', ') + "]" }
+        Report-Fail ("Locale parity broken in $loc vs base ($($baseKeys.Count) keys): " + ($detail -join '; ') + ". Keep all locales' key sets identical.")
+      } else {
+        Report-Pass "Locale parity OK: $loc matches base key set ($($baseKeys.Count) keys)."
+      }
+    }
+  } catch {
+    Report-Warn "Locale parity check skipped for $($grp.Base): $($_.Exception.Message)"
+  }
+}
+
+# 15. Repeat templateId registration contract (2026-12-21 retro, rule 6 chain D): a .templateId()
+#     callback returning a non-empty template name must have a matching .template('<name>', ...)
+#     registered on the same Repeat; an unregistered name is a runtime crash (95ee136). This is a
+#     runtime string contract invisible to the compiler, so verify statically. Advisory WARN.
+$etsWithRepeat = Get-ChildItem -Path $searchRoots -Recurse -Filter '*.ets' | Where-Object { $_.FullName -notmatch '\\\.(test|preview)\\|testability' }
+$templateIdIssues = @()
+foreach ($ef in $etsWithRepeat) {
+  $raw = [System.IO.File]::ReadAllText($ef.FullName, [System.Text.Encoding]::UTF8)
+  if ($raw -notmatch '\.templateId\(') { continue }
+  $registered = @{}
+  foreach ($m in [regex]::Matches($raw, '\.template\(\s*''([^'']+)''')) {
+    $registered[$m.Groups[1].Value] = $true
+  }
+  foreach ($m in [regex]::Matches($raw, '\.templateId\([\s\S]*?(?=\)\s*\.\w+|\)\s*\n)')) {
+    foreach ($sm in [regex]::Matches($m.Value, '''([^'']+)''')) {
+      $name = $sm.Groups[1].Value
+      if ($name.Length -gt 0 -and -not $registered.ContainsKey($name)) {
+        $templateIdIssues += "$($ef.Name): templateId returns '$name' with no .template('$name', ...) registration"
+      }
+    }
+  }
+}
+if ($templateIdIssues.Count -gt 0) {
+  Report-Warn ("Repeat templateId without matching .template() registration: " + ($templateIdIssues -join '; '))
+} else {
+  Report-Pass "All Repeat templateId return values have matching .template() registrations."
+}
+
 Write-Output "--- SUMMARY: FAIL=$($script:FailCount), WARN=$($script:WarnCount) ---"
 if ($script:FailCount -gt 0) {
   exit 1

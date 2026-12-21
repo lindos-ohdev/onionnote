@@ -19,6 +19,21 @@
 
 ## 进行中
 
+### [2026-12-21] 第四轮复盘沉淀（门禁13/15、红线18/19、分享纹理余量）
+- 状态：已完成
+- 目标：把第四轮复盘（近 5 天 PR/返工/根因分析）沉淀为可自动执行的规则与门禁，堵住「locale 手工翻译无校验」「Repeat templateId 运行时契约无静态核对」「半抽象（新增谓词未收敛旧实现）」三类共性根因。
+- 范围：`scripts/audit-guard.ps1`（新增门禁 13 locale parity FAIL、门禁 15 Repeat templateId WARN）、`AGENTS.md`（新增红线 18 抽象收敛律、红线 19 UI 线程计算卸载律）、`NoteShareCard.ets`（分享拼接总高 8000→7600 留余量 + TaskPool 延期决策注释）、`doc/DEVELOPMENT.md` 当日补记。**不做**：FormCard V1→V2 迁移（调研结论：`@LocalStorageProp` 为 V1-only、服务卡片绑定 LocalStorage，平台约束须保持 V1，属有意设计）；批量替换现存裸 `WysiwygBlockKind.HEADING` 判断（调研结论：11 处均为合法的「源码 markdown 形态 / Enter-split / 构造」纯类判断，强行改 `isHeadingParagraph` 会引入 Enter 列表续行回归）。
+- 方案要点：门禁 13 比对 base/en/zh_Hant 三个 string.json 的 `name` 键集合必须完全一致（当前实测 504/504/504 + markdown 模块 5/5/5 对等）；门禁 15 静态提取 `.templateId(...)` 返回值字面量并核对存在 `.template('<name>', ...)` 注册；红线 18 规定「新增谓词须同 commit 收敛被取代的旧实现点」并明确「纯类判断（serialize/parse/construct/Enter-split）为合法例外」；红线 19 规定 UI 线程 >16ms 计算默认 TaskPool 卸载，但记录本次分享解析 TaskPool 化因「跨 HAR 模块隔离 + 类实例原型丢失」风险而**延期**（现状 setTimeout(40)+进度浮层+大小熔断已满足红线 16）。
+- 分步清单：
+  - [x] 立项登记
+  - [x] 门禁 13 locale parity（FAIL，正/负向验证通过：注入额外键触发 FAIL、还原后 PASS）
+  - [x] 门禁 15 Repeat templateId（WARN，PASS：DesignIndex 三处 timeline/featured 均注册）
+  - [x] 红线 18/19/20 写入 AGENTS.md
+  - [x] NoteShareCard TaskPool 延期注释（实测 MAX_TOTAL_HEIGHT 已 6000 远低于 8192，无需调余量）
+  - [x] build SUCCESS + audit-guard FAIL=0 WARN=1 + DEVELOPMENT.md 当日补记
+- 风险与回滚：仅新增门禁与文档，不改运行逻辑；`NoteShareCard` 仅加注释。回滚点 = 本次提交前 HEAD。
+- 最新进度：2026-12-21 全部完成。门禁 13/15 落地并正负向验证；红线 18/19/20 写入 AGENTS.md；调研澄清两条原拟改项（11 处裸 HEADING 判合法、FormCard V1 属平台约束）不改动仅记录；分享解析 TaskPool 化按红线 19 首判例记录延期理由。`devecocli build` SUCCESS，audit-guard FAIL=0 WARN=1。
+
 ### [2026-12-21] 修复 GitHub Issue #11/#10/#9（Callout 容器与公式、列表内嵌标题、繁英多语言）
 - 状态：已完成
 - 目标：从第一性原理根治 Issue #11（Callout 折叠标题点击被 `copyOption` 拦截 + Callout 作为容器块支持 `$$ \begin{aligned}...\end{aligned} $$` 渲染）、Issue #10（列表容器与标题层级正交解耦，支持 `- ## 今日计划` 双向无损）、Issue #9（新增 `zh_Hant` 繁體中文与 `en` 英文语言包及应用内一键切换）。

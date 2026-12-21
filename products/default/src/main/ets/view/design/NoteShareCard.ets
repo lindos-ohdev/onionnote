@@ -198,6 +198,12 @@ export struct NoteShareCard {
     this.progress.cancelled = false;
     this.progressHandle.open(this.getUIContext(), this.progress);
     // 让进度弹窗先渲染一帧，再执行同步解析（解析基线 ~5ms/KB）。
+    // 红线 19（UI 线程计算卸载）：此处解析仍在 UI 线程，理论最优为 TaskPool 子线程。
+    // 但 TaskPool 线程加载 @ohos/markdown HAR 受模块化线程隔离限制无法被主线程复用
+    // （faqs-arkts-47），且 MdBlock 类实例跨线程结构化克隆会丢失原型（仅读字段可用、
+    // 但本链路 MdBlockView/splitOversizedBlocks 依赖其行为）。跨 HAR + 原型丢失两项
+    // 风险使 TaskPool 化代价高于收益，故退而求其次 = setTimeout 让帧 + 进度浮层 +
+    // MAX_SHARE_CHARS 大小熔断（已满足红线 16）。若后续解析耗时可量化超标，再单独立项。
     setTimeout((): void => {
       if (this.progress.cancelled) {
         this.finishShare();
