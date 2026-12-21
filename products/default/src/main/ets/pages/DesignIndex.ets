@@ -346,7 +346,7 @@ struct DesignIndex {
     return {
       backgroundStyle: scrolled ? {
         backgroundColor: Color.Transparent,
-        blurRadius: 56
+        blurRadius: 24
       } : {
         backgroundColor: Color.Transparent
       },
@@ -1775,7 +1775,7 @@ struct DesignIndex {
           enableScrollEffect: true,
           scrollEffectType: ScrollEffectType.IMMERSIVE_GRADIENT_BLUR,
           blurEffectiveStartOffset: LengthMetrics.vp(0),
-          blurEffectiveEndOffset: LengthMetrics.vp(56)
+          blurEffectiveEndOffset: LengthMetrics.vp(36)
         },
         systemMaterialEffect: {
           materialType: hdsMaterial.MaterialType.ADAPTIVE,
@@ -2956,7 +2956,7 @@ struct DesignIndex {
           enableScrollEffect: true,
           scrollEffectType: ScrollEffectType.IMMERSIVE_GRADIENT_BLUR,
           blurEffectiveStartOffset: LengthMetrics.vp(0),
-          blurEffectiveEndOffset: LengthMetrics.vp(56)
+          blurEffectiveEndOffset: LengthMetrics.vp(36)
         },
         systemMaterialEffect: {
           materialType: hdsMaterial.MaterialType.ADAPTIVE,
@@ -3171,7 +3171,7 @@ struct DesignIndex {
           enableScrollEffect: true,
           scrollEffectType: ScrollEffectType.IMMERSIVE_GRADIENT_BLUR,
           blurEffectiveStartOffset: LengthMetrics.vp(0),
-          blurEffectiveEndOffset: LengthMetrics.vp(56)
+          blurEffectiveEndOffset: LengthMetrics.vp(36)
         },
         systemMaterialEffect: {
           materialType: hdsMaterial.MaterialType.ADAPTIVE,

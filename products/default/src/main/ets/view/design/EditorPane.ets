@@ -1,4 +1,11 @@
-import { SymbolGlyphModifier, uiMaterial } from '@kit.ArkUI';
+import { LengthMetrics, SymbolGlyphModifier, uiMaterial } from '@kit.ArkUI';
+import {
+  DividerShowType,
+  hdsMaterial,
+  HdsNavigation,
+  HdsNavigationTitleMode,
+  ScrollEffectType
+} from '@kit.UIDesignKit';
 import { picker } from '@kit.CoreFileKit';
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
 import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
@@ -22,6 +29,28 @@ import { WysiwygTableSheet } from './WysiwygTableSheet';
 
 const LOG: Logger = new Logger('EditorPane');
 
+class HeaderGlassBtnModifier implements AttributeModifier<ButtonAttribute> {
+  private readonly useMaterial: boolean;
+  private readonly active: boolean;
+
+  constructor(useMaterial: boolean, active: boolean = false) {
+    this.useMaterial = useMaterial;
+    this.active = active;
+  }
+
+  applyNormalAttribute(instance: ButtonAttribute): void {
+    if (this.useMaterial) {
+      instance.backgroundColor(Color.Transparent);
+      return;
+    }
+    instance
+      .backgroundColor(this.active ? $r('app.color.design_accent_weak') : $r('app.color.design_glass_bg'))
+      .backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR)
+      .border({ width: 1, color: $r('app.color.design_glass_stroke') })
+      .shadow({ radius: 10, color: $r('app.color.design_shadow'), offsetY: 2 });
+  }
+}
+
 /**
  * Material 3 编辑器面板：空态 / 编辑 / 预览三态。
  *
@@ -35,12 +64,13 @@ export struct EditorPane {
   private static createHeaderGlassMaterial(): uiMaterial.ImmersiveMaterial | undefined {
     try {
       if (deviceInfo.sdkApiVersion >= 26) {
-        return new uiMaterial.ImmersiveMaterial({ style: uiMaterial.ImmersiveStyle.REGULAR, applyShadow: true, interactive: true });
+        return new uiMaterial.ImmersiveMaterial({ style: uiMaterial.ImmersiveStyle.ULTRA_THIN, applyShadow: true, interactive: true });
       }
     } catch (_e) {}
     return undefined;
   }
   private readonly glassMaterial: uiMaterial.ImmersiveMaterial | undefined = EditorPane.createHeaderGlassMaterial();
+  private readingScroller: Scroller = new Scroller();
   @Param vm: VaultViewModel = new VaultViewModel();
   @Param isWide: boolean = false;
   @Param topInset: number = 0;
@@ -116,8 +146,6 @@ export struct EditorPane {
   private editorStackHeight: number = 0;
   /** 编辑器面板自身实际宽度（vp），用于超宽屏缩进居中排版。 */
   @Local paneWidthVp: number = 0;
-  @Local paneHeightVp: number = 0;
-  @Local readingScrollVp: number = 0; // 阅读态归一化滚动距离（量化 0..56vp 驱动渐进高斯模糊）
 
   /** 宽屏缩进排版水平内边距：超过 READING_MAX_WIDTH + 40vp 时对称留白保持最佳阅读行宽，窄/默认窗口保持 20vp。 */
   @Computed
@@ -219,7 +247,6 @@ export struct EditorPane {
     this.completionItems = [];
     this.wysiwygCompletion = null;
     this.readingSelecting = false;
-    this.readingScrollVp = 0;
     this.docController.scrollToTop();
     this.sourceMode = false;
     this.clearFormatState();
@@ -328,21 +355,42 @@ export struct EditorPane {
         .width('100%')
         .height('100%')
       } else if (!this.vm.editMode && !this.vm.isExternalMode) {
-        Stack({ alignContent: Alignment.Top }) {
-          Column() {
-            this.readingDocumentBody(this.topInset + 64)
-          }
-          .width('100%')
-          .height('100%')
-          .linearGradientBlur(this.readingScrollVp, {
-            fractionStops: [[1, 0], [0.85, Math.min(0.28, (this.topInset + 56) / (this.paneHeightVp > 0 ? this.paneHeightVp : 760))], [0, Math.min(0.38, (this.topInset + 92) / (this.paneHeightVp > 0 ? this.paneHeightVp : 760))], [0, 1]],
-            direction: GradientDirection.Bottom
-          })
-
-          this.editorHeader()
+        HdsNavigation() {
+          this.readingDocumentBody(this.topInset + 64)
         }
+        .mode(NavigationMode.Stack)
+        .titleMode(HdsNavigationTitleMode.MINI)
+        .hideBackButton(true)
         .width('100%')
         .height('100%')
+        .backgroundColor(this.isWide ? $r('app.color.design_surface_solid') : $r('app.color.design_bg'))
+        .bindToScrollable([this.readingScroller])
+        .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
+        .titleBar({
+          avoidLayoutSafeArea: true,
+          enableComponentSafeArea: false,
+          padding: { start: LengthMetrics.vp(0), end: LengthMetrics.vp(0) },
+          content: {
+            stackBuilder: (): void => {
+              this.editorHeader(true);
+            },
+            divider: { showType: DividerShowType.OFF }
+          },
+          style: {
+            originalStyle: { backgroundStyle: { backgroundColor: Color.Transparent } },
+            scrollEffectStyle: { backgroundStyle: { backgroundColor: Color.Transparent, blurRadius: 24 } },
+            scrollEffectOpts: {
+              enableScrollEffect: true,
+              scrollEffectType: ScrollEffectType.IMMERSIVE_GRADIENT_BLUR,
+              blurEffectiveStartOffset: LengthMetrics.vp(0),
+              blurEffectiveEndOffset: LengthMetrics.vp(36)
+            },
+            systemMaterialEffect: {
+              materialType: hdsMaterial.MaterialType.ADAPTIVE,
+              materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE
+            }
+          }
+        })
       } else {
         this.editorHeader()
         if (this.vm.isExternalMode) {
@@ -574,9 +622,7 @@ export struct EditorPane {
     .height('100%')
     .onAreaChange((_oldArea: Area, newArea: Area): void => {
       const w: number = Number(newArea.width);
-      const h: number = Number(newArea.height);
       if (w > 0) { this.paneWidthVp = w; }
-      if (h > 0) { this.paneHeightVp = h; }
     })
 
       Column()
@@ -610,6 +656,7 @@ export struct EditorPane {
       letterSpacing: this.vm.letterSpacing,
       proseFontFamily: this.vm.customFontFamily,
       topOffsetVp: topOffsetVp,
+      scroller: this.readingScroller,
       controller: this.docController,
       onOpenLink: (target: string, kind: string): void => {
         this.vm.openLink(target, kind);
@@ -649,10 +696,6 @@ export struct EditorPane {
       },
       onSelectionChange: (active: boolean): void => {
         this.readingSelecting = active;
-      },
-      onScrollOffset: (yOffset: number): void => {
-        const next: number = yOffset <= 2 ? 0 : Math.min(56, Math.round(yOffset / 4) * 4);
-        if (next !== this.readingScrollVp) { this.readingScrollVp = next; }
       }
     })
     .width('100%')
@@ -682,28 +725,24 @@ export struct EditorPane {
 
   /** 窄屏顶栏左侧返回与文件侧栏按钮（编辑器标题栏与窄屏空态兜底顶栏共用）。 */
   @Builder
-  narrowNavButtons() {
-    Row() {
+  narrowNavButtons(inHdsTitleBar: boolean = false) {
+    Button({ type: ButtonType.Circle }) {
       SymbolGlyph($r('sys.symbol.chevron_left')).fontSize(20).fontColor([$r('app.color.design_text_primary')])
     }
-    .width(40).height(40).borderRadius(20).margin({ right: 6 }).flexShrink(0)
-    .justifyContent(FlexAlign.Center).alignItems(VerticalAlign.Center)
-    .backgroundColor($r('app.color.design_glass_bg')).backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR)
-    .border({ width: 1, color: $r('app.color.design_glass_stroke') })
-    .shadow({ radius: 10, color: $r('app.color.design_shadow'), offsetY: 2 })
-    .systemMaterial(this.glassMaterial).hoverEffect(HoverEffect.Highlight)
+    .width(40).height(40).padding(0).margin({ right: 6 }).flexShrink(0)
+    .attributeModifier(new HeaderGlassBtnModifier(inHdsTitleBar && this.glassMaterial !== undefined))
+    .systemMaterial(inHdsTitleBar ? this.glassMaterial : undefined)
+    .hoverEffect(HoverEffect.Highlight)
     .accessibilityText($r('app.string.action_back'))
     .onClick(() => { this.onRequestExit(); })
     if (this.vm.vaults.length > 0) {
-      Row() {
+      Button({ type: ButtonType.Circle }) {
         SymbolGlyph($r('sys.symbol.rectangle_lefthalf_inset_filled')).fontSize(20).fontColor([$r('app.color.design_text_primary')])
       }
-      .width(40).height(40).borderRadius(20).margin({ right: 6 }).flexShrink(0)
-      .justifyContent(FlexAlign.Center).alignItems(VerticalAlign.Center)
-      .backgroundColor($r('app.color.design_glass_bg')).backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR)
-      .border({ width: 1, color: $r('app.color.design_glass_stroke') })
-      .shadow({ radius: 10, color: $r('app.color.design_shadow'), offsetY: 2 })
-      .systemMaterial(this.glassMaterial).hoverEffect(HoverEffect.Highlight)
+      .width(40).height(40).padding(0).margin({ right: 6 }).flexShrink(0)
+      .attributeModifier(new HeaderGlassBtnModifier(inHdsTitleBar && this.glassMaterial !== undefined))
+      .systemMaterial(inHdsTitleBar ? this.glassMaterial : undefined)
+      .hoverEffect(HoverEffect.Highlight)
       .accessibilityText($r('app.string.design_tab_files'))
       .onClick(() => { this.onToggleSidebar(); })
     }
@@ -732,10 +771,10 @@ export struct EditorPane {
 
   /** 编辑器标题栏（56vp 对齐官方 HdsNavigation MINI 高度）：圆形毛玻璃操作钮 + 2in1 桌面主编辑胶囊 + 阅读滚动同色渐隐遮罩。 */
   @Builder
-  editorHeader() {
+  editorHeader(inHdsTitleBar: boolean = false) {
     Row() {
       if (!this.isWide) {
-        this.narrowNavButtons()
+        this.narrowNavButtons(inHdsTitleBar)
       }
       // 标题区占据中间剩余弹性宽度；2in1 沉浸态下底层兼作自由窗口拖拽热区，避免 Blank 与 flexShrink 互相挤压导致右侧越界
       Stack({ alignContent: Alignment.Start }) {
@@ -789,15 +828,12 @@ export struct EditorPane {
           .onClick(() => {
             this.toggleEditModeStyle();
           })
-        Row() {
+        Button({ type: ButtonType.Circle }) {
           SymbolGlyph($r('sys.symbol.magnifyingglass')).fontSize(20).fontColor([$r('app.color.design_text_primary')])
         }
-        .width(40).height(40).borderRadius(20).margin({ left: 6 }).flexShrink(0)
-        .justifyContent(FlexAlign.Center).alignItems(VerticalAlign.Center)
-        .backgroundColor($r('app.color.design_glass_bg')).backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR)
-        .border({ width: 1, color: $r('app.color.design_glass_stroke') })
-        .shadow({ radius: 10, color: $r('app.color.design_shadow'), offsetY: 2 })
-        .systemMaterial(this.glassMaterial)
+        .width(40).height(40).padding(0).margin({ left: 6 }).flexShrink(0)
+        .attributeModifier(new HeaderGlassBtnModifier(inHdsTitleBar && this.glassMaterial !== undefined))
+        .systemMaterial(inHdsTitleBar ? this.glassMaterial : undefined)
         .hoverEffect(HoverEffect.Highlight)
         .accessibilityText($r('app.string.find_open'))
         .keyboardShortcut('f', [ModifierKey.CTRL])
@@ -865,16 +901,13 @@ export struct EditorPane {
           })
       } else {
         if (this.vm.selectedPath.length > 0) {
-          Row() {
+          Button({ type: ButtonType.Circle }) {
             SymbolGlyph(this.vm.isBookmarked(this.vm.selectedPath) ? $r('sys.symbol.star_fill') : $r('sys.symbol.star'))
               .fontSize(20).fontColor([this.vm.isBookmarked(this.vm.selectedPath) ? $r('app.color.design_accent') : $r('app.color.design_text_primary')])
           }
-          .width(40).height(40).borderRadius(20).margin({ left: 6 }).flexShrink(0)
-          .justifyContent(FlexAlign.Center).alignItems(VerticalAlign.Center)
-          .backgroundColor($r('app.color.design_glass_bg')).backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR)
-          .border({ width: 1, color: $r('app.color.design_glass_stroke') })
-          .shadow({ radius: 10, color: $r('app.color.design_shadow'), offsetY: 2 })
-          .systemMaterial(this.glassMaterial).hoverEffect(HoverEffect.Highlight)
+          .width(40).height(40).padding(0).margin({ left: 6 }).flexShrink(0)
+          .attributeModifier(new HeaderGlassBtnModifier(inHdsTitleBar && this.glassMaterial !== undefined))
+          .systemMaterial(inHdsTitleBar ? this.glassMaterial : undefined).hoverEffect(HoverEffect.Highlight)
           .accessibilityText(this.vm.isBookmarked(this.vm.selectedPath) ? $r('app.string.bookmark_remove') : $r('app.string.bookmark_add'))
           .onClick(() => {
             this.vm.toggleBookmark(this.vm.selectedPath).then((added: boolean): void => {
@@ -882,42 +915,33 @@ export struct EditorPane {
             });
           })
           if (this.isWide && !this.vm.isExternalMode) {
-            Row() {
+            Button({ type: ButtonType.Circle }) {
               SymbolGlyph($r('sys.symbol.doc_text_on_doc_text')).fontSize(19)
                 .fontColor([this.splitActive ? $r('app.color.design_accent') : $r('app.color.design_text_primary')])
             }
-            .width(40).height(40).borderRadius(20).margin({ left: 6 }).flexShrink(0)
-            .justifyContent(FlexAlign.Center).alignItems(VerticalAlign.Center)
-            .backgroundColor(this.splitActive ? $r('app.color.design_accent_weak') : $r('app.color.design_glass_bg'))
-            .backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR).border({ width: 1, color: $r('app.color.design_glass_stroke') })
-            .shadow({ radius: 10, color: $r('app.color.design_shadow'), offsetY: 2 })
-            .systemMaterial(this.glassMaterial).hoverEffect(HoverEffect.Highlight)
+            .width(40).height(40).padding(0).margin({ left: 6 }).flexShrink(0)
+            .attributeModifier(new HeaderGlassBtnModifier(inHdsTitleBar && this.glassMaterial !== undefined, this.splitActive))
+            .systemMaterial(inHdsTitleBar ? this.glassMaterial : undefined).hoverEffect(HoverEffect.Highlight)
             .accessibilityText($r('app.string.action_split')).keyboardShortcut('\\', [ModifierKey.CTRL])
             .onClick(() => { this.onToggleSplit(); })
           }
         }
-        Row() {
+        Button({ type: ButtonType.Circle }) {
           SymbolGlyph(this.isWide ? $r('sys.symbol.rectangle_grid_1x2') : $r('sys.symbol.info_circle'))
             .fontSize(20).fontColor([$r('app.color.design_text_primary')])
         }
-        .width(40).height(40).borderRadius(20).margin({ left: 6 }).flexShrink(0)
-        .justifyContent(FlexAlign.Center).alignItems(VerticalAlign.Center)
-        .backgroundColor($r('app.color.design_glass_bg')).backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR)
-        .border({ width: 1, color: $r('app.color.design_glass_stroke') })
-        .shadow({ radius: 10, color: $r('app.color.design_shadow'), offsetY: 2 })
-        .systemMaterial(this.glassMaterial).hoverEffect(HoverEffect.Highlight)
+        .width(40).height(40).padding(0).margin({ left: 6 }).flexShrink(0)
+        .attributeModifier(new HeaderGlassBtnModifier(inHdsTitleBar && this.glassMaterial !== undefined))
+        .systemMaterial(inHdsTitleBar ? this.glassMaterial : undefined).hoverEffect(HoverEffect.Highlight)
         .accessibilityText($r('app.string.action_info'))
         .onClick(() => { this.onToggleInfoPanel(); })
         if (this.vm.selectedPath.length > 0) {
-          Row() {
+          Button({ type: ButtonType.Circle }) {
             MoreDotsIcon({ iconSize: 18, tintColor: $r('app.color.design_text_primary'), iconOpacity: 0.9 })
           }
-          .width(40).height(40).borderRadius(20).margin({ left: 6 }).flexShrink(0)
-          .justifyContent(FlexAlign.Center).alignItems(VerticalAlign.Center)
-          .backgroundColor($r('app.color.design_glass_bg')).backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR)
-          .border({ width: 1, color: $r('app.color.design_glass_stroke') })
-          .shadow({ radius: 10, color: $r('app.color.design_shadow'), offsetY: 2 })
-          .systemMaterial(this.glassMaterial).hoverEffect(HoverEffect.Highlight)
+          .width(40).height(40).padding(0).margin({ left: 6 }).flexShrink(0)
+          .attributeModifier(new HeaderGlassBtnModifier(inHdsTitleBar && this.glassMaterial !== undefined))
+          .systemMaterial(inHdsTitleBar ? this.glassMaterial : undefined).hoverEffect(HoverEffect.Highlight)
           .accessibilityText($r('app.string.note_more_actions')).bindMenu(this.noteActionsMenuBuilder)
         }
         if (this.isWide && this.headerDecorAvoidVp > 0 && !this.vm.isExternalMode &&
@@ -950,7 +974,7 @@ export struct EditorPane {
       }
     }
     .width('100%')
-    .height(56).margin({ top: this.topInset })
+    .height(56).margin({ top: inHdsTitleBar ? 0 : this.topInset })
     .padding({
       left: this.isWide ? 20 : 16,
       right: 16 + (this.splitActive ? 0 : this.headerDecorAvoidVp)

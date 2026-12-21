@@ -48,7 +48,7 @@ export struct MdDocumentView {
   @Event onSelectionChange: (active: boolean) => void = (_active: boolean): void => {};
   /** 正文列表滚动纵偏移回调（vp，供上层标题栏决定静止透明/滚动毛玻璃）。 */
   @Event onScrollOffset: (yOffset: number) => void = (_yOffset: number): void => {};
-  private scroller: Scroller = new Scroller();
+  @Param scroller: Scroller = new Scroller();
 
   aboutToAppear(): void {
     this.controller.scrollToBlock = (ordinal: number): void => {
@@ -75,6 +75,7 @@ export struct MdDocumentView {
             }
           })
         }
+        .padding({ top: this.topOffsetVp })
       }
       ForEach(this.document.blocks, (block: MdBlock, index: number) => {
         ListItem() {
@@ -118,6 +119,7 @@ export struct MdDocumentView {
             }
           })
         }
+        .padding({ top: index === 0 && this.document.frontmatter.properties.length === 0 ? this.topOffsetVp : 0 })
         .transition(DesignMotion.subtleContentTransition())
       }, (block: MdBlock, index: number): string =>
         `${this.docKey}_${index}_${block.type}_${block.blankLinesBefore}_${block.keyHash !== 0
@@ -126,11 +128,9 @@ export struct MdDocumentView {
     .width('100%')
     .height('100%')
     .scrollBar(BarState.Auto)
-    .contentStartOffset(this.topOffsetVp)
     .contentEndOffset(96)
     .onDidScroll((_scrollOffset: number, _scrollState: ScrollState) => {
-      // List 设置 contentStartOffset 后顶部静止 yOffset 为 -topOffsetVp，统一归一化为 ≥0
-      this.onScrollOffset(Math.max(0, this.scroller.currentOffset().yOffset + this.topOffsetVp));
+      this.onScrollOffset(this.scroller.currentOffset().yOffset);
     })
   }
 

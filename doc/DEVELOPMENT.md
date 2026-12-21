@@ -18,6 +18,15 @@
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
 
+## 近期变更（2026-12-21，四页统一 HdsNavigation 渐进模糊强度并启用正文顶栏系统沉浸材质）
+
+- **根因（官方文档核对）**：① 正文页圆形按钮原先置于自建 `Stack` 的 `Row` 内，超出 `uiMaterial.ImmersiveMaterial` 官方生效作用域（仅限 `Navigation`/`NavDestination`/`HdsNavigation` 标题栏等），且同时叠加 `backgroundColor`/`backgroundBlurStyle`/`border`/`shadow` 遮挡了底层液态玻璃；② `DesignIndex.ets` 三页 `blurRadius: 56` / `blurEffectiveEndOffset: 56vp` 范围过大且与 `EditorPane.ets` 手写 `.linearGradientBlur` 算法/强度不一致。
+- **修复**：
+  - [MdDocumentView.ets](features/markdown/src/main/ets/render/MdDocumentView.ets)：将 `scroller` 改为 `@Param` 以便外层 `HdsNavigation.bindToScrollable` 绑定；移除 `.contentStartOffset(this.topOffsetVp)`，改为在 frontmatter 或索引 0 列表项施加 `.padding({ top: this.topOffsetVp })`，`.onDidScroll` 直接回调 `this.scroller.currentOffset().yOffset`。
+  - [EditorPane.ets](products/default/src/main/ets/view/design/EditorPane.ets)（`1782/1815` 行）：阅读态改用官方 `HdsNavigation`（`ScrollEffectType.IMMERSIVE_GRADIENT_BLUR`、`blurRadius: 24`、`blurEffectiveEndOffset: 36vp`）包裹正文，`editorHeader(true)` 放入 `titleBar.content.stackBuilder`；7 枚圆形按钮统一改为 `Button({ type: ButtonType.Circle })` 并通过 `HeaderGlassBtnModifier` 隔离 API 26+ 与回退态——仅在 `inHdsTitleBar && glassMaterial !== undefined` 时启用 `ImmersiveStyle.ULTRA_THIN` 与透明背景（不叠加 blur/border/shadow），编辑态/外部预览/空态保留原毛玻璃回退。
+  - [DesignIndex.ets](products/default/src/main/ets/pages/DesignIndex.ets)（`4754/4756` 行）：`createImmersiveTitleBarStyle(true)` `blurRadius: 56 → 24`，`filesPage`/`searchPage`/`morePage` `blurEffectiveEndOffset: 56vp → 36vp`。
+- **验证**：`devecocli check arkts` 3 文件 0 错误、`devecocli build` 成功、四模块单测 **231/231** 通过（`common` 1/1、`markdown` 106/106、`vault` 37/37、`default` 87/87）；已覆盖安装并拉起 **nova 14 Ultra 真机**及模拟器 `5557`/`5559`（`hilog` 零 `Material inactive` 告警、零应用崩溃）。`5557` 四页滚动截图实测确认：目录页/搜索页/更多页/阅读页模糊强度与起止位置一致且贴合各栏底边；阅读页 5 枚圆形按钮呈真实液态玻璃半透明质感（文字模糊透出）；编辑态顶栏回退按钮清晰完整。
+
 ## 近期变更（2026-12-21，第四轮复盘沉淀：门禁 13/15、红线 18/19/20、分享 TaskPool 延期决策）
 
 - **第四轮复盘结论（近 5 天 22 commits）**：12-20 上午一次重构拆 4 个单 scope 提交是红线 14 正向兑现；同窗口出现 3 条 fix-on-fix 链（分享管线 5 连补丁、`2af2fa6→d062449` 半抽象、`0741389→2c11d96` locale 漂移）+ 1 条重构回归（`95ee136` Repeat 模板名）。跨链共因 = **同一语义的多个承载点失去单源**（并发模型 / i18n 键值 / 运行时字符串契约），红线 11 只覆盖了谓词一种形态。已写入 AGENTS.md 红线 18（抽象收敛律，含纯类判断合法例外）、19（UI 线程计算卸载律，TaskPool + 跨 HAR 隔离注意）、20（i18n 资源即代码须配 locale 对等门禁）。
