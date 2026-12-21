@@ -27,6 +27,11 @@
 - **调研澄清两条原拟改项**：①现存 11 处裸 `WysiwygBlockKind.HEADING` 判断经逐一分类为**合法**——serialize/parse/构造/trigger 属「源码 markdown 形态」纯类判断，`WysiwygEditorEngine:2253` Enter-split 属「列表内嵌标题须走列表续行而非标题退出」，强行改 `isHeadingParagraph` 会引入回归；②`FormCard` 保持 `@Component`(V1) 属**平台约束**（服务卡片绑定 `LocalStorage`，`@LocalStorageProp` 为 V1-only，`@ComponentV2` 不支持），是有意设计非历史包袱。两者均不改动，仅记录分类结论（红线 18 合法例外实例）。
 - **验证**：`devecocli build` SUCCESS（23.6s）；audit-guard **FAIL=0 WARN=1**（WARN 为既存大文件建议性提示）。本次仅新增门禁/文档/注释，不改运行逻辑，四模块单测无受影响用例。
 
+## 近期变更（2026-12-21，v1.6.6 小版本发布）
+
+- **发布范围**：将 `v1.6.5`（`1000807`）后至 `45a7194` 的全部变更以 `v1.6.6`（`versionCode: 1000808`、`buildVersion: "21"`）发布——含 Callout 容器块递归渲染 + `aligned` 多行公式支持 + 标题全行可点击（`d94f8f4`）、列表项内嵌标题正交支持与所见保存不误加粗/有序号宽自适应（`2af2fa6`/`d062449`）、繁體中文（`zh_Hant`）与英文（`en`）完整语言包及应用内即时切换与错别字修正（`0741389`/`2c11d96`）、首页卡片「根目录」胶囊国际化（`5c221ce`）、混排列表按有序/无序边界拆分及消除 `WysiwygCodec` 对 Callout 公式 `$$` 与标题起始序号 `1.`/`2)` 的误转义（`c35cd82`）。
+- **构建与校验**：发版前最终三端冒烟零应用崩溃、四模块单测 **231/231** 通过（`common` 1/1、`markdown` 106/106、`vault` 37/37、`default` 87/87）。导出未签名 `onionnote-1.6.6-unsigned.hap`（`5811665` 字节，`module.json` 校验 `1.6.6` / `1000808`、`com.mrsong.onionnote`，零敏感文件）；`assembleApp -p buildMode=release`（`33 s 745 ms`）产出 `onionnote-default-unsigned.app`（`1137050` 字节），经 `hap-sign-tool sign-app`（`SHA256withECDSA` / `releaseKey`）签出 `build/outputs/default/onionnote-1.6.6-release-signed.app`（`1151815` 字节）。`verify-app` 通过、`verify-profile` 确认 `type=release` / `app-distribution-type=app_gallery` / `bundle-name=com.mrsong.onionnote` / `allowed-acls=[ohos.permission.READ_WRITE_DOCUMENTS_DIRECTORY]`；`pack.info` 确认 `versionName=1.6.6` / `versionCode=1000808` / `deviceType=phone,tablet,2in1`；已还原生成 `BuildProfile.ets`。GitHub Release 仅附未签名 `.hap`。
+
 ## 近期变更（2026-12-21，修复 GitHub Issue #11/#10/#9：Callout 容器与公式、列表内嵌标题、繁英多语言）
 
 - **Issue #11 根因与修复（`d94f8f4`）**：① 标题文字设置了 `.copyOption(CopyOptions.LocalDevice)` 会吞掉点击手势，导致只有无 `copyOption` 的箭头能触发展开——移除标题 `copyOption` 使整行标题均可点击折叠；② Callout 本质是**容器块**而非叶子行内文本，原先扁平解析正文导致块级 `$$...$$` 被单 `$` 误拆、`aligned` 环境与 `&` 原样泄露——在 `MdBlock` 新增 `children: MdBlock[]`，`BlockParser.parseBlocks()` 递归解析（限深 6），`InlineParser` 优先匹配 `$$...$$`，`MathRenderer` 新增 `preprocessEnvironments()`（剥离 `aligned`/`align*`/`cases`/`matrix`/`pmatrix`/`bmatrix`/`gather*`/`split`/`array`、兼容 `\\` 与单 `\` 换行、哨兵保留 `\&` 避开 ArkTS 后行断言），`MdBlockView` 递归渲染 `children`。新增 3 项单测。

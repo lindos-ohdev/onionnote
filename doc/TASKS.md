@@ -19,6 +19,19 @@
 
 ## 进行中
 
+### [2026-12-21] v1.6.6 小版本发布（GitHub Release 未签名 hap + AGC 发布签名 .app）
+- 状态：已完成
+- 目标：将 `v1.6.5` 后累积的 Issue #11/#10/#9 修复、代码审查加固、视觉检查修正及三项边角 Bug 根治以 `v1.6.6`（`versionCode: 1000808`、`buildVersion: "21"`）打包发布至 GitHub Release（仅未签名 `.hap`）并产出于 AGC 发布签名 `.app`。
+- 范围：`AppScope/app.json5`、`README.md`、`doc/TASKS.md`、`doc/DEVELOPMENT.md`、构建产物（不入库）。**不做**：业务代码改动、修改签名配置、公开附带签名包。
+- 分步清单：
+  - [x] 发版前最终三端冒烟与 231/231 单测通过
+  - [x] 升版本号至 `1.6.6`（`1000808` / `buildVersion: "21"`）并更新 `README.md`
+  - [x] 构建并校验 `onionnote-1.6.6-unsigned.hap`（`5811665` 字节，零敏感文件）
+  - [x] 构建、签名并校验 `onionnote-1.6.6-release-signed.app`（`1151815` 字节，`verify-app`/`verify-profile` 通过），还原 `BuildProfile.ets`
+  - [x] `audit-guard` + 提交 + tag `v1.6.6` + 推送 + 发布 GitHub Release（仅附未签名 `.hap`）
+- 风险与回滚：签名材料仅只读引用，构建后已还原 `BuildProfile.ets`；回滚点 = `45a7194`。
+- 最新进度：2026-12-21 全部产物已生成并校验通过（`onionnote-1.6.6-unsigned.hap` `5811665`B、`onionnote-1.6.6-release-signed.app` `1151815`B），正在执行 `audit-guard`、提交推送与 GitHub Release 上传。
+
 ### [2026-12-21] 第四轮复盘沉淀（门禁13/15、红线18/19、分享纹理余量）
 - 状态：已完成
 - 目标：把第四轮复盘（近 5 天 PR/返工/根因分析）沉淀为可自动执行的规则与门禁，堵住「locale 手工翻译无校验」「Repeat templateId 运行时契约无静态核对」「半抽象（新增谓词未收敛旧实现）」三类共性根因。
