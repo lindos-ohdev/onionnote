@@ -26,6 +26,10 @@
 - **验证结论与既有观测**：`devecocli build` 成功（`30 s 319 ms`）；四模块单元测试 **229/229** 全通过（`common` 1/1、`markdown` 104/104、`vault` 37/37、`default` 87/87）；已还原生成 `BuildProfile.ets`。三台模拟器（`5555` Huawei_2in1_Foldable、`5557` Mate 90 Pro、`5559` MatePad Pro 13）安装最新 debug 包验证通过、零应用崩溃（`5559` 日志含 2 条系统 ArkUI 引擎启动期 `arkModifier.js:getCheckboxWidthModifier` 噪声及无密码仓库的 `AssetService::NotFound` 正常查询）：
   - `5559`（#11 + #10）：实测直点 `点击查看解析` 文字正中展开 Callout，`aligned` 公式清晰渲染为双行 `f(x) = x² + 2x + 1` / `= (x + 1)² ≥ 0`（无 `$beginaligned`/`&`）；阅读态/所见编辑态均保留列表符号并应用标题字号与加粗；源码态往返保持 `- ## 今日计划` / `1. ### 步骤一` / `- [ ] ## 重要任务` 无损。另记录两项**既有**解析/编解码现象（不属本次回归）：① 连续混排 `- ## 今日计划` 与 `1. ### 步骤一` 在阅读态合并为同一无序 `LIST`（无空行分隔，所见态已正确区分 `•` 与 `1.`）；② `WysiwygCodec` 切换源码态会将 Callout 内 `$$` 转义为 `\$\$`、标题内 `1.` 转义为 `1\.`，可在后续专项优化。
   - `5557`（#9）：在「更多 → 外观与阅读」实测切换 `繁體中文` 与 `English` 均**即时生效**（保留原生文字 `简体中文`/`繁體中文` 芯片，零禁用词 `書籤`）；切回 `跟随系统`（`default`）后重启应用完整恢复简体中文。测试结束后已恢复 `5559` 原始 `欢迎.md` 与 `5557` 语言设置。
+- **推送前代码审查与三端视觉复核（`d062449` / `2c11d96`）**：
+  - `d062449`（#10 漏改修复）：代码审计发现 `WysiwygEditorEngine.ets` 4 处仍裸判 `WysiwygBlockKind.HEADING`（`extractInlineFromSpan` 会在所见保存时将 `- ## 今日计划` 误序列化为 `- ## **今日计划**`、`inspectInlineFlagsAt` 误亮加粗按钮、`emitFormatStateFromFlags` 未高亮 H1–H6、`applyTypingStyleForCaret`），以及空列表项回车退出/非空续行未重置 `level = 0`；同步将 `MdBlockView.ets` 列表序号列由固定 `.width(24)` 改为 `.constraintSize({ minWidth: 24 })` + 右边距防大字号截断。`check arkts` 0 错误、`build` 成功、四模块单测 **229/229** 通过；`5559` 实测所见直接保存 `欢迎.md` 后原样保留 `- ## 今日计划` / `1. ### 步骤一` / `10. ## 第十步` / `- [ ] ## 重要任务`（零多余 `**`）。
+  - `2c11d96`（#9 视觉检查修复）：在 `5557` 全页截图（`English` 与 `繁體中文` 的外观页、更多页、首页）目视检查中发现 `zh_Hant` 文案重复错别字（`sync_auto`: `自動自動同步`、`design_more_sync_auto_on`: `自動自動同步已開啟`），已修正为 `自動無感同步` / `自動無感同步已開啟` 并重编复测；同时记录 1 项既有硬编码中文标签（首页卡片副标题 `根目录`），不属本次回归，后续可在清理 `DesignIndex.ets` 时顺带国际化。
+  - `5555`（二合一折叠屏）欢迎页截图排版居中清晰；三端日志零应用崩溃（`5557` 的 `AssetService::add Duplicated` 与 `5559` 的 `AssetService::query NotFound` 均属系统密钥库查询噪声）。
 
 ## 近期变更（2026-12-21，v1.6.5 小版本发布）
 
