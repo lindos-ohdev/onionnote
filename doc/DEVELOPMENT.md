@@ -1,6 +1,6 @@
 # 开发状态与设计决策
 
-> 最后更新：2026-12-20。本文档记录各里程碑的功能实现、关键设计决策、验证状态与已知问题，供后续开发（含 AI 协作）快速接续。
+> 最后更新：2026-12-21。本文档记录各里程碑的功能实现、关键设计决策、验证状态与已知问题，供后续开发（含 AI 协作）快速接续。
 
 ## 里程碑历史（git 提交）
 
@@ -17,6 +17,11 @@
 | v0.5.0 | **安全、性能与生产力增强**：Asset Store 密码硬件级加密、DB v4 同步哈希缓存、冲突处理中心、FTS5 自愈 + BM25 排序、未链接提及 RDB 化、页内查找替换、文件树节点操作菜单、图片全屏缩放预览、应用内主题切换 |
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
+
+## 近期变更（2026-12-21，v1.6.5 小版本发布）
+
+- **发布范围**：将 `v1.6.4`（`1000806`）后至 `d07f81f` 的全部变更以 `v1.6.5`（`versionCode: 1000807`、`buildVersion: "20"`）发布——含编辑态顶栏白条与双层模糊消融根治（`3e05fa1`）、分享长图管线加固与 `ShareBlockSplitter`（`98e70ab`/`cd2139e`/`7d5aefa`/`6521cfb`）、历史死代码清理与跨页收敛（`83acdbc`）、搜索状态单源化至 `SearchViewModel`（`7f2bea0`）、视图目录收口与 `action_quick_note` 重命名（`db9d9e1`）、`VaultQueryService` 拆解与棘轮基线下调（`f9a7fa2`）以及三端极端场景实测修复（`3e92f5a`/`6521cfb`/`95ee136`/`2bcab9f`/`2901bac`）。
+- **构建与产物**：`devecocli build` 成功（`27 s 436 ms`），导出未签名 `onionnote-1.6.5-unsigned.hap`（`5729463` 字节，`module.json` 校验 `1.6.5` / `1000807`、`com.mrsong.onionnote`，零敏感文件）；`assembleApp -p buildMode=release`（`29 s 85 ms`）产出 `onionnote-default-unsigned.app`（`1114769` 字节），经 `hap-sign-tool sign-app`（`SHA256withECDSA` / `releaseKey` / `onionnote_releaseRelease12月14日.p7b`）签出 `build/outputs/default/onionnote-1.6.5-release-signed.app`（`1129533` 字节）。`verify-app` 通过、`verify-profile` 确认 `type=release` / `app-distribution-type=app_gallery` / `bundle-name=com.mrsong.onionnote` / `allowed-acls=[ohos.permission.READ_WRITE_DOCUMENTS_DIRECTORY]`；`pack.info` 确认 `versionName=1.6.5` / `versionCode=1000807` / `deviceType=phone,tablet,2in1`；已还原 `BuildProfile.ets`。GitHub Release 仅附未签名 `.hap`。
 
 ## 近期变更（2026-12-20，三端模拟器极端场景实测与 7 项 Bug 修复）
 

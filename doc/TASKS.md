@@ -19,6 +19,19 @@
 
 ## 进行中
 
+### [2026-12-21] v1.6.5 小版本发布（GitHub Release 未签名 hap + AGC 发布签名 .app）
+- 状态：已完成
+- 目标：将 `v1.6.4` 后累积的编辑器顶栏/滚动复位修复、分享长图全面加固、全仓死代码清理、`VaultQueryService` 拆解与三端极端场景 7 项 Bug 修复以 `v1.6.5`（`versionCode: 1000807`、`buildVersion: "20"`）推送至 GitHub 并同时产出未签名 `.hap` 与 AGC 发布签名 `.app`。
+- 范围：`AppScope/app.json5`、`README.md`、`doc/TASKS.md`、`doc/DEVELOPMENT.md`、构建产物（不入库）。**不做**：业务代码改动、修改签名配置、公开附带签名包。
+- 方案要点：GitHub Release 仅上传未签名 `onionnote-1.6.5-unsigned.hap`；AGC 商店包走 `assembleApp --buildMode release` + `hap-sign-tool sign-app`（`onionnote_releaseRelease12月14日.p7b`）明文签名并校验。
+- 分步清单：
+  - [x] 升版本号至 `1.6.5`（`1000807` / `buildVersion: "20"`）并更新 `README.md`
+  - [x] 构建并校验 `onionnote-1.6.5-unsigned.hap`（`5729463` 字节，零敏感文件）
+  - [x] 构建、签名并校验 `onionnote-1.6.5-release-signed.app`（`1129533` 字节，`verify-app`/`verify-profile` 通过），还原 `BuildProfile.ets`
+  - [x] `audit-guard` + 提交 + tag `v1.6.5` + `git push` + GitHub Release 上传未签名 `.hap`
+- 风险与回滚：签名材料仅只读引用，已还原 `BuildProfile.ets`；回滚点 = `d07f81f`。
+- 最新进度：2026-12-21 全部产物已生成并校验通过（`onionnote-1.6.5-unsigned.hap` `5729463`B、`onionnote-1.6.5-release-signed.app` `1129533`B），准备提交推送并发布 GitHub Release。
+
 ### [2026-12-20] 三端模拟器极端场景全量实测与 Bug 修复
 - 状态：已完成
 - 目标：在三台模拟器（`5557` Mate 90 Pro、`5555` Huawei_2in1_Foldable、`5559` MatePad Pro 13）上执行极端场景全量实测，暴露并修复所有真实/潜在 Bug（崩溃、卡死、静默失败、数据不一致、脏状态残留、深浅色与多形态布局缺陷）。
