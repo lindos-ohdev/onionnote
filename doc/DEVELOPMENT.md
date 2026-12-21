@@ -39,6 +39,10 @@
   - `d062449`（#10 漏改修复）：代码审计发现 `WysiwygEditorEngine.ets` 4 处仍裸判 `WysiwygBlockKind.HEADING`（`extractInlineFromSpan` 会在所见保存时将 `- ## 今日计划` 误序列化为 `- ## **今日计划**`、`inspectInlineFlagsAt` 误亮加粗按钮、`emitFormatStateFromFlags` 未高亮 H1–H6、`applyTypingStyleForCaret`），以及空列表项回车退出/非空续行未重置 `level = 0`；同步将 `MdBlockView.ets` 列表序号列由固定 `.width(24)` 改为 `.constraintSize({ minWidth: 24 })` + 右边距防大字号截断。`check arkts` 0 错误、`build` 成功、四模块单测 **229/229** 通过；`5559` 实测所见直接保存 `欢迎.md` 后原样保留 `- ## 今日计划` / `1. ### 步骤一` / `10. ## 第十步` / `- [ ] ## 重要任务`（零多余 `**`）。
   - `2c11d96`（#9 视觉检查修复）：在 `5557` 全页截图（`English` 与 `繁體中文` 的外观页、更多页、首页）目视检查中发现 `zh_Hant` 文案重复错别字（`sync_auto`: `自動自動同步`、`design_more_sync_auto_on`: `自動自動同步已開啟`），已修正为 `自動無感同步` / `自動無感同步已開啟` 并重编复测；同时记录 1 项既有硬编码中文标签（首页卡片副标题 `根目录`），不属本次回归，后续可在清理 `DesignIndex.ets` 时顺带国际化。
   - `5555`（二合一折叠屏）欢迎页截图排版居中清晰；三端日志零应用崩溃（`5557` 的 `AssetService::add Duplicated` 与 `5559` 的 `AssetService::query NotFound` 均属系统密钥库查询噪声）。
+- **三项既有边角 Bug 根治（`5c221ce` / `c35cd82`）**：
+  - `5c221ce`（i18n）：`NoteActionHelper.noteFolderBadge()` 返回类型由 `string` 改为 `ResourceStr`，无 `/` 时返回 `$r('app.string.settings_new_note_root')`（`根目录`/`根目錄`/`Root`），消除英文与繁體中文首页卡片泄露简体中文 `根目录`。
+  - `c35cd82`（Markdown 与编辑器）：① `BlockParser.parseList()` 在同级缩进下遇到 `itemOrdered !== block.ordered` 时拆开新列表（空行前瞻同步校验缩进与有序性），对齐 CommonMark §5.3，使无空行混排 `- ## 今日计划` + `1. ### 步骤一` + `2. ### 步骤二` 分别渲染 `•`、`1.`、`2.`；② `WysiwygCodec` 新增 `escapeBlockStart` 参数（标题行与列表内嵌标题行不再将起始 `1.`/`2)` 转义为 `1\.`/`2\)`），并在 Quote/Callout 解析、序列化与光标偏移三处同步维护 `inMathFence`（对 `$$ ... $$` 围栏及内部公式行原文透传，消除 `\$\$` 误转义与 `\\` 变 `\`）。新增 2 项回归单测并更新列表混排单测。
+  - **验证**：`devecocli check arkts` 5 文件 0 错误、`devecocli build` 成功、四模块单测 **231/231** 通过（`common` 1/1、`markdown` 106/106、`vault` 37/37、`default` 87/87）；`5557` 实测首页胶囊在英文显示 `Root`、繁體中文显示 `根目錄`；`5559` 实测无空行混排显示 `•` / `1.` / `2.` / `○`，且所见编辑态保留 `\\`、保存后沙箱 `欢迎.md` 100% 无损（零 `\$\$`、零 `1\.`、零 `2\)`、零 `**`）、再次展开 Callout 公式正常渲染。测试数据与语言已还原。
 
 ## 近期变更（2026-12-21，v1.6.5 小版本发布）
 
