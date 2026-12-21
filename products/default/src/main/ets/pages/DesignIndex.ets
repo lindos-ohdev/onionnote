@@ -1973,7 +1973,7 @@ struct DesignIndex {
         List({ space: 10, scroller: this.filesScroller }) {
           ListItem() {
             this.filesToolbarRow()
-          }
+          }.padding({ top: this.filesContentTopPadVp })
           ForEach(this.scopedAttachments, (att: VaultAttachmentItem) => {
             ListItem() {
               this.attachmentItemCard(att)
@@ -1985,7 +1985,6 @@ struct DesignIndex {
         .height('100%')
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
-        .contentStartOffset(this.filesContentTopPadVp)
         .contentEndOffset(this.listBottomInsetVp)
         .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP })
       } else if (this.filesViewMode === 2) {
@@ -2007,7 +2006,7 @@ struct DesignIndex {
               }
             }
             .width('100%')
-          }
+          }.padding({ top: this.filesContentTopPadVp })
           Repeat<RecentNoteItem>(this.scopedNotes)
             .virtualScroll({ totalCount: this.scopedNotes.length })
             .key((item: RecentNoteItem, _index: number) => this.filesViewMode === 1 ?
@@ -2067,7 +2066,6 @@ struct DesignIndex {
         .height('100%')
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
-        .contentStartOffset(this.filesContentTopPadVp)
         .contentEndOffset(this.listBottomInsetVp)
         .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP })
       }
@@ -2121,7 +2119,7 @@ struct DesignIndex {
         List({ space: 10, scroller: this.bookmarksScroller }) {
           ListItem() {
             this.bookmarksToolbarRow()
-          }
+          }.padding({ top: this.filesContentTopPadVp })
           Repeat<RecentNoteItem>(this.bookmarkNotes)
             .virtualScroll({ totalCount: this.bookmarkNotes.length })
             .key((item: RecentNoteItem, _index: number) => this.filesViewMode === 1 ?
@@ -2165,7 +2163,6 @@ struct DesignIndex {
         .height('100%')
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
-        .contentStartOffset(this.filesContentTopPadVp)
         .contentEndOffset(this.listBottomInsetVp)
         .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP })
       }
@@ -2210,7 +2207,7 @@ struct DesignIndex {
             }
           }
         }
-        .width('100%')
+        .width('100%').padding({ top: this.filesContentTopPadVp })
       }
 
       Repeat<RecentNoteItem>(this.gridNotesForSource(onlyBookmarks ? 1 : 0))
@@ -2259,7 +2256,6 @@ struct DesignIndex {
     .height('100%')
     .scrollBar(BarState.Off)
     .edgeEffect(EdgeEffect.Spring)
-    .contentStartOffset(this.filesContentTopPadVp)
     .contentEndOffset(this.listBottomInsetVp)
     .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP })
   }

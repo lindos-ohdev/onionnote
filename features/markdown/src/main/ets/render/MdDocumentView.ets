@@ -129,7 +129,8 @@ export struct MdDocumentView {
     .contentStartOffset(this.topOffsetVp)
     .contentEndOffset(96)
     .onDidScroll((_scrollOffset: number, _scrollState: ScrollState) => {
-      this.onScrollOffset(this.scroller.currentOffset().yOffset);
+      // List 设置 contentStartOffset 后顶部静止 yOffset 为 -topOffsetVp，统一归一化为 ≥0
+      this.onScrollOffset(Math.max(0, this.scroller.currentOffset().yOffset + this.topOffsetVp));
     })
   }
 

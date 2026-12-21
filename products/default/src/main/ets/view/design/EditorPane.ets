@@ -106,8 +106,8 @@ export struct EditorPane {
   private editorStackHeight: number = 0;
   /** 编辑器面板自身实际宽度（vp），用于超宽屏缩进居中排版。 */
   @Local paneWidthVp: number = 0;
-  /** 阅读态正文是否已离开顶部（用于驱动浮动顶栏从透明转为毛玻璃）。 */
-  @Local readingScrolled: boolean = false;
+  @Local paneHeightVp: number = 0;
+  @Local readingScrollVp: number = 0; // 阅读态归一化滚动距离（量化 0..56vp 驱动渐进高斯模糊）
 
   /** 宽屏缩进排版水平内边距：超过 READING_MAX_WIDTH + 40vp 时对称留白保持最佳阅读行宽，窄/默认窗口保持 20vp。 */
   @Computed
@@ -209,7 +209,7 @@ export struct EditorPane {
     this.completionItems = [];
     this.wysiwygCompletion = null;
     this.readingSelecting = false;
-    this.readingScrolled = false;
+    this.readingScrollVp = 0;
     this.docController.scrollToTop();
     this.sourceMode = false;
     this.clearFormatState();
@@ -324,6 +324,10 @@ export struct EditorPane {
           }
           .width('100%')
           .height('100%')
+          .linearGradientBlur(this.readingScrollVp, {
+            fractionStops: [[1, 0], [0.85, Math.min(0.22, 56 / (this.paneHeightVp > 0 ? this.paneHeightVp : 760))], [0, Math.min(0.32, 92 / (this.paneHeightVp > 0 ? this.paneHeightVp : 760))], [0, 1]],
+            direction: GradientDirection.Bottom
+          })
 
           this.editorHeader()
         }
@@ -560,9 +564,9 @@ export struct EditorPane {
     .height('100%')
     .onAreaChange((_oldArea: Area, newArea: Area): void => {
       const w: number = Number(newArea.width);
-      if (w > 0) {
-        this.paneWidthVp = w;
-      }
+      const h: number = Number(newArea.height);
+      if (w > 0) { this.paneWidthVp = w; }
+      if (h > 0) { this.paneHeightVp = h; }
     })
 
       Column()
@@ -637,10 +641,8 @@ export struct EditorPane {
         this.readingSelecting = active;
       },
       onScrollOffset: (yOffset: number): void => {
-        const next: boolean = yOffset > 6;
-        if (next !== this.readingScrolled) {
-          this.readingScrolled = next;
-        }
+        const next: number = yOffset <= 2 ? 0 : Math.min(56, Math.round(yOffset / 4) * 4);
+        if (next !== this.readingScrollVp) { this.readingScrollVp = next; }
       }
     })
     .width('100%')
@@ -1003,16 +1005,6 @@ export struct EditorPane {
       right: 16 + (this.splitActive ? 0 : this.headerDecorAvoidVp)
     })
     .alignItems(VerticalAlign.Center)
-    .linearGradient({
-      direction: GradientDirection.Bottom,
-      colors: [
-        [(!this.vm.editMode && !this.vm.isExternalMode && this.readingScrolled) ?
-          (this.isWide ? $r('app.color.design_surface_solid') : $r('app.color.design_bg')) : Color.Transparent, 0],
-        [(!this.vm.editMode && !this.vm.isExternalMode && this.readingScrolled) ?
-          (this.isWide ? $r('app.color.design_surface_solid') : $r('app.color.design_bg')) : Color.Transparent, 0.72],
-        [Color.Transparent, 1]
-      ]
-    })
   }
 
   /** 外部 Markdown 只读预览提示条：明确提示未写入同步仓库，支持一键导入或关闭。 */
