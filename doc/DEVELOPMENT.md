@@ -18,6 +18,11 @@
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
 
+## 近期变更（2026-12-21，v1.6.7 小版本发布）
+
+- **发布范围**：将 `v1.6.6`（`1000808`）后至 `b582a2d` 的全部变更以 `v1.6.7`（`versionCode: 1000809`、`buildVersion: "22"`）发布——含统一首页与阅读页渐进模糊基准（`f254222`，消除 `contentStartOffset` 负偏移导致滚动初期撞字）、阅读页状态栏全沉浸穿透与顶栏按钮 `40vp` 升级（`33ea453`）、四页统一 `HdsNavigation` `IMMERSIVE_GRADIENT_BLUR`（`blurRadius: 24`、`blurEffectiveEndOffset: 36vp`）与正文顶栏原生 `ULTRA_THIN` 液态玻璃材质（`b582a2d`）。
+- **构建与校验**：`devecocli build` 成功（`4 s 673 ms`）、四模块单测 **231/231** 通过（`common` 1/1、`markdown` 106/106、`vault` 37/37、`default` 87/87）；已覆盖安装并拉起模拟器 `5557` 与 **nova 14 Ultra 真机**（`versionName=1.6.7` / `versionCode=1000809`，零应用崩溃与 `Material inactive` 告警）。导出未签名 `onionnote-1.6.7-unsigned.hap`（`5816284` 字节，`module.json` 校验 `1.6.7` / `1000809`、`com.mrsong.onionnote`，零敏感文件）；`assembleApp -p buildMode=release`（`29 s 770 ms`）产出 `onionnote-default-unsigned.app`（`1138887` 字节），经 `hap-sign-tool sign-app`（`SHA256withECDSA` / `releaseKey`）签出 `build/outputs/default/onionnote-1.6.7-release-signed.app`（`1153653` 字节）。`verify-app` 与 `verify-profile` 通过（`type=release`、`app-distribution-type=app_gallery`、`bundle-name=com.mrsong.onionnote`、`allowed-acls=[ohos.permission.READ_WRITE_DOCUMENTS_DIRECTORY]`），`pack.info` 确认 `1.6.7` / `1000809` / `build 22`；已还原生成 `BuildProfile.ets`。GitHub Release 仅附未签名 `.hap`。
+
 ## 近期变更（2026-12-21，四页统一 HdsNavigation 渐进模糊强度并启用正文顶栏系统沉浸材质）
 
 - **根因（官方文档核对）**：① 正文页圆形按钮原先置于自建 `Stack` 的 `Row` 内，超出 `uiMaterial.ImmersiveMaterial` 官方生效作用域（仅限 `Navigation`/`NavDestination`/`HdsNavigation` 标题栏等），且同时叠加 `backgroundColor`/`backgroundBlurStyle`/`border`/`shadow` 遮挡了底层液态玻璃；② `DesignIndex.ets` 三页 `blurRadius: 56` / `blurEffectiveEndOffset: 56vp` 范围过大且与 `EditorPane.ets` 手写 `.linearGradientBlur` 算法/强度不一致。
