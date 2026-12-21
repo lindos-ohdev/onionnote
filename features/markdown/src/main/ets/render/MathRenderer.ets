@@ -61,7 +61,23 @@ export class MathRenderer {
     if (trimmed.length === 0) {
       return '';
     }
-    return MathRenderer.plain(trimmed, 0);
+    const normalized: string = MathRenderer.preprocessEnvironments(trimmed);
+    const rendered: string = MathRenderer.plain(normalized, 0);
+    return rendered
+      .split('\n')
+      .map((line: string): string => line.trim())
+      .filter((line: string): boolean => line.length > 0)
+      .join('\n');
+  }
+
+  /** 剥离常见多行环境（aligned/align/cases/matrix 等）并规范行末换行与对齐符。 */
+  private static preprocessEnvironments(input: string): string {
+    let text: string = input.replace(/\\begin\{(?:aligned|align\*?|cases|matrix|pmatrix|bmatrix|gather\*?|split|array)\}/g, '');
+    text = text.replace(/\\end\{(?:aligned|align\*?|cases|matrix|pmatrix|bmatrix|gather\*?|split|array)\}/g, '');
+    text = text.replace(/\\\\/g, '\n');
+    text = text.replace(/\\[ \t]*\n/g, '\n');
+    text = text.replace(/\\&/g, '\u0000ESCAMP\u0000').replace(/&/g, '').replace(/\u0000ESCAMP\u0000/g, '\\&');
+    return text;
   }
 
   /** 纯文本渲染过程（输入为原始 LaTeX，不做 HTML 转义）。 */
@@ -122,15 +138,19 @@ export class MathRenderer {
       const radicand: ScriptChunk = MathRenderer.readCommandGroup(command, text);
       return `√(${MathRenderer.plain(radicand.body, depth + 1)})`;
     }
-    if (name === 'text' || name === 'mathrm' || name === 'operatorname') {
+    if (name === 'text' || name === 'mathrm' || name === 'operatorname' ||
+      name === 'mathbf' || name === 'mathbb' || name === 'boldsymbol' || name === 'mathit') {
       const group: ScriptChunk = MathRenderer.readCommandGroup(command, text);
       return group.body;
     }
-    if (name === 'left' || name === 'right') {
+    if (name === 'left' || name === 'right' || name === 'displaystyle' || name === 'textstyle') {
       return '';
     }
     if (name === 'newline') {
       return '\n';
+    }
+    if (name === 'quad' || name === 'qquad') {
+      return '  ';
     }
     if (name === ',' || name === ';' || name === '!' || name === ' ') {
       return ' ';

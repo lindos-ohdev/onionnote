@@ -88,6 +88,8 @@ export class MdListItem {
   recurrence: string = '';
   /** 任务优先级（⏫ / 🔼 / 🔽）。 */
   priority: string = '';
+  /** 列表项内嵌标题层级（如 `- ## 标题` -> 2，0 表示普通列表项）。 */
+  headingLevel: number = 0;
 }
 
 /** 块级节点。 */
@@ -127,6 +129,8 @@ export class MdBlock {
   keyHash: number = 0;
   /** 当前块之前紧邻的空行数量（纯排版元数据，不增加块节点、不写入 RDB 索引）。 */
   blankLinesBefore: number = 0;
+  /** 容器块子节点（目前用于 Callout 递归块级内容，如块级公式、列表、代码块）。 */
+  children: MdBlock[] = [];
 }
 
 /** 单条属性。 */

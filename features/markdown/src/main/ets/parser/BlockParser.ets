@@ -18,6 +18,11 @@ export class BlockParser {
   private lineOffset: number = 0;
 
   public parse(lines: string[], startLine: number = 0): MdBlock[] {
+    return this.parseBlocks(lines, startLine, 0);
+  }
+
+  private parseBlocks(lines: string[], startLine: number, depth: number): MdBlock[] {
+    const prevOffset: number = this.lineOffset;
     this.lineOffset = startLine;
     const blocks: MdBlock[] = [];
     let index: number = 0;
@@ -73,7 +78,7 @@ export class BlockParser {
         continue;
       }
       if (trimmed.startsWith('>')) {
-        const result: BlockParseResult = this.parseQuote(lines, index);
+        const result: BlockParseResult = this.parseQuote(lines, index, depth);
         this.pushBlock(blocks, result.block, pendingBlankLines);
         pendingBlankLines = 0;
         index = result.next;
@@ -125,6 +130,7 @@ export class BlockParser {
       pendingBlankLines = 0;
       index = result.next;
     }
+    this.lineOffset = prevOffset;
     return blocks;
   }
 
@@ -168,7 +174,7 @@ export class BlockParser {
   }
 
   /** 引用块与 Callout。 */
-  private parseQuote(lines: string[], start: number): BlockParseResult {
+  private parseQuote(lines: string[], start: number, depth: number = 0): BlockParseResult {
     const result: BlockParseResult = new BlockParseResult();
     const block: MdBlock = new MdBlock();
     const body: string[] = [];
@@ -202,6 +208,9 @@ export class BlockParser {
       }
       content = rest.join('\n');
       inlineContent = body.slice(1).join('\n');
+      if (depth < 6 && body.length > 1) {
+        block.children = this.parseBlocks(body.slice(1), start + this.lineOffset + 1, depth + 1);
+      }
     } else {
       block.type = MdBlockType.QUOTE;
     }

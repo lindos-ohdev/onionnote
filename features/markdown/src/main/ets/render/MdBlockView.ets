@@ -813,7 +813,6 @@ export struct MdBlockView {
           .maxLines(2)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .layoutWeight(1)
-          .copyOption(CopyOptions.LocalDevice)
         Text(this.block.calloutType)
           .fontSize(this.fontSize - 4)
           .fontColor($r('app.color.md_text_secondary'))
@@ -826,30 +825,83 @@ export struct MdBlockView {
       })
 
       if (this.calloutOpen) {
-        MdInlineText({
-          segments: MdInlineFlattener.flatten(this.block.inlines),
-          fontSize: this.fontSize,
-          lineHeightScale: this.lineHeightScale,
-          letterSpacing: this.letterSpacing,
-          proseFontFamily: this.proseFontFamily,
-          onOpenLink: (target: string, kind: string): void => {
-            this.onOpenLink(target, kind);
-          },
-          onOpenTag: (tag: string): void => {
-            this.onOpenTag(tag);
-          },
-          onSelectionChange: (active: boolean): void => {
-            this.onSelectionChange(active);
-          },
-          onResolveAsset: (target: string, onResult: (uri: string) => void): void => {
-            this.onResolveAsset(target, onResult);
-          },
-          onPreviewImage: (uri: string): void => {
-            this.onPreviewImage(uri);
+        if (this.block.children.length > 0 && this.embedDepth < MdBlockView.MAX_EMBED_DEPTH) {
+          Column() {
+            ForEach(this.block.children, (child: MdBlock, index: number) => {
+              MdBlockView({
+                block: child,
+                fontSize: this.fontSize,
+                lineHeightScale: this.lineHeightScale,
+                paragraphSpacingScale: this.paragraphSpacingScale,
+                letterSpacing: this.letterSpacing,
+                proseFontFamily: this.proseFontFamily,
+                topGap: index === 0 ? 4 : MdBlockSpacing.topGap(
+                  this.block.children[index - 1], child, this.fontSize, false,
+                  this.paragraphSpacingScale),
+                embedDepth: this.embedDepth + 1,
+                onOpenLink: (target: string, kind: string): void => {
+                  this.onOpenLink(target, kind);
+                },
+                onOpenTag: (tag: string): void => {
+                  this.onOpenTag(tag);
+                },
+                onToggleTask: (rawLine: string, lineNumber: number, checked: boolean): void => {
+                  this.onToggleTask(rawLine, lineNumber, checked);
+                },
+                onLoadDataView: (query: string, onResult: (result: DataViewResult) => void): void => {
+                  this.onLoadDataView(query, onResult);
+                },
+                onToggleDataViewTask: (task: DataViewTask, checked: boolean): void => {
+                  this.onToggleDataViewTask(task, checked);
+                },
+                onLoadEmbed: (target: string, onResult: (text: string) => void): void => {
+                  this.onLoadEmbed(target, onResult);
+                },
+                onResolveAsset: (target: string, onResult: (uri: string) => void): void => {
+                  this.onResolveAsset(target, onResult);
+                },
+                onPreviewImage: (uri: string): void => {
+                  this.onPreviewImage(uri);
+                },
+                onOpenAttachment: (target: string): void => {
+                  this.onOpenAttachment(target);
+                },
+                onSelectionChange: (active: boolean): void => {
+                  this.onSelectionChange(active);
+                }
+              })
+            }, (child: MdBlock, index: number): string =>
+              `co_${this.embedDepth}_${index}_${child.type}_${child.blankLinesBefore}_${child.keyHash}`)
           }
-        })
-        .width('100%')
-        .margin({ top: 4 })
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+          .margin({ top: 4 })
+        } else {
+          MdInlineText({
+            segments: MdInlineFlattener.flatten(this.block.inlines),
+            fontSize: this.fontSize,
+            lineHeightScale: this.lineHeightScale,
+            letterSpacing: this.letterSpacing,
+            proseFontFamily: this.proseFontFamily,
+            onOpenLink: (target: string, kind: string): void => {
+              this.onOpenLink(target, kind);
+            },
+            onOpenTag: (tag: string): void => {
+              this.onOpenTag(tag);
+            },
+            onSelectionChange: (active: boolean): void => {
+              this.onSelectionChange(active);
+            },
+            onResolveAsset: (target: string, onResult: (uri: string) => void): void => {
+              this.onResolveAsset(target, onResult);
+            },
+            onPreviewImage: (uri: string): void => {
+              this.onPreviewImage(uri);
+            }
+          })
+          .width('100%')
+          .margin({ top: 4 })
+        }
       }
     }
     .width('100%')

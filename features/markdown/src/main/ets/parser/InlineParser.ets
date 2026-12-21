@@ -150,6 +150,22 @@ export class InlineParser {
       }
 
       if (ch === '$') {
+        if (index + 1 < end && text.charAt(index + 1) === '$') {
+          const closeBlock: number = text.indexOf('$$', index + 2);
+          if (closeBlock > index + 2 && closeBlock + 1 < end) {
+            const body: string = text.substring(index + 2, closeBlock).trim();
+            if (body.length > 0) {
+              this.flush(nodes, buffer);
+              buffer = '';
+              const node: MdInline = new MdInline();
+              node.type = MdInlineType.MATH;
+              node.text = body;
+              nodes.push(node);
+              index = closeBlock + 2;
+              continue;
+            }
+          }
+        }
         const close: number = text.indexOf('$', index + 1);
         if (close > index + 1 && close < end) {
           const body: string = text.substring(index + 1, close);

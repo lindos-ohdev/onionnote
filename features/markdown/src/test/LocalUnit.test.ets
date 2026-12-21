@@ -946,5 +946,46 @@ export default function markdownParserTest() {
       const tablet: HrLineMetrics = WysiwygTriggers.computeHrMetrics(16, 900);
       expect(tablet.fontSize).assertEqual(16);
     });
+
+    it('parsesCalloutWithAlignedDisplayMathBlock', 0, () => {
+      const md: string =
+        '> [!info]- 点击查看解析\n' +
+        '> 解 $12a^2x^3+6abx^2y-15acx^2$ 即有\n' +
+        '> $$\n' +
+        '> \\begin{aligned}\n' +
+        '> &12a^2x^3+6abx^2y-15acx^2\\\\\n' +
+        '> =&3ax^2\\cdot4ax+3ax^2\\cdot2by+3ax^2\\cdot(-5c)\\\\\n' +
+        '> =&3ax^2(4ax+2by-5c)\n' +
+        '> \\end{aligned}\n' +
+        '> $$';
+      const doc = MarkdownParser.parse(md);
+      expect(doc.blocks.length).assertEqual(1);
+      const co = doc.blocks[0];
+      expect(co.type).assertEqual(MdBlockType.CALLOUT);
+      expect(co.calloutFolded).assertTrue();
+      expect(co.children.length).assertEqual(2);
+      expect(co.children[0].type).assertEqual(MdBlockType.PARAGRAPH);
+      expect(co.children[1].type).assertEqual(MdBlockType.MATH);
+      const plain: string = MathRenderer.toPlain(co.children[1].rawContent);
+      expect(plain.includes('aligned')).assertFalse();
+      expect(plain.includes('&')).assertFalse();
+      expect(plain.includes('12a²x³+6abx²y-15acx²')).assertTrue();
+      expect(plain.includes('=3ax²·4ax+3ax²·2by+3ax²·(-5c)')).assertTrue();
+      expect(plain.includes('=3ax²(4ax+2by-5c)')).assertTrue();
+    });
+
+    it('rendersMathAlignedWithSingleBackslashLineBreak', 0, () => {
+      const latex: string = '\\begin{aligned}\n&12a^2x^3\\\n=&3ax^2(4ax)\n\\end{aligned}';
+      const plain: string = MathRenderer.toPlain(latex);
+      expect(plain).assertEqual('12a²x³\n=3ax²(4ax)');
+    });
+
+    it('parsesInlineDoubleDollarMathWithoutStrayDollar', 0, () => {
+      const doc = MarkdownParser.parse('前文 $$a^2+b^2$$ 后文');
+      expect(doc.blocks.length).assertEqual(1);
+      expect(doc.blocks[0].inlines.length).assertEqual(3);
+      expect(doc.blocks[0].inlines[1].type).assertEqual(MdInlineType.MATH);
+      expect(doc.blocks[0].inlines[1].text).assertEqual('a^2+b^2');
+    });
   });
 }
