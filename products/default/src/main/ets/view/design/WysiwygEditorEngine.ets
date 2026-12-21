@@ -2284,6 +2284,7 @@ export class WysiwygEditorEngine {
         oldMeta.kind = WysiwygBlockKind.PARAGRAPH;
         oldMeta.indent = 0;
         oldMeta.checked = false;
+        oldMeta.level = 0;
         this.expectedProgrammaticText = nextText;
         this.richController.deleteSpans({ start: delPos, end: delPos + 1 });
         this.prevPlainText = nextText;
@@ -2293,6 +2294,7 @@ export class WysiwygEditorEngine {
         return;
       }
       const nextItem: WysiwygParagraph = oldMeta.clone();
+      nextItem.level = 0;
       oldMeta.tightBreakAfter = true;
       if (nextItem.kind === WysiwygBlockKind.TASK) {
         nextItem.checked = false;
@@ -2737,7 +2739,7 @@ export class WysiwygEditorEngine {
       flags.code = true;
       return flags;
     }
-    if (meta.kind !== WysiwygBlockKind.HEADING && meta.kind !== WysiwygBlockKind.CALLOUT) {
+    if (!WysiwygStyleHelper.isHeadingParagraph(meta) && meta.kind !== WysiwygBlockKind.CALLOUT) {
       flags.bold = WysiwygStyleHelper.isBoldWeight(ts.textStyle.fontWeight);
     }
     flags.italic = ts.textStyle.fontStyle === FontStyle.Italic;
@@ -2770,7 +2772,7 @@ export class WysiwygEditorEngine {
 
   private emitFormatStateFromFlags(meta: WysiwygParagraph, flags: WysiwygFormatState): void {
     const state: WysiwygFormatState = flags.clone();
-    state.headingLevel = meta.kind === WysiwygBlockKind.HEADING ? meta.level : 0;
+    state.headingLevel = WysiwygStyleHelper.isHeadingParagraph(meta) ? meta.level : 0;
     if (meta.kind === WysiwygBlockKind.BULLET || meta.kind === WysiwygBlockKind.ORDERED ||
       meta.kind === WysiwygBlockKind.TASK || meta.kind === WysiwygBlockKind.QUOTE) {
       state.blockKind = meta.kind;
@@ -3447,7 +3449,7 @@ export class WysiwygEditorEngine {
     if (decoded.kind === WysiwygSpanKind.PLAIN) {
       const fam: string = sp.textStyle.fontFamily !== undefined ? sp.textStyle.fontFamily.toLowerCase() : '';
       inline.code = fam.includes('monospace');
-      inline.bold = meta.kind !== WysiwygBlockKind.HEADING &&
+      inline.bold = !WysiwygStyleHelper.isHeadingParagraph(meta) &&
         WysiwygStyleHelper.isBoldWeight(sp.textStyle.fontWeight);
       inline.italic = sp.textStyle.fontStyle === FontStyle.Italic;
       inline.strike = meta.kind !== WysiwygBlockKind.TASK &&
@@ -3493,7 +3495,7 @@ export class WysiwygEditorEngine {
 
     const range: [number, number] = WysiwygTriggers.lineRange(curText, pIdx);
     const defaultStyle: RichEditorTextStyle = this.defTextStyle(meta, colors);
-    if (caret <= range[0] || meta.kind === WysiwygBlockKind.HEADING ||
+    if (caret <= range[0] || WysiwygStyleHelper.isHeadingParagraph(meta) ||
       meta.kind === WysiwygBlockKind.CODE || meta.kind === WysiwygBlockKind.TABLE ||
       meta.kind === WysiwygBlockKind.MATH || meta.kind === WysiwygBlockKind.HTML) {
       this.richController.setTypingStyle(defaultStyle);

@@ -296,7 +296,8 @@ export struct MdBlockView {
               ? TypographyRhythm.headingFontSize(item.headingLevel, this.fontSize) : this.fontSize)
             .fontWeight(item.headingLevel > 0 ? FontWeight.Bold : FontWeight.Normal)
             .fontColor($r('app.color.md_text_secondary'))
-            .width(24)
+            .constraintSize({ minWidth: 24 })
+            .margin({ right: item.headingLevel > 0 ? 4 : 0 })
         }
         if (item.isTask) {
           SymbolGlyph(item.checked ? $r('sys.symbol.checkmark_circle') : $r('sys.symbol.circle'))
