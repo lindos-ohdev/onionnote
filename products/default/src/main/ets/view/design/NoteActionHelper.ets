@@ -363,9 +363,11 @@ export function noteCoverColor(path: string): Resource {
 }
 
 /** 提取笔记所属目录名称（保留嵌套路径如 `日记 · 2026-11`）。 */
-export function noteFolderBadge(path: string): string {
+export function noteFolderBadge(path: string): ResourceStr {
   const lastSlash: number = path.lastIndexOf('/');
-  return lastSlash > 0 ? path.substring(0, lastSlash).replace(/\//g, ' · ') : '根目录';
+  return lastSlash > 0
+    ? path.substring(0, lastSlash).replace(/\//g, ' · ')
+    : $r('app.string.settings_new_note_root');
 }
 
 /** 判断笔记路径是否属于日记文件。 */
