@@ -19,6 +19,19 @@
 
 ## 进行中
 
+### [2026-12-21] 修复 GitHub Issue #11/#10/#9（Callout 容器与公式、列表内嵌标题、繁英多语言）
+- 状态：已完成
+- 目标：从第一性原理根治 Issue #11（Callout 折叠标题点击被 `copyOption` 拦截 + Callout 作为容器块支持 `$$ \begin{aligned}...\end{aligned} $$` 渲染）、Issue #10（列表容器与标题层级正交解耦，支持 `- ## 今日计划` 双向无损）、Issue #9（新增 `zh_Hant` 繁體中文与 `en` 英文语言包及应用内一键切换）。
+- 范围：`features/domain`（`MdModel`）、`features/markdown`（`BlockParser`/`InlineParser`/`MathRenderer`/`MdBlockView`/`WysiwygCodec`）、`products/default`（`WysiwygStyleHelper`/`WysiwygEditorEngine`/`LanguagePicker`/`SettingsSheet`/`string.json`）、`AppScope/resources/`、`features/markdown/src/main/resources/`。**不做**：修改 `SettingsSheet`/`WysiwygEditorEngine` 棘轮基线；不自动向 GitHub 发评论。
+- 分步清单：
+  - [x] 立项登记
+  - [x] 修复 Issue #11（`d94f8f4`：`MdBlock.children` 容器递归 + `InlineParser` `$$` + `MathRenderer` `aligned`/环境 + 移除标题 `copyOption` + 3 项单测）
+  - [x] 修复 Issue #10（`2af2fa6`：`MdListItem.headingLevel` + `BlockParser`/`MdBlockView`/`WysiwygCodec`/`WysiwygStyleHelper`/`WysiwygEditorEngine` 委托 + 单测；`WysiwygEditorEngine` 3748→3732 行）
+  - [x] 实现 Issue #9（`0741389`：三模块 `zh_Hant` & `en` 资源包各 504/5/1 条 + `LanguagePicker` 独立组件 + `SettingsSheet` 接入；`SettingsSheet` 880→869 行）
+  - [x] 全量构建、四模块单测 229/229、三端模拟器实测截图、`audit-guard` 与文档收尾
+- 风险与回滚：各修复为独立单 scope 提交，可按 commit 回滚；回滚点 = `1171813`。
+- 最新进度：2026-12-21 全部完成：`devecocli build` SUCCESS（`30 s 319 ms`），四模块单测 **229/229** 通过（common 1 / markdown 104 / vault 37 / default 87），三台模拟器（`5555`/`5557`/`5559`）实测零应用崩溃（`5559` 验证 Callout 标题文字直点展开与 `aligned` 多行公式、`5559` 验证列表内嵌标题阅读/所见编辑/源码无损往返、`5557` 验证 `繁體中文`/`English` 实时切换与重启恢复简体）；测试数据与语言设置均已还原。
+
 ### [2026-12-21] v1.6.5 小版本发布（GitHub Release 未签名 hap + AGC 发布签名 .app）
 - 状态：已完成
 - 目标：将 `v1.6.4` 后累积的编辑器顶栏/滚动复位修复、分享长图全面加固、全仓死代码清理、`VaultQueryService` 拆解与三端极端场景 7 项 Bug 修复以 `v1.6.5`（`versionCode: 1000807`、`buildVersion: "20"`）推送至 GitHub 并同时产出未签名 `.hap` 与 AGC 发布签名 `.app`。
