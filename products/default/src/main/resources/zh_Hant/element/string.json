@@ -122,7 +122,7 @@
     },
     {
       "name": "sync_auto",
-      "value": "自動自動同步"
+      "value": "自動無感同步"
     },
     {
       "name": "sync_auto_desc",
@@ -1354,7 +1354,7 @@
     },
     {
       "name": "design_more_sync_auto_on",
-      "value": "自動自動同步已開啟"
+      "value": "自動無感同步已開啟"
     },
     {
       "name": "design_more_sync_syncing",
