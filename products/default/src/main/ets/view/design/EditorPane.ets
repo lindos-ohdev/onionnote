@@ -1,7 +1,7 @@
-import { SymbolGlyphModifier } from '@kit.ArkUI';
+import { SymbolGlyphModifier, uiMaterial } from '@kit.ArkUI';
 import { picker } from '@kit.CoreFileKit';
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
-import { BusinessError } from '@kit.BasicServicesKit';
+import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
 import { DataViewResult, DataViewTask, SyncFileFilter } from '@ohos/domain';
 import { EmptyState, DesignMotion, Logger, MoreDotsIcon } from '@ohos/common';
 import { TemplateRenderResult, VaultManager } from '@ohos/vault';
@@ -32,8 +32,18 @@ const LOG: Logger = new Logger('EditorPane');
  */
 @ComponentV2
 export struct EditorPane {
+  private static createHeaderGlassMaterial(): uiMaterial.ImmersiveMaterial | undefined {
+    try {
+      if (deviceInfo.sdkApiVersion >= 26) {
+        return new uiMaterial.ImmersiveMaterial({ style: uiMaterial.ImmersiveStyle.REGULAR, applyShadow: true, interactive: true });
+      }
+    } catch (_e) {}
+    return undefined;
+  }
+  private readonly glassMaterial: uiMaterial.ImmersiveMaterial | undefined = EditorPane.createHeaderGlassMaterial();
   @Param vm: VaultViewModel = new VaultViewModel();
   @Param isWide: boolean = false;
+  @Param topInset: number = 0;
   @Param keyboardHeight: number = 0;
   @Param contentWidth: number = 0;
   /** 2in1 沉浸态右上角三键水平避让宽度（vp，仅最右编辑器顶栏非 0）。 */
@@ -320,12 +330,12 @@ export struct EditorPane {
       } else if (!this.vm.editMode && !this.vm.isExternalMode) {
         Stack({ alignContent: Alignment.Top }) {
           Column() {
-            this.readingDocumentBody(64)
+            this.readingDocumentBody(this.topInset + 64)
           }
           .width('100%')
           .height('100%')
           .linearGradientBlur(this.readingScrollVp, {
-            fractionStops: [[1, 0], [0.85, Math.min(0.22, 56 / (this.paneHeightVp > 0 ? this.paneHeightVp : 760))], [0, Math.min(0.32, 92 / (this.paneHeightVp > 0 ? this.paneHeightVp : 760))], [0, 1]],
+            fractionStops: [[1, 0], [0.85, Math.min(0.28, (this.topInset + 56) / (this.paneHeightVp > 0 ? this.paneHeightVp : 760))], [0, Math.min(0.38, (this.topInset + 92) / (this.paneHeightVp > 0 ? this.paneHeightVp : 760))], [0, 1]],
             direction: GradientDirection.Bottom
           })
 
@@ -674,46 +684,28 @@ export struct EditorPane {
   @Builder
   narrowNavButtons() {
     Row() {
-      SymbolGlyph($r('sys.symbol.chevron_left'))
-        .fontSize(18)
-        .fontColor([$r('app.color.design_text_primary')])
+      SymbolGlyph($r('sys.symbol.chevron_left')).fontSize(20).fontColor([$r('app.color.design_text_primary')])
     }
-    .width(36)
-    .height(36)
-    .borderRadius(18)
-    .margin({ right: 8 })
-    .flexShrink(0)
-    .justifyContent(FlexAlign.Center)
-    .alignItems(VerticalAlign.Center)
-    .backgroundColor($r('app.color.design_glass_bg'))
-    .backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR)
+    .width(40).height(40).borderRadius(20).margin({ right: 6 }).flexShrink(0)
+    .justifyContent(FlexAlign.Center).alignItems(VerticalAlign.Center)
+    .backgroundColor($r('app.color.design_glass_bg')).backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR)
     .border({ width: 1, color: $r('app.color.design_glass_stroke') })
-    .hoverEffect(HoverEffect.Highlight)
+    .shadow({ radius: 10, color: $r('app.color.design_shadow'), offsetY: 2 })
+    .systemMaterial(this.glassMaterial).hoverEffect(HoverEffect.Highlight)
     .accessibilityText($r('app.string.action_back'))
-    .onClick(() => {
-      this.onRequestExit();
-    })
+    .onClick(() => { this.onRequestExit(); })
     if (this.vm.vaults.length > 0) {
       Row() {
-        SymbolGlyph($r('sys.symbol.rectangle_lefthalf_inset_filled'))
-          .fontSize(18)
-          .fontColor([$r('app.color.design_text_primary')])
+        SymbolGlyph($r('sys.symbol.rectangle_lefthalf_inset_filled')).fontSize(20).fontColor([$r('app.color.design_text_primary')])
       }
-      .width(36)
-      .height(36)
-      .borderRadius(18)
-      .margin({ right: 8 })
-      .flexShrink(0)
-      .justifyContent(FlexAlign.Center)
-      .alignItems(VerticalAlign.Center)
-      .backgroundColor($r('app.color.design_glass_bg'))
-      .backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR)
+      .width(40).height(40).borderRadius(20).margin({ right: 6 }).flexShrink(0)
+      .justifyContent(FlexAlign.Center).alignItems(VerticalAlign.Center)
+      .backgroundColor($r('app.color.design_glass_bg')).backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR)
       .border({ width: 1, color: $r('app.color.design_glass_stroke') })
-      .hoverEffect(HoverEffect.Highlight)
+      .shadow({ radius: 10, color: $r('app.color.design_shadow'), offsetY: 2 })
+      .systemMaterial(this.glassMaterial).hoverEffect(HoverEffect.Highlight)
       .accessibilityText($r('app.string.design_tab_files'))
-      .onClick(() => {
-        this.onToggleSidebar();
-      })
+      .onClick(() => { this.onToggleSidebar(); })
     }
   }
 
@@ -733,7 +725,7 @@ export struct EditorPane {
         })
     }
     .width('100%')
-    .height(56)
+    .height(56).margin({ top: this.topInset })
     .padding({ left: 16, right: 16 + this.headerDecorAvoidVp })
     .alignItems(VerticalAlign.Center)
   }
@@ -798,20 +790,14 @@ export struct EditorPane {
             this.toggleEditModeStyle();
           })
         Row() {
-          SymbolGlyph($r('sys.symbol.magnifyingglass'))
-            .fontSize(18)
-            .fontColor([$r('app.color.design_text_primary')])
+          SymbolGlyph($r('sys.symbol.magnifyingglass')).fontSize(20).fontColor([$r('app.color.design_text_primary')])
         }
-        .width(36)
-        .height(36)
-        .borderRadius(18)
-        .margin({ left: 4 })
-        .flexShrink(0)
-        .justifyContent(FlexAlign.Center)
-        .alignItems(VerticalAlign.Center)
-        .backgroundColor($r('app.color.design_glass_bg'))
-        .backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR)
+        .width(40).height(40).borderRadius(20).margin({ left: 6 }).flexShrink(0)
+        .justifyContent(FlexAlign.Center).alignItems(VerticalAlign.Center)
+        .backgroundColor($r('app.color.design_glass_bg')).backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR)
         .border({ width: 1, color: $r('app.color.design_glass_stroke') })
+        .shadow({ radius: 10, color: $r('app.color.design_shadow'), offsetY: 2 })
+        .systemMaterial(this.glassMaterial)
         .hoverEffect(HoverEffect.Highlight)
         .accessibilityText($r('app.string.find_open'))
         .keyboardShortcut('f', [ModifierKey.CTRL])
@@ -880,94 +866,59 @@ export struct EditorPane {
       } else {
         if (this.vm.selectedPath.length > 0) {
           Row() {
-            SymbolGlyph(this.vm.isBookmarked(this.vm.selectedPath) ?
-              $r('sys.symbol.star_fill') : $r('sys.symbol.star'))
-              .fontSize(18)
-              .fontColor([this.vm.isBookmarked(this.vm.selectedPath) ?
-                $r('app.color.design_accent') : $r('app.color.design_text_primary')])
+            SymbolGlyph(this.vm.isBookmarked(this.vm.selectedPath) ? $r('sys.symbol.star_fill') : $r('sys.symbol.star'))
+              .fontSize(20).fontColor([this.vm.isBookmarked(this.vm.selectedPath) ? $r('app.color.design_accent') : $r('app.color.design_text_primary')])
           }
-          .width(36)
-          .height(36)
-          .borderRadius(18)
-          .margin({ left: 6 })
-          .flexShrink(0)
-          .justifyContent(FlexAlign.Center)
-          .alignItems(VerticalAlign.Center)
-          .backgroundColor($r('app.color.design_glass_bg'))
-          .backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR)
+          .width(40).height(40).borderRadius(20).margin({ left: 6 }).flexShrink(0)
+          .justifyContent(FlexAlign.Center).alignItems(VerticalAlign.Center)
+          .backgroundColor($r('app.color.design_glass_bg')).backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR)
           .border({ width: 1, color: $r('app.color.design_glass_stroke') })
-          .hoverEffect(HoverEffect.Highlight)
-          .accessibilityText(this.vm.isBookmarked(this.vm.selectedPath) ?
-            $r('app.string.bookmark_remove') : $r('app.string.bookmark_add'))
+          .shadow({ radius: 10, color: $r('app.color.design_shadow'), offsetY: 2 })
+          .systemMaterial(this.glassMaterial).hoverEffect(HoverEffect.Highlight)
+          .accessibilityText(this.vm.isBookmarked(this.vm.selectedPath) ? $r('app.string.bookmark_remove') : $r('app.string.bookmark_add'))
           .onClick(() => {
             this.vm.toggleBookmark(this.vm.selectedPath).then((added: boolean): void => {
-              this.getUIContext().getPromptAction().showToast({
-                message: added ? $r('app.string.msg_bookmark_added') : $r('app.string.msg_bookmark_removed')
-              });
+              this.getUIContext().getPromptAction().showToast({ message: added ? $r('app.string.msg_bookmark_added') : $r('app.string.msg_bookmark_removed') });
             });
           })
           if (this.isWide && !this.vm.isExternalMode) {
             Row() {
-              SymbolGlyph($r('sys.symbol.doc_text_on_doc_text'))
-                .fontSize(17)
-                .fontColor([this.splitActive ?
-                  $r('app.color.design_accent') : $r('app.color.design_text_primary')])
+              SymbolGlyph($r('sys.symbol.doc_text_on_doc_text')).fontSize(19)
+                .fontColor([this.splitActive ? $r('app.color.design_accent') : $r('app.color.design_text_primary')])
             }
-            .width(36)
-            .height(36)
-            .borderRadius(18)
-            .margin({ left: 6 })
-            .flexShrink(0)
-            .justifyContent(FlexAlign.Center)
-            .alignItems(VerticalAlign.Center)
+            .width(40).height(40).borderRadius(20).margin({ left: 6 }).flexShrink(0)
+            .justifyContent(FlexAlign.Center).alignItems(VerticalAlign.Center)
             .backgroundColor(this.splitActive ? $r('app.color.design_accent_weak') : $r('app.color.design_glass_bg'))
-            .backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR)
-            .border({ width: 1, color: $r('app.color.design_glass_stroke') })
-            .hoverEffect(HoverEffect.Highlight)
-            .accessibilityText($r('app.string.action_split'))
-            .keyboardShortcut('\\', [ModifierKey.CTRL])
-            .onClick(() => {
-              this.onToggleSplit();
-            })
+            .backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR).border({ width: 1, color: $r('app.color.design_glass_stroke') })
+            .shadow({ radius: 10, color: $r('app.color.design_shadow'), offsetY: 2 })
+            .systemMaterial(this.glassMaterial).hoverEffect(HoverEffect.Highlight)
+            .accessibilityText($r('app.string.action_split')).keyboardShortcut('\\', [ModifierKey.CTRL])
+            .onClick(() => { this.onToggleSplit(); })
           }
         }
         Row() {
           SymbolGlyph(this.isWide ? $r('sys.symbol.rectangle_grid_1x2') : $r('sys.symbol.info_circle'))
-            .fontSize(18)
-            .fontColor([$r('app.color.design_text_primary')])
+            .fontSize(20).fontColor([$r('app.color.design_text_primary')])
         }
-        .width(36)
-        .height(36)
-        .borderRadius(18)
-        .margin({ left: 6 })
-        .flexShrink(0)
-        .justifyContent(FlexAlign.Center)
-        .alignItems(VerticalAlign.Center)
-        .backgroundColor($r('app.color.design_glass_bg'))
-        .backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR)
+        .width(40).height(40).borderRadius(20).margin({ left: 6 }).flexShrink(0)
+        .justifyContent(FlexAlign.Center).alignItems(VerticalAlign.Center)
+        .backgroundColor($r('app.color.design_glass_bg')).backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR)
         .border({ width: 1, color: $r('app.color.design_glass_stroke') })
-        .hoverEffect(HoverEffect.Highlight)
+        .shadow({ radius: 10, color: $r('app.color.design_shadow'), offsetY: 2 })
+        .systemMaterial(this.glassMaterial).hoverEffect(HoverEffect.Highlight)
         .accessibilityText($r('app.string.action_info'))
-        .onClick(() => {
-          this.onToggleInfoPanel();
-        })
+        .onClick(() => { this.onToggleInfoPanel(); })
         if (this.vm.selectedPath.length > 0) {
           Row() {
-            MoreDotsIcon({ iconSize: 16, tintColor: $r('app.color.design_text_primary'), iconOpacity: 0.9 })
+            MoreDotsIcon({ iconSize: 18, tintColor: $r('app.color.design_text_primary'), iconOpacity: 0.9 })
           }
-          .width(36)
-          .height(36)
-          .borderRadius(18)
-          .margin({ left: 6 })
-          .flexShrink(0)
-          .justifyContent(FlexAlign.Center)
-          .alignItems(VerticalAlign.Center)
-          .backgroundColor($r('app.color.design_glass_bg'))
-          .backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR)
+          .width(40).height(40).borderRadius(20).margin({ left: 6 }).flexShrink(0)
+          .justifyContent(FlexAlign.Center).alignItems(VerticalAlign.Center)
+          .backgroundColor($r('app.color.design_glass_bg')).backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR)
           .border({ width: 1, color: $r('app.color.design_glass_stroke') })
-          .hoverEffect(HoverEffect.Highlight)
-          .accessibilityText($r('app.string.note_more_actions'))
-          .bindMenu(this.noteActionsMenuBuilder)
+          .shadow({ radius: 10, color: $r('app.color.design_shadow'), offsetY: 2 })
+          .systemMaterial(this.glassMaterial).hoverEffect(HoverEffect.Highlight)
+          .accessibilityText($r('app.string.note_more_actions')).bindMenu(this.noteActionsMenuBuilder)
         }
         if (this.isWide && this.headerDecorAvoidVp > 0 && !this.vm.isExternalMode &&
           this.vm.selectedPath.length > 0) {
@@ -999,7 +950,7 @@ export struct EditorPane {
       }
     }
     .width('100%')
-    .height(56)
+    .height(56).margin({ top: this.topInset })
     .padding({
       left: this.isWide ? 20 : 16,
       right: 16 + (this.splitActive ? 0 : this.headerDecorAvoidVp)

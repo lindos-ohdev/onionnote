@@ -788,6 +788,7 @@ struct DesignIndex {
         }
         .mode(this.isWide ? NavigationMode.Split : NavigationMode.Stack)
         .hideTitleBar(true)
+      .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
         .navBarWidth(this.splitNavBarWidthVp())
         .navBarWidthRange([280, 640])
         .minContentWidth(360)
@@ -1022,6 +1023,7 @@ struct DesignIndex {
         })
       }
       .hideTitleBar(true)
+      .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
       .backgroundColor($r('app.color.design_bg'))
       .onBackPressed(() => {
         if (this.dismissTopGlobalOverlay()) {

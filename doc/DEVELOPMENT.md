@@ -27,6 +27,12 @@
 - **调研澄清两条原拟改项**：①现存 11 处裸 `WysiwygBlockKind.HEADING` 判断经逐一分类为**合法**——serialize/parse/构造/trigger 属「源码 markdown 形态」纯类判断，`WysiwygEditorEngine:2253` Enter-split 属「列表内嵌标题须走列表续行而非标题退出」，强行改 `isHeadingParagraph` 会引入回归；②`FormCard` 保持 `@Component`(V1) 属**平台约束**（服务卡片绑定 `LocalStorage`，`@LocalStorageProp` 为 V1-only，`@ComponentV2` 不支持），是有意设计非历史包袱。两者均不改动，仅记录分类结论（红线 18 合法例外实例）。
 - **验证**：`devecocli build` SUCCESS（23.6s）；audit-guard **FAIL=0 WARN=1**（WARN 为既存大文件建议性提示）。本次仅新增门禁/文档/注释，不改运行逻辑，四模块单测无受影响用例。
 
+## 近期变更（2026-12-21，阅读页状态栏全沉浸穿透与顶栏沉浸光感按钮升级）
+
+- **状态栏全沉浸穿透**：`WorkspaceView.ets` L330 原先在外层容器设 `.padding({ top: this.topInset, bottom: this.bottomInset })`，导致阅读正文在状态栏底边被一刀切平。移除外层 `top` 避让，改在 `DesignIndex.ets` 外层 `Navigation` 与 `workspaceDestination` 的 `NavDestination` 补 `.ignoreLayoutSafeArea([SYSTEM], [TOP, BOTTOM])`；`EditorPane.ets` 接收 `topInset`，将阅读态顶部避让扩至 `this.topInset + 64`、渐进模糊区间扩至 `0 .. (topInset + 56) .. (topInset + 92)`，顶栏与空态顶栏统一 `.margin({ top: this.topInset })`；非沉浸子容器（左侧文件抽屉、宽屏副栏、右侧信息面板）各自保留 `topInset` 避让（`DesignIndex.ets` 4754/4756、`WorkspaceView.ets` 1863/1864）。
+- **顶栏沉浸光感按钮材质**：正文页顶部 7 个圆形按钮原先为手写 `36vp` 扁平 `BlurStyle.COMPONENT_REGULAR`，质感显著弱于首页 `HdsNavigation` 按钮。全部升级为 **`40vp × 40vp`**（图标 `20vp`、`MoreDotsIcon` `18vp`）并接入 `uiMaterial.ImmersiveMaterial`（`REGULAR` / `applyShadow: true` / `interactive: true`，仅 `deviceInfo.sdkApiVersion >= 26` 启用、API 24/25 自动回退原玻璃背景+轻阴影），同步精简重复属性链使 `EditorPane.ets` 由 `1808` 降至 **`1758/1815` 行**。
+- **验证**：`devecocli check arkts` 3 文件 0 错误、`devecocli build` 成功、四模块单测 **231/231** 通过；已覆盖安装并拉起 **nova 14 Ultra 真机**与模拟器 `5557`/`5559`（日志无应用崩溃）；`5557` 实测截图确认状态栏与顶栏形成连续全沉浸渐进模糊（紫标平滑虚化穿过时间/电量图标背后），5 枚圆形按钮与首页 `HdsNavigation` 尺寸及液态玻璃高光阴影质感一致。
+
 ## 近期变更（2026-12-21，统一首页与阅读页顶栏渐进高斯模糊基准）
 
 - **第一性原理根因（全仓普查 `BUG1.mp4` / `BUG2.mp4` vs `正确.mp4`）**：全仓扫描 `HdsNavigation`、`bindToScrollable`、`contentStartOffset`、`linearGradient` 与 `onDidScroll` 确认仅有的 5 处 `.contentStartOffset` 均命中同一底层缺陷——ArkUI `List`/`Grid` 设 `.contentStartOffset(H)` 后顶部静止 `yOffset` 为 **`-H`** 而非 `0`：① 首页「笔记/收藏」4 处虚拟滚动容器（`filesContentTopPadVp ≈ 150vp`）导致 `HdsNavigation` `IMMERSIVE_GRADIENT_BLUR`（`blurEffectiveStartOffset: 0`）在前 150vp 完全不触发（`排序`/`选择` 直接撞字）；② 阅读页 `MdDocumentView`（`contentStartOffset(64)`）配合 `EditorPane` 的 `yOffset > 6` 阈值产生前 70vp 无模糊真空期，且滚过后仅用纯色 `.linearGradient` 盖板而非真正的高斯模糊。`morePage`、`searchPage` 与空态均使用 `Scroll` + 内层 `padding({ top })`（静止 `yOffset = 0`），无同类问题。

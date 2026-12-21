@@ -327,7 +327,7 @@ export struct WorkspaceView {
       .width('100%')
       .height('100%')
       .backgroundColor($r('app.color.design_bg'))
-      .padding({ top: this.topInset, bottom: this.bottomInset })
+      .padding({ bottom: this.bottomInset })
       .onAreaChange((_oldArea: Area, newArea: Area) => {
         this.contentWidth = Number(newArea.width);
         this.contentHeight = Number(newArea.height);
@@ -552,7 +552,7 @@ export struct WorkspaceView {
           }
           .layoutWeight(1)
           .height('100%')
-          .backgroundColor($r('app.color.design_surface_solid'))
+          .backgroundColor($r('app.color.design_surface_solid')).padding({ top: this.topInset })
           .borderRadius(0)
           .border({
             width: { left: 0.5 },
@@ -612,7 +612,7 @@ export struct WorkspaceView {
         }
         .width('100%')
         .height('100%')
-        .backgroundColor($r('app.color.design_bg'))
+        .backgroundColor($r('app.color.design_bg')).padding({ top: this.topInset })
 
         Column() {
           this.workspaceEditorPane(false, this.decorAvoidWidthVp)
@@ -677,8 +677,7 @@ export struct WorkspaceView {
   @Builder
   workspaceEditorPane(wideMode: boolean, headerDecorAvoidVp: number = 0) {
     EditorPane({
-      vm: this.vm,
-      isWide: wideMode,
+      vm: this.vm, isWide: wideMode, topInset: this.topInset,
       keyboardHeight: this.keyboardHeight,
       contentWidth: this.contentWidth,
       headerDecorAvoidVp: headerDecorAvoidVp,
@@ -833,7 +832,7 @@ export struct WorkspaceView {
       .width(this.isWide ? 360 : '88%')
       .height('100%')
       // 2in1 沉浸态：抽屉顶缘避开 48vp 窗口三键条带，关闭按钮不与三键冲突且保留全宽头部
-      .padding({ top: this.decorAvoidWidthVp > 0 ? 48 : 0 })
+      .padding({ top: this.decorAvoidWidthVp > 0 ? Math.max(48, this.topInset) : this.topInset })
       .backgroundColor($r('app.color.design_surface_solid'))
       .border({ width: { left: 1 }, color: $r('app.color.design_stroke') })
       .shadow({ radius: 20, color: $r('app.color.design_shadow'), offsetX: -4 })
