@@ -131,8 +131,17 @@ export class WysiwygCodec {
         const kind: WysiwygBlockKind = p.kind;
         const lines: string[] = [];
         let end: number = i;
+        let inMathFence: boolean = false;
         while (end < paragraphs.length && paragraphs[end].kind === kind) {
-          lines.push(WysiwygCodec.serializeQuoteOrCalloutLine(paragraphs[end], end === i));
+          const curP: WysiwygParagraph = paragraphs[end];
+          const isHeader: boolean = end === i;
+          const isBodyLine: boolean = !(kind === WysiwygBlockKind.CALLOUT && isHeader);
+          const isFenceLine: boolean = isBodyLine && WysiwygCodec.plainParagraphText(curP).trim() === '$$';
+          const rawPassthrough: boolean = isBodyLine && (inMathFence || isFenceLine);
+          if (isFenceLine) {
+            inMathFence = !inMathFence;
+          }
+          lines.push(WysiwygCodec.serializeQuoteOrCalloutLine(curP, isHeader, rawPassthrough));
           end++;
         }
         chunks.push(lines.join('\n'));
@@ -171,7 +180,7 @@ export class WysiwygCodec {
   }
 
   /** 把 WysiwygInline 数组无损序列化回 Markdown 行内文本。 */
-  public static serializeInlines(inlines: WysiwygInline[]): string {
+  public static serializeInlines(inlines: WysiwygInline[], escapeBlockStart: boolean = true): string {
     let out: string = '';
     let i: number = 0;
     while (i < inlines.length) {
@@ -195,7 +204,7 @@ export class WysiwygCodec {
       }
       const follow: WysiwygInline | null = j < inlines.length ? inlines[j] : null;
       out += WysiwygCodec.wrapInlineStyle(text, cur.bold, cur.italic, cur.strike, cur.highlight,
-        i === 0, WysiwygCodec.isBracketLeadingInline(follow));
+        escapeBlockStart && i === 0, WysiwygCodec.isBracketLeadingInline(follow));
       i = j;
     }
     return out;
@@ -228,6 +237,7 @@ export class WysiwygCodec {
     const clampedIdx: number = Math.max(0, Math.min(paragraphs.length - 1, paraIdx));
     let offset: number = prefixOffset;
     let i: number = 0;
+    let quoteMathFence: boolean = false;
     while (i < clampedIdx) {
       const p: WysiwygParagraph = paragraphs[i];
       if (p.kind === WysiwygBlockKind.CODE) {
@@ -291,8 +301,20 @@ export class WysiwygCodec {
       if (p.kind === WysiwygBlockKind.QUOTE || p.kind === WysiwygBlockKind.CALLOUT) {
         const sameNext: boolean = i + 1 < paragraphs.length && paragraphs[i + 1].kind === p.kind;
         const isFirst: boolean = i === 0 || paragraphs[i - 1].kind !== p.kind;
-        const lineStr: string = WysiwygCodec.serializeQuoteOrCalloutLine(p, isFirst);
+        if (isFirst) {
+          quoteMathFence = false;
+        }
+        const isBodyLine: boolean = !(p.kind === WysiwygBlockKind.CALLOUT && isFirst);
+        const isFenceLine: boolean = isBodyLine && WysiwygCodec.plainParagraphText(p).trim() === '$$';
+        const rawPassthrough: boolean = isBodyLine && (quoteMathFence || isFenceLine);
+        if (isFenceLine) {
+          quoteMathFence = !quoteMathFence;
+        }
+        const lineStr: string = WysiwygCodec.serializeQuoteOrCalloutLine(p, isFirst, rawPassthrough);
         offset += lineStr.length + (sameNext ? 1 : (p.tightBreakAfter ? 1 : 2));
+        if (!sameNext) {
+          quoteMathFence = false;
+        }
         i++;
         continue;
       }
@@ -757,14 +779,26 @@ export class WysiwygCodec {
     const callout: RegExpExecArray | null = /^\[!([A-Za-z]+)\]([+-]?)\s*(.*)$/.exec(first);
     const isCallout: boolean = callout !== null;
     const groupId: number = WysiwygCodec.nextGroupId++;
+    let inMathFence: boolean = false;
     for (let k: number = 0; k < body.length; k++) {
       const p: WysiwygParagraph = new WysiwygParagraph();
       p.kind = isCallout ? WysiwygBlockKind.CALLOUT : WysiwygBlockKind.QUOTE;
       p.blockGroupId = groupId;
+      const isBodyLine: boolean = !(isCallout && k === 0);
+      const isFenceLine: boolean = isBodyLine && body[k].trim() === '$$';
       if (isCallout && callout !== null) {
         p.calloutType = callout[1].toUpperCase();
         p.calloutHasFoldMarker = callout[2].length > 0;
         p.calloutFolded = callout[2] === '-';
+      }
+      if (isBodyLine && (inMathFence || isFenceLine)) {
+        const rawInline: WysiwygInline = new WysiwygInline();
+        rawInline.text = body[k];
+        p.inlines = [rawInline];
+        if (isFenceLine) {
+          inMathFence = !inMathFence;
+        }
+      } else if (isCallout && callout !== null) {
         if (k === 0) {
           const title: string = callout[3].trim();
           p.inlines = title.length > 0 ? WysiwygCodec.parseInlines(title) : [];
@@ -997,7 +1031,7 @@ export class WysiwygCodec {
   private static serializeListLine(p: WysiwygParagraph): string {
     const pad: string = '  '.repeat(Math.max(0, p.indent));
     const headingPrefix: string = p.level > 0 ? `${'#'.repeat(Math.min(6, p.level))} ` : '';
-    const text: string = `${headingPrefix}${WysiwygCodec.serializeInlines(p.inlines)}`;
+    const text: string = `${headingPrefix}${WysiwygCodec.serializeInlines(p.inlines, p.level === 0)}`;
     if (p.kind === WysiwygBlockKind.TASK) {
       const box: string = p.checked ? 'x' : ' ';
       return `${pad}${p.bulletChar} [${box}] ${text}`;
@@ -1008,8 +1042,11 @@ export class WysiwygCodec {
     return `${pad}${p.bulletChar} ${text}`;
   }
 
-  private static serializeQuoteOrCalloutLine(p: WysiwygParagraph, isHeader: boolean): string {
-    const text: string = WysiwygCodec.serializeInlines(p.inlines);
+  private static serializeQuoteOrCalloutLine(p: WysiwygParagraph, isHeader: boolean,
+    rawPassthrough: boolean = false): string {
+    const text: string = rawPassthrough
+      ? WysiwygCodec.plainParagraphText(p)
+      : WysiwygCodec.serializeInlines(p.inlines);
     if (p.kind === WysiwygBlockKind.CALLOUT && isHeader && p.calloutType.length > 0) {
       const fold: string = p.calloutHasFoldMarker ? (p.calloutFolded ? '-' : '+') : '';
       return text.length > 0 ? `> [!${p.calloutType}]${fold} ${text}` : `> [!${p.calloutType}]${fold}`;
@@ -1027,7 +1064,7 @@ export class WysiwygCodec {
     }
     if (p.kind === WysiwygBlockKind.HEADING) {
       const hashes: string = '#'.repeat(Math.min(6, Math.max(1, p.level)));
-      return `${hashes} ${WysiwygCodec.serializeInlines(p.inlines)}`;
+      return `${hashes} ${WysiwygCodec.serializeInlines(p.inlines, false)}`;
     }
     if (p.kind === WysiwygBlockKind.IMAGE || p.kind === WysiwygBlockKind.EMBED) {
       return WysiwygCodec.serializeInlines(p.inlines);

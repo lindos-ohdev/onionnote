@@ -235,9 +235,17 @@ export class BlockParser {
       const trimmed: string = raw.trim();
       if (trimmed.length === 0) {
         const peek: number = this.nextNonEmptyIndex(lines, index + 1);
-        if (peek >= 0 && this.isListItem(lines[peek].trim())) {
-          index = peek;
-          continue;
+        if (peek >= 0) {
+          const peekRaw: string = lines[peek];
+          const peekMatch: RegExpExecArray | null = BlockParser.matchListMarker(peekRaw.trimStart().trimEnd());
+          if (peekMatch !== null) {
+            const peekIndent: number = peekRaw.length - peekRaw.trimStart().length;
+            const peekOrdered: boolean = /\d/.test(peekMatch[1]);
+            if (peekIndent > baseIndent || (peekIndent === baseIndent && peekOrdered === block.ordered)) {
+              index = peek;
+              continue;
+            }
+          }
         }
         break;
       }
@@ -258,9 +266,10 @@ export class BlockParser {
         break;
       }
       const indent: number = raw.length - raw.trimStart().length;
+      const itemOrdered: boolean = /\d/.test(match[1]);
       if (baseIndent < 0) {
         baseIndent = indent;
-        block.ordered = /\d/.test(match[1]);
+        block.ordered = itemOrdered;
       }
       if (indent > baseIndent && depth <= 32) {
         const nested: BlockParseResult = this.parseList(lines, index, depth + 1);
@@ -277,6 +286,9 @@ export class BlockParser {
         continue;
       }
       if (indent < baseIndent) {
+        break;
+      }
+      if (indent === baseIndent && itemOrdered !== block.ordered) {
         break;
       }
       const item: MdListItem = new MdListItem();

@@ -993,15 +993,21 @@ export default function markdownParserTest() {
     it('parsesAndRoundTripsListItemHeadings', 0, () => {
       const md: string = '- ## 今日计划\n1. ### 步骤一\n- [ ] ## 重要任务';
       const doc = MarkdownParser.parse(md);
-      expect(doc.blocks.length).assertEqual(1);
-      expect(doc.blocks[0].items.length).assertEqual(3);
+      expect(doc.blocks.length).assertEqual(3);
+      expect(doc.blocks[0].ordered).assertFalse();
+      expect(doc.blocks[0].items.length).assertEqual(1);
       expect(doc.blocks[0].items[0].headingLevel).assertEqual(2);
       expect(doc.blocks[0].items[0].inlines[0].text).assertEqual('今日计划');
-      expect(doc.blocks[0].items[1].headingLevel).assertEqual(3);
-      expect(doc.blocks[0].items[1].inlines[0].text).assertEqual('步骤一');
-      expect(doc.blocks[0].items[2].isTask).assertTrue();
-      expect(doc.blocks[0].items[2].headingLevel).assertEqual(2);
-      expect(doc.blocks[0].items[2].inlines[0].text).assertEqual('重要任务');
+      expect(doc.blocks[1].ordered).assertTrue();
+      expect(doc.blocks[1].items.length).assertEqual(1);
+      expect(doc.blocks[1].items[0].ordinal).assertEqual(1);
+      expect(doc.blocks[1].items[0].headingLevel).assertEqual(3);
+      expect(doc.blocks[1].items[0].inlines[0].text).assertEqual('步骤一');
+      expect(doc.blocks[2].ordered).assertFalse();
+      expect(doc.blocks[2].items.length).assertEqual(1);
+      expect(doc.blocks[2].items[0].isTask).assertTrue();
+      expect(doc.blocks[2].items[0].headingLevel).assertEqual(2);
+      expect(doc.blocks[2].items[0].inlines[0].text).assertEqual('重要任务');
 
       const wDoc: WysiwygDocument = WysiwygCodec.parse(md);
       expect(wDoc.paragraphs.length).assertEqual(3);
@@ -1012,6 +1018,37 @@ export default function markdownParserTest() {
       expect(wDoc.paragraphs[2].kind).assertEqual(WysiwygBlockKind.TASK);
       expect(wDoc.paragraphs[2].level).assertEqual(2);
       expect(WysiwygCodec.serialize(wDoc)).assertEqual(md);
+    });
+
+    it('roundTripsCalloutDisplayMathWithoutEscapingDollars', 0, () => {
+      const md: string =
+        '> [!info]- 点击查看解析\n' +
+        '> $$\n' +
+        '> \\begin{aligned}\n' +
+        '> f(x) &= x^2 \\\\\n' +
+        '> &= a * b\n' +
+        '> \\end{aligned}\n' +
+        '> $$';
+      const wDoc: WysiwygDocument = WysiwygCodec.parse(md);
+      const serialized: string = WysiwygCodec.serialize(wDoc);
+      expect(serialized.includes('\\$\\$')).assertFalse();
+      expect(serialized.includes('> $$')).assertTrue();
+      expect(serialized.includes('f(x) &= x^2 \\\\')).assertTrue();
+      expect(serialized.includes('&= a * b')).assertTrue();
+      const reparsed = MarkdownParser.parse(serialized);
+      expect(reparsed.blocks.length).assertEqual(1);
+      expect(reparsed.blocks[0].type).assertEqual(MdBlockType.CALLOUT);
+      expect(reparsed.blocks[0].children.length).assertEqual(1);
+      expect(reparsed.blocks[0].children[0].type).assertEqual(MdBlockType.MATH);
+    });
+
+    it('roundTripsNumberedHeadingWithoutEscapingDot', 0, () => {
+      const md: string = '## 1. Callout 标题\n\n### 2) 小节';
+      const wDoc: WysiwygDocument = WysiwygCodec.parse(md);
+      const serialized: string = WysiwygCodec.serialize(wDoc);
+      expect(serialized).assertEqual(md);
+      expect(serialized.includes('1\\.')).assertFalse();
+      expect(serialized.includes('2\\)')).assertFalse();
     });
   });
 }
