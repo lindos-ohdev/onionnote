@@ -2570,14 +2570,7 @@ export class WysiwygEditorEngine {
     if (pIdx < 0 || pIdx >= this.metas.length) {
       return;
     }
-    const m: WysiwygParagraph = this.metas[pIdx];
-    if (m.kind === WysiwygBlockKind.HEADING && m.level === targetLevel) {
-      m.kind = WysiwygBlockKind.PARAGRAPH;
-      m.level = 0;
-    } else {
-      m.kind = WysiwygBlockKind.HEADING;
-      m.level = targetLevel;
-    }
+    WysiwygStyleHelper.applyHeadingToggle(this.metas[pIdx], targetLevel);
     this.typingOverrideActive = false;
     this.applyParagraphVisualStyle(pIdx, text);
     this.applyTypingStyleForCaret(pIdx, caret, text);
@@ -2593,16 +2586,7 @@ export class WysiwygEditorEngine {
     if (pIdx < 0 || pIdx >= this.metas.length) {
       return;
     }
-    const m: WysiwygParagraph = this.metas[pIdx];
-    if (m.kind !== WysiwygBlockKind.HEADING) {
-      m.kind = WysiwygBlockKind.HEADING;
-      m.level = 1;
-    } else if (m.level < 4) {
-      m.level++;
-    } else {
-      m.kind = WysiwygBlockKind.PARAGRAPH;
-      m.level = 0;
-    }
+    WysiwygStyleHelper.applyHeadingCycle(this.metas[pIdx]);
     this.typingOverrideActive = false;
     this.applyParagraphVisualStyle(pIdx, text);
     this.applyTypingStyleForCaret(pIdx, caret, text);

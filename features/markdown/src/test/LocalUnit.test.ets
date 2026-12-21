@@ -10,6 +10,8 @@ import { MdInlineFlattener } from '../main/ets/render/MdInlineFlattener';
 import { MermaidFlow } from '../main/ets/render/MermaidFlow';
 import { MathRenderer } from '../main/ets/render/MathRenderer';
 import { HrLineMetrics, WysiwygTriggers } from '../main/ets/editor/WysiwygTriggers';
+import { WysiwygCodec } from '../main/ets/editor/WysiwygCodec';
+import { WysiwygBlockKind, WysiwygDocument } from '../main/ets/editor/WysiwygModel';
 
 /** 确定性伪随机数（LCG）：对抗性语料测试需要固定种子保证可复现。 */
 class SeedRandom {
@@ -986,6 +988,30 @@ export default function markdownParserTest() {
       expect(doc.blocks[0].inlines.length).assertEqual(3);
       expect(doc.blocks[0].inlines[1].type).assertEqual(MdInlineType.MATH);
       expect(doc.blocks[0].inlines[1].text).assertEqual('a^2+b^2');
+    });
+
+    it('parsesAndRoundTripsListItemHeadings', 0, () => {
+      const md: string = '- ## 今日计划\n1. ### 步骤一\n- [ ] ## 重要任务';
+      const doc = MarkdownParser.parse(md);
+      expect(doc.blocks.length).assertEqual(1);
+      expect(doc.blocks[0].items.length).assertEqual(3);
+      expect(doc.blocks[0].items[0].headingLevel).assertEqual(2);
+      expect(doc.blocks[0].items[0].inlines[0].text).assertEqual('今日计划');
+      expect(doc.blocks[0].items[1].headingLevel).assertEqual(3);
+      expect(doc.blocks[0].items[1].inlines[0].text).assertEqual('步骤一');
+      expect(doc.blocks[0].items[2].isTask).assertTrue();
+      expect(doc.blocks[0].items[2].headingLevel).assertEqual(2);
+      expect(doc.blocks[0].items[2].inlines[0].text).assertEqual('重要任务');
+
+      const wDoc: WysiwygDocument = WysiwygCodec.parse(md);
+      expect(wDoc.paragraphs.length).assertEqual(3);
+      expect(wDoc.paragraphs[0].kind).assertEqual(WysiwygBlockKind.BULLET);
+      expect(wDoc.paragraphs[0].level).assertEqual(2);
+      expect(wDoc.paragraphs[1].kind).assertEqual(WysiwygBlockKind.ORDERED);
+      expect(wDoc.paragraphs[1].level).assertEqual(3);
+      expect(wDoc.paragraphs[2].kind).assertEqual(WysiwygBlockKind.TASK);
+      expect(wDoc.paragraphs[2].level).assertEqual(2);
+      expect(WysiwygCodec.serialize(wDoc)).assertEqual(md);
     });
   });
 }

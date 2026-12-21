@@ -177,7 +177,7 @@ export class WysiwygStyleHelper {
     const safeLineScale: number = TypographyRhythm.clampLineScale(activeTypo.lineHeightScale);
     const fontFam: string = activeTypo.proseFontFamily.length > 0
       ? activeTypo.proseFontFamily : 'HarmonyOS Sans';
-    if (meta.kind === WysiwygBlockKind.HEADING) {
+    if (WysiwygStyleHelper.isHeadingParagraph(meta)) {
       const hSize: number = WysiwygStyleHelper.headingFontSize(meta.level, baseFontSize);
       return {
         fontSize: hSize,
@@ -274,7 +274,7 @@ export class WysiwygStyleHelper {
     const safeLineScale: number = TypographyRhythm.clampLineScale(activeTypo.lineHeightScale);
     const fontFam: string = activeTypo.proseFontFamily.length > 0
       ? activeTypo.proseFontFamily : 'HarmonyOS Sans';
-    const isHeading: boolean = meta.kind === WysiwygBlockKind.HEADING;
+    const isHeading: boolean = WysiwygStyleHelper.isHeadingParagraph(meta);
     const isCheckedTask: boolean = meta.kind === WysiwygBlockKind.TASK && meta.checked;
     const baseSize: number = isHeading
       ? WysiwygStyleHelper.headingFontSize(meta.level, baseFontSize) : baseFontSize;
@@ -292,7 +292,7 @@ export class WysiwygStyleHelper {
       fontColor = $r('app.color.design_text_secondary');
     } else if (meta.kind === WysiwygBlockKind.QUOTE) {
       fontColor = $r('app.color.design_text_secondary');
-    } else if (meta.kind === WysiwygBlockKind.HEADING && meta.level >= 6) {
+    } else if (isHeading && meta.level >= 6) {
       fontColor = $r('app.color.design_text_secondary');
     }
 
@@ -588,7 +588,7 @@ export class WysiwygStyleHelper {
       inline.code = true;
       return inline;
     }
-    const isHeading: boolean = meta.kind === WysiwygBlockKind.HEADING;
+    const isHeading: boolean = WysiwygStyleHelper.isHeadingParagraph(meta);
     const isCheckedTask: boolean = meta.kind === WysiwygBlockKind.TASK && meta.checked;
     const isCalloutHeader: boolean = meta.kind === WysiwygBlockKind.CALLOUT;
     if (!isHeading && !isCalloutHeader) {
@@ -602,6 +602,52 @@ export class WysiwygStyleHelper {
       inline.highlight = true;
     }
     return inline;
+  }
+
+  /** 是否具备标题排版（独立 HEADING 块，或列表项内嵌标题 `- ## 标题`）。 */
+  public static isHeadingParagraph(meta: WysiwygParagraph): boolean {
+    if (meta.kind === WysiwygBlockKind.HEADING) {
+      return true;
+    }
+    return (meta.kind === WysiwygBlockKind.BULLET ||
+      meta.kind === WysiwygBlockKind.ORDERED ||
+      meta.kind === WysiwygBlockKind.TASK) && meta.level > 0;
+  }
+
+  /** 切换指定标题层级：列表项保留原列表符号（仅切换 level），普通段/标题切换 HEADING。 */
+  public static applyHeadingToggle(meta: WysiwygParagraph, targetLevel: number): void {
+    const isList: boolean = meta.kind === WysiwygBlockKind.BULLET ||
+      meta.kind === WysiwygBlockKind.ORDERED || meta.kind === WysiwygBlockKind.TASK;
+    if (isList) {
+      meta.level = meta.level === targetLevel ? 0 : targetLevel;
+      return;
+    }
+    if (meta.kind === WysiwygBlockKind.HEADING && meta.level === targetLevel) {
+      meta.kind = WysiwygBlockKind.PARAGRAPH;
+      meta.level = 0;
+    } else {
+      meta.kind = WysiwygBlockKind.HEADING;
+      meta.level = targetLevel;
+    }
+  }
+
+  /** 循环标题层级（0→H1→H2→H3→H4→0）：列表项保留原列表符号。 */
+  public static applyHeadingCycle(meta: WysiwygParagraph): void {
+    const isList: boolean = meta.kind === WysiwygBlockKind.BULLET ||
+      meta.kind === WysiwygBlockKind.ORDERED || meta.kind === WysiwygBlockKind.TASK;
+    if (isList) {
+      meta.level = meta.level < 4 ? meta.level + 1 : 0;
+      return;
+    }
+    if (meta.kind !== WysiwygBlockKind.HEADING) {
+      meta.kind = WysiwygBlockKind.HEADING;
+      meta.level = 1;
+    } else if (meta.level < 4) {
+      meta.level++;
+    } else {
+      meta.kind = WysiwygBlockKind.PARAGRAPH;
+      meta.level = 0;
+    }
   }
 
   /** 判断字重是否为粗体：兼容 OpenHarmony C++ 枚举（W600..W900=5..8, BOLD=9, BOLDER=11）、数值(>=600)与枚举字符串。 */

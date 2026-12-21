@@ -292,7 +292,9 @@ export struct MdBlockView {
       Row() {
         if (!item.isTask) {
           Text(this.bulletText(item))
-            .fontSize(this.fontSize)
+            .fontSize(item.headingLevel > 0
+              ? TypographyRhythm.headingFontSize(item.headingLevel, this.fontSize) : this.fontSize)
+            .fontWeight(item.headingLevel > 0 ? FontWeight.Bold : FontWeight.Normal)
             .fontColor($r('app.color.md_text_secondary'))
             .width(24)
         }
@@ -311,10 +313,12 @@ export struct MdBlockView {
         Column() {
           MdInlineText({
             segments: MdInlineFlattener.flatten(item.inlines),
-            fontSize: this.fontSize,
+            fontSize: item.headingLevel > 0
+              ? TypographyRhythm.headingFontSize(item.headingLevel, this.fontSize) : this.fontSize,
             lineHeightScale: this.lineHeightScale,
             letterSpacing: this.letterSpacing,
             proseFontFamily: this.proseFontFamily,
+            forceBold: item.headingLevel > 0,
             onOpenLink: (target: string, kind: string): void => {
               this.onOpenLink(target, kind);
             },

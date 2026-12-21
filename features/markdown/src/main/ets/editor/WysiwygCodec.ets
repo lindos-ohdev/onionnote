@@ -795,7 +795,7 @@ export class WysiwygCodec {
       p.indent = indent;
       p.bulletChar = taskMatch[1];
       p.checked = taskMatch[2].toLowerCase() === 'x';
-      const body: string = taskMatch[3] !== undefined ? taskMatch[3] : '';
+      const body: string = WysiwygCodec.extractListHeading(p, taskMatch[3] !== undefined ? taskMatch[3] : '');
       p.inlines = WysiwygCodec.parseInlines(body);
       return p;
     }
@@ -806,7 +806,7 @@ export class WysiwygCodec {
       p.kind = WysiwygBlockKind.BULLET;
       p.indent = indent;
       p.bulletChar = ulMatch[1];
-      const ulBody: string = ulMatch[2] !== undefined ? ulMatch[2] : '';
+      const ulBody: string = WysiwygCodec.extractListHeading(p, ulMatch[2] !== undefined ? ulMatch[2] : '');
       p.inlines = WysiwygCodec.parseInlines(ulBody);
       return p;
     }
@@ -819,7 +819,7 @@ export class WysiwygCodec {
       const ord: number = Number(olMatch[1]);
       p.ordinal = Number.isNaN(ord) ? 1 : ord;
       p.orderedDelimiter = olMatch[2];
-      const olBody: string = olMatch[3] !== undefined ? olMatch[3] : '';
+      const olBody: string = WysiwygCodec.extractListHeading(p, olMatch[3] !== undefined ? olMatch[3] : '');
       p.inlines = WysiwygCodec.parseInlines(olBody);
       return p;
     }
@@ -984,9 +984,20 @@ export class WysiwygCodec {
       kind === WysiwygBlockKind.TASK;
   }
 
+  /** 提取列表项内嵌标题前缀（如 `## 今日计划` -> level=2，返回剥离后的正文）。 */
+  private static extractListHeading(p: WysiwygParagraph, rawBody: string): string {
+    const hMatch: RegExpExecArray | null = /^(#{1,6})\s+(.*)$/.exec(rawBody);
+    if (hMatch !== null) {
+      p.level = hMatch[1].length;
+      return hMatch[2];
+    }
+    return rawBody;
+  }
+
   private static serializeListLine(p: WysiwygParagraph): string {
     const pad: string = '  '.repeat(Math.max(0, p.indent));
-    const text: string = WysiwygCodec.serializeInlines(p.inlines);
+    const headingPrefix: string = p.level > 0 ? `${'#'.repeat(Math.min(6, p.level))} ` : '';
+    const text: string = `${headingPrefix}${WysiwygCodec.serializeInlines(p.inlines)}`;
     if (p.kind === WysiwygBlockKind.TASK) {
       const box: string = p.checked ? 'x' : ' ';
       return `${pad}${p.bulletChar} [${box}] ${text}`;

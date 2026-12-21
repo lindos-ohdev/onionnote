@@ -298,6 +298,11 @@ export class BlockParser {
         content = content.substring(4);
         content = TaskMetadata.apply(item, content);
       }
+      const listHeading: RegExpExecArray | null = /^(#{1,6})\s+(.*)$/.exec(content);
+      if (listHeading !== null) {
+        item.headingLevel = listHeading[1].length;
+        content = listHeading[2];
+      }
       item.inlines = this.inlineParser.parse(content);
       itemContents.push(content);
       block.items.push(item);
