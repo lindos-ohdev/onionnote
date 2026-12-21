@@ -1,0 +1,2020 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "OnionNote application module"
+    },
+    {
+      "name": "ability_desc",
+      "value": "OnionNote entry ability"
+    },
+    {
+      "name": "ability_label",
+      "value": "洋蔥筆記"
+    },
+    {
+      "name": "app_title",
+      "value": "洋蔥筆記"
+    },
+    {
+      "name": "action_import_vault",
+      "value": "匯入倉庫"
+    },
+    {
+      "name": "action_create_vault",
+      "value": "新增倉庫"
+    },
+    {
+      "name": "action_export_vault",
+      "value": "匯出倉庫"
+    },
+    {
+      "name": "action_back",
+      "value": "返回"
+    },
+    {
+      "name": "action_edit",
+      "value": "編輯"
+    },
+    {
+      "name": "action_save",
+      "value": "儲存"
+    },
+    {
+      "name": "action_cancel",
+      "value": "取消"
+    },
+    {
+      "name": "action_info",
+      "value": "資訊"
+    },
+    {
+      "name": "action_search",
+      "value": "搜尋"
+    },
+    {
+      "name": "settings_font_size",
+      "value": "內文字級"
+    },
+    {
+      "name": "settings_reindex",
+      "value": "重建索引"
+    },
+    {
+      "name": "about_desc",
+      "value": "HarmonyOS 原生 Obsidian 風格 Markdown 筆記應用程式：本機優先儲存、WebDAV 同步、雙鏈、標籤與 Dataview 查詢。"
+    },
+    {
+      "name": "about_data_note",
+      "value": "倉庫資料儲存在應用程式沙盒，可隨時匯出 zip，在桌面版 Obsidian 中無縫繼續使用。"
+    },
+    {
+      "name": "about_open_source",
+      "value": "開源"
+    },
+    {
+      "name": "about_github",
+      "value": "GitHub 倉庫"
+    },
+    {
+      "name": "about_license",
+      "value": "開源授權（MIT）"
+    },
+    {
+      "name": "about_copyright",
+      "value": "© 2026 lindos-ohdev · MIT License"
+    },
+    {
+      "name": "sync_title",
+      "value": "同步設定"
+    },
+    {
+      "name": "sync_server",
+      "value": "WebDAV 伺服器地址"
+    },
+    {
+      "name": "sync_server_placeholder",
+      "value": "https://dav.jianguoyun.com/dav/"
+    },
+    {
+      "name": "sync_username",
+      "value": "使用者名稱"
+    },
+    {
+      "name": "sync_username_placeholder",
+      "value": "使用者名稱"
+    },
+    {
+      "name": "sync_password",
+      "value": "密碼"
+    },
+    {
+      "name": "sync_password_placeholder",
+      "value": "密碼"
+    },
+    {
+      "name": "sync_root",
+      "value": "遠端目錄"
+    },
+    {
+      "name": "sync_root_placeholder",
+      "value": "onionnote"
+    },
+    {
+      "name": "sync_auto",
+      "value": "自動自動同步"
+    },
+    {
+      "name": "sync_auto_desc",
+      "value": "啟動、切回前景與編輯儲存後防彈跳自動同步，斷網自動重試"
+    },
+    {
+      "name": "sync_cert",
+      "value": "憑證驗證"
+    },
+    {
+      "name": "sync_cert_system",
+      "value": "使用系統內建憑證（自簽署伺服器需匯入 PEM 憑證）"
+    },
+    {
+      "name": "sync_cert_imported",
+      "value": "已匯入自定義憑證"
+    },
+    {
+      "name": "sync_cert_import",
+      "value": "匯入憑證"
+    },
+    {
+      "name": "sync_cert_remove",
+      "value": "移除"
+    },
+    {
+      "name": "msg_cert_import_failed",
+      "value": "憑證匯入失敗"
+    },
+    {
+      "name": "sync_skip_cert",
+      "value": "略過憑證驗證"
+    },
+    {
+      "name": "sync_skip_cert_desc",
+      "value": "不驗證伺服器憑證（不安全，自簽署伺服器可開啟）"
+    },
+    {
+      "name": "sync_status_idle",
+      "value": "尚未同步"
+    },
+    {
+      "name": "sync_status_syncing",
+      "value": "正在同步…"
+    },
+    {
+      "name": "sync_status_success",
+      "value": "同步完成（上傳 %d · 下載 %d）"
+    },
+    {
+      "name": "sync_status_conflict",
+      "value": "發現 %d 個衝突，已儲存衝突複本"
+    },
+    {
+      "name": "sync_status_failed",
+      "value": "同步失敗：%s"
+    },
+    {
+      "name": "sync_status_failed_plain",
+      "value": "同步失敗"
+    },
+    {
+      "name": "sync_skip_cert_warning",
+      "value": "已關閉憑證驗證：連線可能被竊聽或竄改，僅建議在可信內網使用。可改為匯入 CA 憑證。"
+    },
+    {
+      "name": "find_placeholder",
+      "value": "尋找"
+    },
+    {
+      "name": "replace_placeholder",
+      "value": "取代為"
+    },
+    {
+      "name": "replace_one",
+      "value": "取代"
+    },
+    {
+      "name": "replace_all",
+      "value": "全部取代"
+    },
+    {
+      "name": "find_toggle_replace",
+      "value": "展開或收合取代"
+    },
+    {
+      "name": "find_prev",
+      "value": "上一個符合"
+    },
+    {
+      "name": "find_next",
+      "value": "下一個符合"
+    },
+    {
+      "name": "find_close",
+      "value": "關閉尋找"
+    },
+    {
+      "name": "find_open",
+      "value": "尋找與取代"
+    },
+    {
+      "name": "msg_replace_done",
+      "value": "已取代 %d 處"
+    },
+    {
+      "name": "settings_theme",
+      "value": "主題模式"
+    },
+    {
+      "name": "settings_theme_system",
+      "value": "跟隨系統"
+    },
+    {
+      "name": "settings_theme_light",
+      "value": "淺色"
+    },
+    {
+      "name": "settings_theme_dark",
+      "value": "深色"
+    },
+    {
+      "name": "settings_language_label",
+      "value": "應用程式語言"
+    },
+    {
+      "name": "settings_language_system",
+      "value": "跟隨系統"
+    },
+    {
+      "name": "settings_language_zh_hans",
+      "value": "简体中文"
+    },
+    {
+      "name": "settings_language_zh_hant",
+      "value": "繁體中文"
+    },
+    {
+      "name": "settings_language_en",
+      "value": "English"
+    },
+    {
+      "name": "settings_language_restart_hint",
+      "value": "語言已切換，如部分文字未重新整理可重新啟動應用程式"
+    },
+    {
+      "name": "sync_conflict_diff",
+      "value": "比對差異"
+    },
+    {
+      "name": "sync_conflict_keep_local",
+      "value": "保留本機並覆寫遠端"
+    },
+    {
+      "name": "sync_conflict_use_remote",
+      "value": "採用遠端"
+    },
+    {
+      "name": "msg_conflict_resolved",
+      "value": "衝突已處理"
+    },
+    {
+      "name": "tree_new_note_here",
+      "value": "在此新增筆記"
+    },
+    {
+      "name": "tree_new_subfolder",
+      "value": "新增子資料夾"
+    },
+    {
+      "name": "sync_now",
+      "value": "立即同步"
+    },
+    {
+      "name": "sync_conflicts",
+      "value": "衝突檔案"
+    },
+    {
+      "name": "search_placeholder",
+      "value": "搜尋筆記內容"
+    },
+    {
+      "name": "search_mode_all",
+      "value": "全文"
+    },
+    {
+      "name": "search_mode_tag",
+      "value": "標籤"
+    },
+    {
+      "name": "search_mode_prop",
+      "value": "屬性"
+    },
+    {
+      "name": "search_tag_placeholder",
+      "value": "輸入標籤名篩選，點擊標籤檢視筆記"
+    },
+    {
+      "name": "search_prop_placeholder",
+      "value": "屬性名:屬性值（如 author:王小明）"
+    },
+    {
+      "name": "search_empty",
+      "value": "沒有符合的結果"
+    },
+    {
+      "name": "search_selected_count",
+      "value": "已選 %d 項"
+    },
+    {
+      "name": "search_select",
+      "value": "選擇"
+    },
+    {
+      "name": "search_loading",
+      "value": "搜尋中…"
+    },
+    {
+      "name": "quick_placeholder",
+      "value": "輸入筆記名稱"
+    },
+    {
+      "name": "command_placeholder",
+      "value": "輸入命令"
+    },
+    {
+      "name": "tab_outline",
+      "value": "大綱"
+    },
+    {
+      "name": "tab_backlinks",
+      "value": "反向連結"
+    },
+    {
+      "name": "tab_tags",
+      "value": "標籤"
+    },
+    {
+      "name": "tab_props",
+      "value": "屬性"
+    },
+    {
+      "name": "empty_outline",
+      "value": "暫無標題"
+    },
+    {
+      "name": "empty_backlinks",
+      "value": "暫無反向連結"
+    },
+    {
+      "name": "empty_tags",
+      "value": "暫無標籤"
+    },
+    {
+      "name": "empty_props",
+      "value": "暫無屬性"
+    },
+    {
+      "name": "welcome_title",
+      "value": "歡迎使用洋蔥筆記"
+    },
+    {
+      "name": "welcome_desc",
+      "value": "本機優先的 Markdown 筆記應用程式，支援 WebDAV 多端同步"
+    },
+    {
+      "name": "onboard_create_title",
+      "value": "新增倉庫"
+    },
+    {
+      "name": "onboard_create_desc",
+      "value": "建立本機筆記倉庫，內建入門範例筆記"
+    },
+    {
+      "name": "onboard_import_title",
+      "value": "匯入倉庫"
+    },
+    {
+      "name": "onboard_import_desc",
+      "value": "從 zip 壓縮檔匯入現有 Obsidian 倉庫"
+    },
+    {
+      "name": "onboard_sync_title",
+      "value": "從 WebDAV 同步復原"
+    },
+    {
+      "name": "onboard_sync_desc",
+      "value": "連線 WebDAV 伺服器，直接下載雲端已有倉庫"
+    },
+    {
+      "name": "onboard_sync_done",
+      "value": "已儲存 WebDAV 設定，點擊建立並同步遠端倉庫"
+    },
+    {
+      "name": "dialog_create",
+      "value": "建立"
+    },
+    {
+      "name": "dialog_create_with_sync",
+      "value": "同時設定 WebDAV 同步"
+    },
+    {
+      "name": "dialog_create_with_sync_desc",
+      "value": "建立倉庫後自動儲存並啟用同步"
+    },
+    {
+      "name": "msg_sync_config_saved",
+      "value": "WebDAV 同步設定已儲存"
+    },
+    {
+      "name": "note_empty_title",
+      "value": "未選擇筆記"
+    },
+    {
+      "name": "note_empty_desc",
+      "value": "從左側檔案清單中選擇一篇筆記"
+    },
+    {
+      "name": "note_empty_desc_narrow",
+      "value": "返回檔案清單或開啟側欄選擇一篇筆記"
+    },
+    {
+      "name": "dialog_vault_name",
+      "value": "倉庫名稱"
+    },
+    {
+      "name": "perm_reason_public_dir",
+      "value": "用於在文件目錄中建立並讀寫筆記倉庫資料夾，方便與其他工具共享。"
+    },
+    {
+      "name": "vault_location_label",
+      "value": "儲存位置"
+    },
+    {
+      "name": "vault_location_sandbox",
+      "value": "應用程式內"
+    },
+    {
+      "name": "vault_location_documents",
+      "value": "文件"
+    },
+    {
+      "name": "vault_location_desc",
+      "value": "存到文件目錄後，可用檔案管理員、Git 或其他編輯器直接存取"
+    },
+    {
+      "name": "msg_public_dir_permission_denied",
+      "value": "未取得目錄權限，已改為應用程式內儲存"
+    },
+    {
+      "name": "vault_use_existing",
+      "value": "使用已有資料夾"
+    },
+    {
+      "name": "vault_use_existing_desc",
+      "value": "填入該目錄下已存在的資料夾名，直接納管其中筆記"
+    },
+    {
+      "name": "vault_cloud_warning",
+      "value": "提示：此資料夾若同時被雲端硬碟或 WebDAV 同步可能產生衝突；.onionnote 目錄建議加入版本控制忽略清單"
+    },
+    {
+      "name": "msg_vault_folder_missing",
+      "value": "該資料夾不存在，請檢查名稱"
+    },
+    {
+      "name": "vault_missing_title",
+      "value": "%d 個倉庫目錄已不存在"
+    },
+    {
+      "name": "vault_missing_hint",
+      "value": "可在「新增」中勾選「使用已有資料夾」重新納管；此處移除僅刪除記錄，不刪除磁碟檔案"
+    },
+    {
+      "name": "vault_remove_record",
+      "value": "移除"
+    },
+    {
+      "name": "action_share_image",
+      "value": "分享為圖片"
+    },
+    {
+      "name": "dialog_confirm",
+      "value": "確定"
+    },
+    {
+      "name": "dialog_cancel",
+      "value": "取消"
+    },
+    {
+      "name": "msg_import_failed",
+      "value": "倉庫匯入失敗"
+    },
+    {
+      "name": "msg_create_failed",
+      "value": "倉庫建立失敗"
+    },
+    {
+      "name": "msg_export_failed",
+      "value": "倉庫匯出失敗"
+    },
+    {
+      "name": "msg_share_note_failed",
+      "value": "分享失敗"
+    },
+    {
+      "name": "share_read_failed",
+      "value": "讀取筆記內容失敗"
+    },
+    {
+      "name": "share_too_large",
+      "value": "筆記過大，暫不支援產生分享長圖"
+    },
+    {
+      "name": "share_empty_note",
+      "value": "筆記內容為空，無法產生分享圖片"
+    },
+    {
+      "name": "share_generating",
+      "value": "正在產生分享圖片，請請稍候"
+    },
+    {
+      "name": "share_compressed",
+      "value": "內容過長，長圖已按比例壓縮"
+    },
+    {
+      "name": "share_stage_parse",
+      "value": "正在解析筆記內容…"
+    },
+    {
+      "name": "share_stage_render",
+      "value": "正在繪製長圖（%d/%d）"
+    },
+    {
+      "name": "share_stage_stitch",
+      "value": "正在拼接圖片…"
+    },
+    {
+      "name": "share_stage_save",
+      "value": "正在儲存並拉起分享…"
+    },
+    {
+      "name": "msg_save_note_as_failed",
+      "value": "另存失敗"
+    },
+    {
+      "name": "msg_note_copied",
+      "value": "已複製筆記全文"
+    },
+    {
+      "name": "msg_copy_note_failed",
+      "value": "複製失敗"
+    },
+    {
+      "name": "action_copy_all",
+      "value": "複製全文"
+    },
+    {
+      "name": "action_share_note",
+      "value": "分享"
+    },
+    {
+      "name": "action_save_as",
+      "value": "另存新檔"
+    },
+    {
+      "name": "action_new_note",
+      "value": "新增筆記"
+    },
+    {
+      "name": "action_import_vault_short",
+      "value": "匯入"
+    },
+    {
+      "name": "action_create_vault_short",
+      "value": "新增"
+    },
+    {
+      "name": "editor_placeholder",
+      "value": "開始書寫…"
+    },
+    {
+      "name": "settings_appearance",
+      "value": "外觀"
+    },
+    {
+      "name": "settings_maintenance",
+      "value": "維護"
+    },
+    {
+      "name": "menu_quick_switch",
+      "value": "快速切換筆記"
+    },
+    {
+      "name": "menu_command_palette",
+      "value": "命令面板"
+    },
+    {
+      "name": "tab_vaults",
+      "value": "倉庫"
+    },
+    {
+      "name": "vault_card_open",
+      "value": "開啟"
+    },
+    {
+      "name": "vault_card_export",
+      "value": "匯出"
+    },
+    {
+      "name": "vault_card_delete",
+      "value": "刪除"
+    },
+    {
+      "name": "vault_card_current",
+      "value": "目前"
+    },
+    {
+      "name": "dialog_delete_vault_title",
+      "value": "刪除倉庫"
+    },
+    {
+      "name": "dialog_delete_vault_msg",
+      "value": "倉庫及其全部筆記將被刪除，且無法復原"
+    },
+    {
+      "name": "msg_delete_failed",
+      "value": "倉庫刪除失敗"
+    },
+    {
+      "name": "msg_reindex_done",
+      "value": "索引重建完成"
+    },
+    {
+      "name": "recent_notes_title",
+      "value": "最近造訪"
+    },
+    {
+      "name": "recent_notes_empty",
+      "value": "還沒有存取記錄"
+    },
+    {
+      "name": "action_new_folder",
+      "value": "新增資料夾"
+    },
+    {
+      "name": "action_rename",
+      "value": "重新命名"
+    },
+    {
+      "name": "action_move",
+      "value": "移動到…"
+    },
+    {
+      "name": "action_trash",
+      "value": "移至資源回收筒"
+    },
+    {
+      "name": "action_empty_trash",
+      "value": "清除資源回收筒"
+    },
+    {
+      "name": "action_trash_list",
+      "value": "資源回收筒"
+    },
+    {
+      "name": "trash_title",
+      "value": "資源回收筒"
+    },
+    {
+      "name": "trash_empty",
+      "value": "資源回收筒是空的"
+    },
+    {
+      "name": "trash_restore",
+      "value": "復原"
+    },
+    {
+      "name": "trash_restored",
+      "value": "已復原到倉庫"
+    },
+    {
+      "name": "msg_restore_failed",
+      "value": "復原失敗"
+    },
+    {
+      "name": "msg_edit_autosaved",
+      "value": "已自動儲存修改"
+    },
+    {
+      "name": "props_add_new",
+      "value": "新增屬性"
+    },
+    {
+      "name": "props_key_hint",
+      "value": "屬性名"
+    },
+    {
+      "name": "props_type_text",
+      "value": "文字"
+    },
+    {
+      "name": "props_type_bool",
+      "value": "開關"
+    },
+    {
+      "name": "props_type_list",
+      "value": "清單"
+    },
+    {
+      "name": "props_delete",
+      "value": "刪除屬性"
+    },
+    {
+      "name": "msg_wiki_created",
+      "value": "已建立新筆記"
+    },
+    {
+      "name": "dialog_rename_title",
+      "value": "重新命名筆記"
+    },
+    {
+      "name": "dialog_rename_hint",
+      "value": "新的筆記名稱"
+    },
+    {
+      "name": "dialog_folder_title",
+      "value": "新增資料夾"
+    },
+    {
+      "name": "dialog_folder_hint",
+      "value": "資料夾名稱"
+    },
+    {
+      "name": "dialog_move_title",
+      "value": "移動到目錄"
+    },
+    {
+      "name": "dialog_move_root",
+      "value": "倉庫根目錄"
+    },
+    {
+      "name": "dialog_trash_title",
+      "value": "移至資源回收筒"
+    },
+    {
+      "name": "dialog_trash_msg",
+      "value": "筆記將被移至資源回收筒，可在「清除資源回收筒」前復原。"
+    },
+    {
+      "name": "dialog_empty_trash_title",
+      "value": "清除資源回收筒"
+    },
+    {
+      "name": "dialog_empty_trash_msg",
+      "value": "資源回收筒中的筆記將被永久刪除，此操作無法復原。"
+    },
+    {
+      "name": "msg_no_note_selected",
+      "value": "請先選擇一篇筆記"
+    },
+    {
+      "name": "msg_rename_done",
+      "value": "重新命名完成，相關連結已同步更新"
+    },
+    {
+      "name": "msg_rename_failed",
+      "value": "重新命名失敗：同名筆記已存在"
+    },
+    {
+      "name": "msg_folder_done",
+      "value": "資料夾已建立"
+    },
+    {
+      "name": "msg_folder_failed",
+      "value": "建立資料夾失敗：同名目錄已存在"
+    },
+    {
+      "name": "msg_move_done",
+      "value": "已移動"
+    },
+    {
+      "name": "msg_move_failed",
+      "value": "移動失敗：目標位置已存在同名筆記"
+    },
+    {
+      "name": "msg_trash_done",
+      "value": "已移至資源回收筒"
+    },
+    {
+      "name": "action_undo",
+      "value": "復原"
+    },
+    {
+      "name": "msg_trash_failed",
+      "value": "移至資源回收筒失敗"
+    },
+    {
+      "name": "msg_empty_trash_done",
+      "value": "資源回收筒已清除"
+    },
+    {
+      "name": "msg_image_done",
+      "value": "圖片已插入"
+    },
+    {
+      "name": "msg_image_failed",
+      "value": "圖片匯入失敗"
+    },
+    {
+      "name": "msg_attachment_done",
+      "value": "附件已插入"
+    },
+    {
+      "name": "msg_attachment_failed",
+      "value": "附件匯入失敗"
+    },
+    {
+      "name": "files_attachments_heading",
+      "value": "附件"
+    },
+    {
+      "name": "tab_graph",
+      "value": "圖譜"
+    },
+    {
+      "name": "backlinks_linked",
+      "value": "已連結提及"
+    },
+    {
+      "name": "backlinks_unlinked",
+      "value": "未連結提及"
+    },
+    {
+      "name": "backlinks_link_it",
+      "value": "轉為雙鏈"
+    },
+    {
+      "name": "props_new_item",
+      "value": "新增標籤"
+    },
+    {
+      "name": "props_add",
+      "value": "新增"
+    },
+    {
+      "name": "props_save",
+      "value": "儲存"
+    },
+    {
+      "name": "props_pick_date",
+      "value": "選日期"
+    },
+    {
+      "name": "graph_empty",
+      "value": "暫無關聯筆記"
+    },
+    {
+      "name": "calendar_today",
+      "value": "今天"
+    },
+    {
+      "name": "calendar_weekly",
+      "value": "本週週報"
+    },
+    {
+      "name": "action_calendar",
+      "value": "行事曆"
+    },
+    {
+      "name": "action_history",
+      "value": "歷史版本"
+    },
+    {
+      "name": "action_template",
+      "value": "套用範本"
+    },
+    {
+      "name": "action_split",
+      "value": "分割檢視"
+    },
+    {
+      "name": "action_quick_note",
+      "value": "快速靈感"
+    },
+    {
+      "name": "action_handwrite",
+      "value": "手寫速記"
+    },
+    {
+      "name": "history_title",
+      "value": "歷史版本"
+    },
+    {
+      "name": "history_empty",
+      "value": "暫無歷史快照"
+    },
+    {
+      "name": "history_rollback",
+      "value": "還原"
+    },
+    {
+      "name": "history_diff",
+      "value": "與目前內容的差異"
+    },
+    {
+      "name": "share_title",
+      "value": "快速靈感"
+    },
+    {
+      "name": "share_hint",
+      "value": "記錄一條靈感"
+    },
+    {
+      "name": "share_save",
+      "value": "儲存"
+    },
+    {
+      "name": "handwrite_title",
+      "value": "手寫速記"
+    },
+    {
+      "name": "handwrite_clear",
+      "value": "清除"
+    },
+    {
+      "name": "handwrite_save",
+      "value": "插入筆記"
+    },
+    {
+      "name": "handwrite_saving",
+      "value": "處理中…"
+    },
+    {
+      "name": "form_card_title",
+      "value": "洋蔥筆記 速記"
+    },
+    {
+      "name": "msg_history_rolled_back",
+      "value": "已還原到所選版本"
+    },
+    {
+      "name": "msg_template_applied",
+      "value": "已套用範本"
+    },
+    {
+      "name": "msg_share_saved",
+      "value": "靈感已儲存"
+    },
+    {
+      "name": "msg_handwrite_saved",
+      "value": "手寫內容已插入筆記"
+    },
+    {
+      "name": "design_tab_files",
+      "value": "筆記"
+    },
+    {
+      "name": "design_tab_search",
+      "value": "搜尋"
+    },
+    {
+      "name": "design_tab_more",
+      "value": "更多"
+    },
+    {
+      "name": "design_search_hint",
+      "value": "搜尋筆記、#標籤或屬性"
+    },
+    {
+      "name": "design_editor_body_hint",
+      "value": "支援 Markdown 語法…"
+    },
+    {
+      "name": "design_fab_daily",
+      "value": "今日日記"
+    },
+    {
+      "name": "design_fab_new_note",
+      "value": "新增空白筆記"
+    },
+    {
+      "name": "design_more_daily",
+      "value": "今日日記"
+    },
+    {
+      "name": "design_more_daily_sub",
+      "value": "每日速記，一鍵落筆"
+    },
+    {
+      "name": "design_more_templates",
+      "value": "範本库"
+    },
+    {
+      "name": "design_more_templates_sub",
+      "value": "會議紀錄 · 週報 · 讀書筆記"
+    },
+    {
+      "name": "design_more_sync",
+      "value": "WebDAV 同步"
+    },
+    {
+      "name": "design_more_appearance",
+      "value": "外觀與閱讀"
+    },
+    {
+      "name": "design_more_appearance_value_system",
+      "value": "字級 %d fp · 跟隨系統"
+    },
+    {
+      "name": "design_more_appearance_value_light",
+      "value": "字級 %d fp · 淺色主題"
+    },
+    {
+      "name": "design_more_appearance_value_dark",
+      "value": "字級 %d fp · 深色主題"
+    },
+    {
+      "name": "design_more_backup",
+      "value": "備份與維護"
+    },
+    {
+      "name": "design_more_backup_sub",
+      "value": "本機快照 %d 份 · 重建索引"
+    },
+    {
+      "name": "design_more_about",
+      "value": "關於"
+    },
+    {
+      "name": "design_more_about_sub",
+      "value": "GitHub 開源專案"
+    },
+    {
+      "name": "design_search_mode_full",
+      "value": "全文"
+    },
+    {
+      "name": "design_search_mode_tag",
+      "value": "標籤"
+    },
+    {
+      "name": "design_search_mode_prop",
+      "value": "屬性"
+    },
+    {
+      "name": "design_search_result_count",
+      "value": "找到 %d 篇筆記"
+    },
+    {
+      "name": "design_search_no_result",
+      "value": "找不到相關筆記"
+    },
+    {
+      "name": "design_search_tag_hint",
+      "value": "選擇標籤，檢視關聯筆記"
+    },
+    {
+      "name": "design_search_prop_hint",
+      "value": "輸入「屬性名:屬性值」檢索筆記"
+    },
+    {
+      "name": "design_need_vault",
+      "value": "請先建立倉庫"
+    },
+    {
+      "name": "about_privacy",
+      "value": "隱私權政策"
+    },
+    {
+      "name": "design_files_empty",
+      "value": "還沒有筆記，輕點右下角 + 開始創作"
+    },
+    {
+      "name": "design_time_now",
+      "value": "剛剛"
+    },
+    {
+      "name": "design_time_min",
+      "value": "%d 分鐘前"
+    },
+    {
+      "name": "design_time_hour",
+      "value": "%d 小時前"
+    },
+    {
+      "name": "design_time_yesterday",
+      "value": "昨天"
+    },
+    {
+      "name": "design_fab_template",
+      "value": "從範本新增"
+    },
+    {
+      "name": "design_more_sync_configured",
+      "value": "已設定 WebDAV 伺服器"
+    },
+    {
+      "name": "design_more_sync_not_configured",
+      "value": "未設定 WebDAV 伺服器"
+    },
+    {
+      "name": "bookmark_section",
+      "value": "收藏"
+    },
+    {
+      "name": "bookmark_add",
+      "value": "加入收藏"
+    },
+    {
+      "name": "bookmark_remove",
+      "value": "取消收藏"
+    },
+    {
+      "name": "msg_bookmark_added",
+      "value": "已加入收藏"
+    },
+    {
+      "name": "msg_bookmark_removed",
+      "value": "已從收藏移除"
+    },
+    {
+      "name": "backup_section",
+      "value": "本機快照備份"
+    },
+    {
+      "name": "backup_create",
+      "value": "立即建立備份快照"
+    },
+    {
+      "name": "backup_restore",
+      "value": "復原此快照"
+    },
+    {
+      "name": "backup_empty",
+      "value": "暫無本機備份快照（每日首次開啟自動備份，最多保留 5 份）"
+    },
+    {
+      "name": "msg_backup_created",
+      "value": "已建立本機備份快照"
+    },
+    {
+      "name": "msg_backup_restored",
+      "value": "已從備份快照復原倉庫"
+    },
+    {
+      "name": "shortcut_quick_note",
+      "value": "新增靈感"
+    },
+    {
+      "name": "shortcut_daily_note",
+      "value": "今日日記"
+    },
+    {
+      "name": "shortcut_search",
+      "value": "全域搜尋"
+    },
+    {
+      "name": "files_seg_shelf",
+      "value": "筆記 %d"
+    },
+    {
+      "name": "files_seg_bookmarks",
+      "value": "收藏 %d"
+    },
+    {
+      "name": "files_sort_label",
+      "value": "排序"
+    },
+    {
+      "name": "files_sort_default",
+      "value": "預設"
+    },
+    {
+      "name": "files_sort_mtime",
+      "value": "最近修改"
+    },
+    {
+      "name": "files_sort_name",
+      "value": "檔案名"
+    },
+    {
+      "name": "files_featured_badge",
+      "value": "最近編輯"
+    },
+    {
+      "name": "files_bookmarks_empty",
+      "value": "暫無收藏筆記，輕點筆記右上角星號即可釘選收藏"
+    },
+    {
+      "name": "files_folder_empty",
+      "value": "目前資料夾暫無子目錄或筆記"
+    },
+    {
+      "name": "timeline_month_fmt",
+      "value": "%d月"
+    },
+    {
+      "name": "more_stat_notes",
+      "value": "筆記"
+    },
+    {
+      "name": "more_service_vaults",
+      "value": "倉庫管理"
+    },
+    {
+      "name": "search_tags_all_header",
+      "value": "全部標籤 (%d)"
+    },
+    {
+      "name": "search_tags_tap_hint",
+      "value": "輕點標籤篩選筆記"
+    },
+    {
+      "name": "search_tags_clear_filter",
+      "value": "清除 #%s"
+    },
+    {
+      "name": "tree_open_folder",
+      "value": "開啟資料夾"
+    },
+    {
+      "name": "action_delete_folder",
+      "value": "刪除資料夾"
+    },
+    {
+      "name": "dialog_trash_folder_title",
+      "value": "刪除資料夾"
+    },
+    {
+      "name": "dialog_trash_folder_msg_with_notes",
+      "value": "將把「%s」內的 %d 篇筆記移至資源回收筒，並移除該資料夾。"
+    },
+    {
+      "name": "dialog_trash_folder_msg_empty",
+      "value": "確定刪除空資料夾「%s」嗎？"
+    },
+    {
+      "name": "msg_trash_folder_done",
+      "value": "已刪除資料夾，筆記已移至資源回收筒"
+    },
+    {
+      "name": "msg_trash_folder_failed",
+      "value": "刪除資料夾失敗"
+    },
+    {
+      "name": "files_folder_actions",
+      "value": "資料夾操作"
+    },
+    {
+      "name": "note_more_actions",
+      "value": "筆記操作"
+    },
+    {
+      "name": "dialog_create_with_sync_safe_hint",
+      "value": "提示：連線 WebDAV 建库將略過預設範例筆記，直接下載遠端倉庫；後續跨端衝突與刪除均以保護遠端 Obsidian 目錄為前提。"
+    },
+    {
+      "name": "sync_obsidian_guard_title",
+      "value": "Obsidian 共存與防誤刪保護已開啟"
+    },
+    {
+      "name": "sync_obsidian_guard_desc",
+      "value": "自動略過 .obsidian/ 外掛設定與非筆記附件，清單置於 .onionnote/；衝突時保留遠端原樣；本機刪除僅移至遠端 .trash/（絕不永久刪除）。"
+    },
+    {
+      "name": "sync_status_success_detail",
+      "value": "同步完成（上傳 %d · 下載 %d · 移至遠端資源回收筒 %d · 保留遠端未刪 %d）"
+    },
+    {
+      "name": "sync_status_paused",
+      "value": "已觸發安全暫停，等待確認後繼續同步"
+    },
+    {
+      "name": "sync_confirm_title",
+      "value": "請確認本次同步變更"
+    },
+    {
+      "name": "sync_confirm_reason_target",
+      "value": "檢測到 WebDAV 地址或遠端目錄已更換，已清除舊基線以防誤刪。請核對計畫："
+    },
+    {
+      "name": "sync_confirm_reason_initial",
+      "value": "首次將非空本機倉庫連線到非空遠端倉庫，同名不同內容將保留遠端並產生衝突複本："
+    },
+    {
+      "name": "sync_confirm_reason_bulk",
+      "value": "本次將把大量遠端檔案移至 .trash/ 資源回收筒，已觸發批次防誤刪攔截："
+    },
+    {
+      "name": "sync_confirm_summary",
+      "value": "計畫上傳 %d · 下載 %d · 移至遠端 .trash %d · 衝突 %d"
+    },
+    {
+      "name": "sync_confirm_samples",
+      "value": "涉及檔案範例：%s"
+    },
+    {
+      "name": "sync_confirm_proceed",
+      "value": "確認執行同步"
+    },
+    {
+      "name": "sync_problem_title",
+      "value": "同步失敗"
+    },
+    {
+      "name": "sync_problem_hint",
+      "value": "請檢查網路連線與 WebDAV 設定（伺服器地址、帳號密碼），修正後可在同步設定中手動重試；驗證失敗會進入 5 分鐘冷卻期，期間自動同步暫停。"
+    },
+    {
+      "name": "sync_conflict_alert_title",
+      "value": "發現同步衝突"
+    },
+    {
+      "name": "sync_conflict_alert_message",
+      "value": "有 %d 個檔案本機與遠端版本不一致，已保留雙方內容。請前往同步設定中比對並選擇保留版本，避免覆寫遺失。"
+    },
+    {
+      "name": "sync_conflict_alert_go",
+      "value": "去處理"
+    },
+    {
+      "name": "sync_conflict_binary_hint",
+      "value": "二進位圖片附件衝突，不支援文字逐行比對"
+    },
+    {
+      "name": "msg_conflict_push_failed",
+      "value": "覆寫遠端失敗，請檢查網路連線或 WebDAV 寫入權限"
+    },
+    {
+      "name": "design_more_sync_auto_on",
+      "value": "自動自動同步已開啟"
+    },
+    {
+      "name": "design_more_sync_syncing",
+      "value": "正在同步…"
+    },
+    {
+      "name": "design_more_sync_paused",
+      "value": "有待確認的同步變更，點擊處理"
+    },
+    {
+      "name": "design_more_sync_conflict",
+      "value": "存在 %d 個衝突待處理"
+    },
+    {
+      "name": "design_more_sync_failed",
+      "value": "上次同步失敗，點擊檢視或重試"
+    },
+    {
+      "name": "design_search_full_hint",
+      "value": "支援空白組合（如 詞A 詞B）、OR、-排除、\"精確片語\" 與 #標籤"
+    },
+    {
+      "name": "external_preview_badge",
+      "value": "外部預覽 · 唯讀"
+    },
+    {
+      "name": "external_import_to_vault",
+      "value": "匯入倉庫"
+    },
+    {
+      "name": "external_import_create_vault",
+      "value": "建库並匯入"
+    },
+    {
+      "name": "external_close_preview",
+      "value": "關閉"
+    },
+    {
+      "name": "msg_external_imported",
+      "value": "已匯入倉庫：%s"
+    },
+    {
+      "name": "msg_external_read_failed",
+      "value": "無法讀取該 Markdown 檔案"
+    },
+    {
+      "name": "search_tags_sort_count",
+      "value": "數量↓"
+    },
+    {
+      "name": "search_tags_sort_name",
+      "value": "名稱"
+    },
+    {
+      "name": "drawer_all_notes",
+      "value": "全部筆記"
+    },
+    {
+      "name": "drawer_bookmarks",
+      "value": "收藏"
+    },
+    {
+      "name": "drawer_trash",
+      "value": "最近刪除"
+    },
+    {
+      "name": "drawer_folders",
+      "value": "資料夾"
+    },
+    {
+      "name": "drawer_new_folder",
+      "value": "新增資料夾"
+    },
+    {
+      "name": "drawer_empty_folders",
+      "value": "暫無資料夾，點擊下方新增"
+    },
+    {
+      "name": "drawer_open_a11y",
+      "value": "開啟資料夾側欄"
+    },
+    {
+      "name": "drawer_close_a11y",
+      "value": "收合資料夾側欄"
+    },
+    {
+      "name": "drawer_note_count",
+      "value": "%d 篇筆記"
+    },
+    {
+      "name": "files_view_mode_a11y",
+      "value": "切換清單/時間軸/格狀檢視"
+    },
+    {
+      "name": "files_view_list_label",
+      "value": "清單"
+    },
+    {
+      "name": "files_view_timeline_label",
+      "value": "時間軸"
+    },
+    {
+      "name": "files_view_grid_label",
+      "value": "格狀"
+    },
+    {
+      "name": "editor_mode_wysiwyg",
+      "value": "所見"
+    },
+    {
+      "name": "editor_mode_source",
+      "value": "原始碼"
+    },
+    {
+      "name": "editor_mode_toggle_a11y",
+      "value": "切換所見即所得與原始碼編輯"
+    },
+    {
+      "name": "editor_props_title",
+      "value": "筆記屬性"
+    },
+    {
+      "name": "editor_props_add",
+      "value": "新增筆記屬性"
+    },
+    {
+      "name": "editor_code_block_badge",
+      "value": "程式碼區塊"
+    },
+    {
+      "name": "editor_code_exit_hint",
+      "value": "輸入 ``` 按 Enter 退出"
+    },
+    {
+      "name": "table_editor_title",
+      "value": "編輯表格"
+    },
+    {
+      "name": "table_editor_add_row",
+      "value": "+ 行"
+    },
+    {
+      "name": "table_editor_add_col",
+      "value": "+ 列"
+    },
+    {
+      "name": "table_editor_source_mode",
+      "value": "原始碼微調"
+    },
+    {
+      "name": "table_editor_grid_mode",
+      "value": "表格檢視"
+    },
+    {
+      "name": "table_editor_delete",
+      "value": "刪除表格"
+    },
+    {
+      "name": "table_editor_cancel",
+      "value": "取消"
+    },
+    {
+      "name": "table_editor_done",
+      "value": "完成"
+    },
+    {
+      "name": "table_editor_col_placeholder",
+      "value": "標頭"
+    },
+    {
+      "name": "table_editor_cell_placeholder",
+      "value": "內容"
+    },
+    {
+      "name": "table_editor_align_left",
+      "value": "左對齊"
+    },
+    {
+      "name": "table_editor_align_center",
+      "value": "置中"
+    },
+    {
+      "name": "table_editor_align_right",
+      "value": "右對齊"
+    },
+    {
+      "name": "table_editor_source_hint",
+      "value": "儲存格支援 Markdown 行內格式（**粗體**、`程式碼`、[[雙鏈]]）"
+    },
+    {
+      "name": "toolbar_task",
+      "value": "任務"
+    },
+    {
+      "name": "toolbar_image",
+      "value": "圖片"
+    },
+    {
+      "name": "toolbar_attachment",
+      "value": "附件"
+    },
+    {
+      "name": "toolbar_table",
+      "value": "表格"
+    },
+    {
+      "name": "toolbar_a11y_bold",
+      "value": "粗體"
+    },
+    {
+      "name": "toolbar_a11y_italic",
+      "value": "斜體"
+    },
+    {
+      "name": "toolbar_a11y_strike",
+      "value": "刪除線"
+    },
+    {
+      "name": "toolbar_a11y_highlight",
+      "value": "螢光標示"
+    },
+    {
+      "name": "toolbar_a11y_code",
+      "value": "行內程式碼"
+    },
+    {
+      "name": "toolbar_a11y_heading",
+      "value": "標題"
+    },
+    {
+      "name": "toolbar_a11y_quote",
+      "value": "引用"
+    },
+    {
+      "name": "toolbar_a11y_bullet",
+      "value": "無序清單"
+    },
+    {
+      "name": "toolbar_a11y_ordered",
+      "value": "有序清單"
+    },
+    {
+      "name": "toolbar_a11y_task",
+      "value": "任務清單"
+    },
+    {
+      "name": "toolbar_a11y_hr",
+      "value": "分隔線"
+    },
+    {
+      "name": "toolbar_a11y_undo",
+      "value": "復原"
+    },
+    {
+      "name": "toolbar_a11y_redo",
+      "value": "重做"
+    },
+    {
+      "name": "toolbar_a11y_image",
+      "value": "插入圖片"
+    },
+    {
+      "name": "toolbar_a11y_attachment",
+      "value": "插入附件"
+    },
+    {
+      "name": "toolbar_a11y_table",
+      "value": "插入表格"
+    },
+    {
+      "name": "toolbar_a11y_wikilink",
+      "value": "插入雙鏈"
+    },
+    {
+      "name": "toolbar_a11y_tag",
+      "value": "插入標籤"
+    },
+    {
+      "name": "toolbar_a11y_keyboard",
+      "value": "收合鍵盤"
+    },
+    {
+      "name": "editor_table_template",
+      "value": "| 欄1 | 欄2 |\n| --- | --- |\n|  |  |\n"
+    },
+    {
+      "name": "settings_font_preview_label",
+      "value": "閱讀字級預覽"
+    },
+    {
+      "name": "settings_font_preview_sample",
+      "value": "洋蔥筆記讓每一次記錄都清晰、安靜而專注。"
+    },
+    {
+      "name": "sync_vault_scope",
+      "value": "目前倉庫：%s（設定僅套用於此倉庫）"
+    },
+    {
+      "name": "sync_clear_config",
+      "value": "清除目前倉庫同步設定"
+    },
+    {
+      "name": "sync_clear_confirm_title",
+      "value": "清除同步設定"
+    },
+    {
+      "name": "sync_clear_confirm_msg",
+      "value": "確定清除倉庫「%s」的 WebDAV 伺服器、帳號密碼與自動同步設定嗎？本機筆記不會被刪除。"
+    },
+    {
+      "name": "msg_sync_config_cleared",
+      "value": "已清除目前倉庫同步設定"
+    },
+    {
+      "name": "vault_card_synced",
+      "value": "已同步"
+    },
+    {
+      "name": "toolbar_template",
+      "value": "範本"
+    },
+    {
+      "name": "toolbar_a11y_template",
+      "value": "插入範本"
+    },
+    {
+      "name": "action_insert_template",
+      "value": "插入範本"
+    },
+    {
+      "name": "action_save_as_template",
+      "value": "另存新檔範本"
+    },
+    {
+      "name": "template_settings_title",
+      "value": "範本設定"
+    },
+    {
+      "name": "template_insert_title",
+      "value": "插入範本"
+    },
+    {
+      "name": "template_new_action",
+      "value": "新增範本"
+    },
+    {
+      "name": "template_new_hint_title",
+      "value": "在目前範本目錄建立 Markdown 範本"
+    },
+    {
+      "name": "template_new_name_hint",
+      "value": "輸入範本名稱（如 讀書筆記）"
+    },
+    {
+      "name": "template_create_edit",
+      "value": "建立並編輯"
+    },
+    {
+      "name": "template_empty_title",
+      "value": "範本目錄「%s」暫無範本"
+    },
+    {
+      "name": "template_empty_guide",
+      "value": "範本是存放在範本目錄中的普通 Markdown 檔案，支援 {{title}}、{{date}}、{{time}}、{{cursor}} 等變數；也兼容 Obsidian 的 .obsidian/templates.json 設定。"
+    },
+    {
+      "name": "template_install_presets",
+      "value": "匯入預設範本"
+    },
+    {
+      "name": "template_change_folder",
+      "value": "變更範本目錄"
+    },
+    {
+      "name": "template_note_title_hint",
+      "value": "新筆記標題（選填，留白按 範本名-日期 命名）"
+    },
+    {
+      "name": "template_search_hint",
+      "value": "搜尋範本…"
+    },
+    {
+      "name": "template_folder_badge",
+      "value": "範本目錄：%s"
+    },
+    {
+      "name": "template_vars_hint",
+      "value": "支援變數：{{title}} 標題 · {{date}} 日期 · {{date:YYYY/MM/DD}} · {{time}} 時間 · {{week}} 週 · {{cursor}} 游標"
+    },
+    {
+      "name": "template_folder_label",
+      "value": "範本目錄路徑（相對倉庫根目錄）"
+    },
+    {
+      "name": "template_date_format_label",
+      "value": "預設日期格式（{{date}}）"
+    },
+    {
+      "name": "template_time_format_label",
+      "value": "預設時間格式（{{time}}）"
+    },
+    {
+      "name": "template_format_hint",
+      "value": "常用格式：YYYY-MM-DD、YYYY年M月D日、HH:mm:ss、ddd（週幾）、dddd（星期幾）、ww（週數）"
+    },
+    {
+      "name": "template_delete_confirm",
+      "value": "確定將範本「%s」移至資源回收筒嗎？"
+    },
+    {
+      "name": "msg_template_created",
+      "value": "範本已建立，開始編輯"
+    },
+    {
+      "name": "msg_template_create_failed",
+      "value": "範本建立失敗（名稱為空或同名範本已存在）"
+    },
+    {
+      "name": "msg_template_name_empty",
+      "value": "請輸入範本名稱"
+    },
+    {
+      "name": "msg_presets_installed",
+      "value": "已匯入 %d 個預設範本"
+    },
+    {
+      "name": "msg_presets_already_exist",
+      "value": "預設範本已全部存在"
+    },
+    {
+      "name": "msg_template_settings_saved",
+      "value": "範本設定已儲存"
+    },
+    {
+      "name": "msg_template_inserted",
+      "value": "已插入範本"
+    },
+    {
+      "name": "msg_saved_as_template",
+      "value": "已另存新檔範本到「%s」目錄"
+    },
+    {
+      "name": "msg_external_link_blocked",
+      "value": "基於安全限制，僅允許開啟 http / https / mailto 外部連結"
+    },
+    {
+      "name": "msg_external_link_failed",
+      "value": "找不到可開啟此外部連結的系統應用程式"
+    },
+    {
+      "name": "msg_ext_share_synced",
+      "value": "已同步來自系統分享或卡片的新變更"
+    },
+    {
+      "name": "backup_restore_cred_hint",
+      "value": "已從系統備份復原，請重新填寫 WebDAV 同步密碼"
+    },
+    {
+      "name": "backup_restore_cred_action",
+      "value": "去設定"
+    },
+    {
+      "name": "split_switch_note",
+      "value": "切換參考筆記"
+    },
+    {
+      "name": "split_swap_primary",
+      "value": "移至主欄編輯"
+    },
+    {
+      "name": "split_close",
+      "value": "關閉分割"
+    },
+    {
+      "name": "handoff_banner_title",
+      "value": "雲端剛更新《%s》"
+    },
+    {
+      "name": "handoff_banner_action",
+      "value": "繼續編輯"
+    },
+    {
+      "name": "toolbar_a11y_indent",
+      "value": "增加縮排（Tab）"
+    },
+    {
+      "name": "toolbar_a11y_outdent",
+      "value": "減少縮排（Shift+Tab）"
+    },
+    {
+      "name": "settings_editor_section",
+      "value": "編輯與新增"
+    },
+    {
+      "name": "settings_new_note_location",
+      "value": "新增筆記預設位置"
+    },
+    {
+      "name": "settings_new_note_root",
+      "value": "根目錄"
+    },
+    {
+      "name": "settings_new_note_current",
+      "value": "目前目錄"
+    },
+    {
+      "name": "settings_new_note_folder",
+      "value": "指定目錄"
+    },
+    {
+      "name": "settings_new_note_folder_placeholder",
+      "value": "輸入目錄路徑，如 Inbox 或 待整理"
+    },
+    {
+      "name": "settings_new_note_folder_saved",
+      "value": "預設新增目錄已更新"
+    },
+    {
+      "name": "settings_double_tap_edit",
+      "value": "連按兩下內文快速編輯"
+    },
+    {
+      "name": "settings_double_tap_edit_desc",
+      "value": "閱讀態連按兩下內文區域直接進入編輯模式"
+    },
+    {
+      "name": "settings_load_remote_images",
+      "value": "載入遠端圖片"
+    },
+    {
+      "name": "settings_load_remote_images_desc",
+      "value": "顯示筆記中引用的網路圖片（圖床、徽章等），關閉後不聯網載入"
+    },
+    {
+      "name": "design_more_section_create",
+      "value": "快捷創作"
+    },
+    {
+      "name": "design_more_section_vault",
+      "value": "目前倉庫 · %s"
+    },
+    {
+      "name": "design_more_section_prefs",
+      "value": "閱讀與編輯"
+    },
+    {
+      "name": "design_more_vaults_sub",
+      "value": "共 %d 個倉庫 · 切換或新增"
+    },
+    {
+      "name": "design_more_trash_sub",
+      "value": "檢視、復原或清除已刪筆記"
+    },
+    {
+      "name": "design_more_editor_sub_root_on",
+      "value": "新增至根目錄 · 連按兩下編輯已開啟"
+    },
+    {
+      "name": "design_more_editor_sub_root_off",
+      "value": "新增至根目錄 · 連按兩下編輯未開啟"
+    },
+    {
+      "name": "design_more_editor_sub_current_on",
+      "value": "新增至目前目錄 · 連按兩下編輯已開啟"
+    },
+    {
+      "name": "design_more_editor_sub_current_off",
+      "value": "新增至目前目錄 · 連按兩下編輯未開啟"
+    },
+    {
+      "name": "design_more_editor_sub_folder_on",
+      "value": "新增至 %s · 連按兩下編輯已開啟"
+    },
+    {
+      "name": "design_more_editor_sub_folder_off",
+      "value": "新增至 %s · 連按兩下編輯未開啟"
+    },
+    {
+      "name": "design_more_about_version_sub",
+      "value": "v%s · 開源與隱私權"
+    },
+    {
+      "name": "settings_editor_vault_section",
+      "value": "新增筆記 · %s"
+    },
+    {
+      "name": "settings_editor_interaction_section",
+      "value": "閱讀與編輯互動"
+    },
+    {
+      "name": "settings_line_height",
+      "value": "內文行高"
+    },
+    {
+      "name": "settings_paragraph_spacing",
+      "value": "段落間距"
+    },
+    {
+      "name": "settings_letter_spacing",
+      "value": "字元間距"
+    },
+    {
+      "name": "settings_custom_font",
+      "value": "內文字型"
+    },
+    {
+      "name": "settings_custom_font_default",
+      "value": "系統預設（HarmonyOS Sans）"
+    },
+    {
+      "name": "settings_custom_font_pick",
+      "value": "匯入字型"
+    },
+    {
+      "name": "settings_custom_font_reset",
+      "value": "復原預設"
+    },
+    {
+      "name": "settings_custom_font_imported",
+      "value": "已啟用自定義字型"
+    },
+    {
+      "name": "settings_custom_font_failed",
+      "value": "字型匯入失敗，僅支援 .ttf / .otf / .ttc"
+    },
+    {
+      "name": "settings_font_preview_second_para",
+      "value": "第二段預覽：行高、字距與段落間距即時生效。"
+    },
+    {
+      "name": "settings_daily_note_location",
+      "value": "日記預設儲存目錄"
+    },
+    {
+      "name": "settings_daily_note_folder_placeholder",
+      "value": "例如 日記 或 Daily Notes（留白存根目錄）"
+    },
+    {
+      "name": "settings_daily_note_monthly",
+      "value": "按年月子目錄存放"
+    },
+    {
+      "name": "settings_daily_note_monthly_desc",
+      "value": "開啟後存至「目錄/YYYY-MM/YYYY-MM-DD.md」，關閉則直接放在該目錄下"
+    },
+    {
+      "name": "settings_daily_note_saved",
+      "value": "日記目錄設定已儲存"
+    },
+    {
+      "name": "settings_daily_note_root",
+      "value": "根目錄"
+    },
+    {
+      "name": "sync_toast_enabled",
+      "value": "同步完成輕提示"
+    },
+    {
+      "name": "sync_toast_desc",
+      "value": "手動同步或有檔案變更完成時彈出簡要結果（無變更背景靜默）"
+    }
+  ]
+}

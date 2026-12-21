@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "md_dataview_empty",
+      "value": "無符合資料"
+    },
+    {
+      "name": "md_image_missing",
+      "value": "[找不到圖片]"
+    },
+    {
+      "name": "md_embed_loading",
+      "value": "嵌入內容載入中…"
+    },
+    {
+      "name": "md_embed_too_deep",
+      "value": "[嵌入層數超過上限]"
+    },
+    {
+      "name": "md_attachment_open_hint",
+      "value": "文件附件 · 點擊開啟"
+    }
+  ]
+}

@@ -1,0 +1,2020 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "OnionNote application module"
+    },
+    {
+      "name": "ability_desc",
+      "value": "OnionNote entry ability"
+    },
+    {
+      "name": "ability_label",
+      "value": "OnionNote"
+    },
+    {
+      "name": "app_title",
+      "value": "OnionNote"
+    },
+    {
+      "name": "action_import_vault",
+      "value": "Import Vault"
+    },
+    {
+      "name": "action_create_vault",
+      "value": "New Vault"
+    },
+    {
+      "name": "action_export_vault",
+      "value": "Export Vault"
+    },
+    {
+      "name": "action_back",
+      "value": "Back"
+    },
+    {
+      "name": "action_edit",
+      "value": "Edit"
+    },
+    {
+      "name": "action_save",
+      "value": "Save"
+    },
+    {
+      "name": "action_cancel",
+      "value": "Cancel"
+    },
+    {
+      "name": "action_info",
+      "value": "Info"
+    },
+    {
+      "name": "action_search",
+      "value": "Search"
+    },
+    {
+      "name": "settings_font_size",
+      "value": "Font size"
+    },
+    {
+      "name": "settings_reindex",
+      "value": "Rebuild index"
+    },
+    {
+      "name": "about_desc",
+      "value": "HarmonyOS-native Obsidian-style Markdown note app: local-first storage, WebDAV sync, wikilinks, tags, and Dataview queries."
+    },
+    {
+      "name": "about_data_note",
+      "value": "Vault data is stored in the app sandbox and can be exported as a zip archive at any time for seamless use in desktop Obsidian."
+    },
+    {
+      "name": "about_open_source",
+      "value": "Open Source"
+    },
+    {
+      "name": "about_github",
+      "value": "GitHub Repository"
+    },
+    {
+      "name": "about_license",
+      "value": "Open Source License (MIT)"
+    },
+    {
+      "name": "about_copyright",
+      "value": "© 2026 lindos-ohdev · MIT License"
+    },
+    {
+      "name": "sync_title",
+      "value": "Sync Settings"
+    },
+    {
+      "name": "sync_server",
+      "value": "WebDAV Server URL"
+    },
+    {
+      "name": "sync_server_placeholder",
+      "value": "https://dav.jianguoyun.com/dav/"
+    },
+    {
+      "name": "sync_username",
+      "value": "Username"
+    },
+    {
+      "name": "sync_username_placeholder",
+      "value": "Username"
+    },
+    {
+      "name": "sync_password",
+      "value": "Password"
+    },
+    {
+      "name": "sync_password_placeholder",
+      "value": "Password"
+    },
+    {
+      "name": "sync_root",
+      "value": "Remote folder"
+    },
+    {
+      "name": "sync_root_placeholder",
+      "value": "onionnote"
+    },
+    {
+      "name": "sync_auto",
+      "value": "Auto sync"
+    },
+    {
+      "name": "sync_auto_desc",
+      "value": "Sync automatically on launch, resume, and debounced saves; retry on network recovery"
+    },
+    {
+      "name": "sync_cert",
+      "value": "Certificate verification"
+    },
+    {
+      "name": "sync_cert_system",
+      "value": "Use system trust store (import PEM cert for self-signed servers)"
+    },
+    {
+      "name": "sync_cert_imported",
+      "value": "Custom certificate imported"
+    },
+    {
+      "name": "sync_cert_import",
+      "value": "Import cert"
+    },
+    {
+      "name": "sync_cert_remove",
+      "value": "Remove"
+    },
+    {
+      "name": "msg_cert_import_failed",
+      "value": "Failed to import certificate"
+    },
+    {
+      "name": "sync_skip_cert",
+      "value": "Skip certificate check"
+    },
+    {
+      "name": "sync_skip_cert_desc",
+      "value": "Do not verify server certificates (insecure; for self-signed servers only)"
+    },
+    {
+      "name": "sync_status_idle",
+      "value": "Not synced yet"
+    },
+    {
+      "name": "sync_status_syncing",
+      "value": "Syncing…"
+    },
+    {
+      "name": "sync_status_success",
+      "value": "Synced (↑ %d · ↓ %d)"
+    },
+    {
+      "name": "sync_status_conflict",
+      "value": "%d conflict(s) found; conflict copies saved"
+    },
+    {
+      "name": "sync_status_failed",
+      "value": "Sync failed: %s"
+    },
+    {
+      "name": "sync_status_failed_plain",
+      "value": "Sync failed"
+    },
+    {
+      "name": "sync_skip_cert_warning",
+      "value": "Certificate verification is off: traffic may be intercepted or tampered with. Use only on trusted LANs or import a CA cert."
+    },
+    {
+      "name": "find_placeholder",
+      "value": "Find"
+    },
+    {
+      "name": "replace_placeholder",
+      "value": "Replace with"
+    },
+    {
+      "name": "replace_one",
+      "value": "Replace"
+    },
+    {
+      "name": "replace_all",
+      "value": "Replace all"
+    },
+    {
+      "name": "find_toggle_replace",
+      "value": "Toggle replace"
+    },
+    {
+      "name": "find_prev",
+      "value": "Previous match"
+    },
+    {
+      "name": "find_next",
+      "value": "Next match"
+    },
+    {
+      "name": "find_close",
+      "value": "Close find"
+    },
+    {
+      "name": "find_open",
+      "value": "Find & Replace"
+    },
+    {
+      "name": "msg_replace_done",
+      "value": "Replaced %d occurrence(s)"
+    },
+    {
+      "name": "settings_theme",
+      "value": "Theme"
+    },
+    {
+      "name": "settings_theme_system",
+      "value": "System"
+    },
+    {
+      "name": "settings_theme_light",
+      "value": "Light"
+    },
+    {
+      "name": "settings_theme_dark",
+      "value": "Dark"
+    },
+    {
+      "name": "settings_language_label",
+      "value": "App language"
+    },
+    {
+      "name": "settings_language_system",
+      "value": "System"
+    },
+    {
+      "name": "settings_language_zh_hans",
+      "value": "简体中文"
+    },
+    {
+      "name": "settings_language_zh_hant",
+      "value": "繁體中文"
+    },
+    {
+      "name": "settings_language_en",
+      "value": "English"
+    },
+    {
+      "name": "settings_language_restart_hint",
+      "value": "Language updated. Restart the app if any labels remain unchanged."
+    },
+    {
+      "name": "sync_conflict_diff",
+      "value": "View diff"
+    },
+    {
+      "name": "sync_conflict_keep_local",
+      "value": "Keep local & overwrite remote"
+    },
+    {
+      "name": "sync_conflict_use_remote",
+      "value": "Use remote"
+    },
+    {
+      "name": "msg_conflict_resolved",
+      "value": "Conflict resolved"
+    },
+    {
+      "name": "tree_new_note_here",
+      "value": "New note here"
+    },
+    {
+      "name": "tree_new_subfolder",
+      "value": "New subfolder"
+    },
+    {
+      "name": "sync_now",
+      "value": "Sync now"
+    },
+    {
+      "name": "sync_conflicts",
+      "value": "Conflicts"
+    },
+    {
+      "name": "search_placeholder",
+      "value": "Search notes"
+    },
+    {
+      "name": "search_mode_all",
+      "value": "All"
+    },
+    {
+      "name": "search_mode_tag",
+      "value": "Tags"
+    },
+    {
+      "name": "search_mode_prop",
+      "value": "Props"
+    },
+    {
+      "name": "search_tag_placeholder",
+      "value": "Filter tags; tap a tag to view notes"
+    },
+    {
+      "name": "search_prop_placeholder",
+      "value": "key:value (e.g. author:Alice)"
+    },
+    {
+      "name": "search_empty",
+      "value": "No matching results"
+    },
+    {
+      "name": "search_selected_count",
+      "value": "%d selected"
+    },
+    {
+      "name": "search_select",
+      "value": "Select"
+    },
+    {
+      "name": "search_loading",
+      "value": "Searching…"
+    },
+    {
+      "name": "quick_placeholder",
+      "value": "Type a note name"
+    },
+    {
+      "name": "command_placeholder",
+      "value": "Type a command"
+    },
+    {
+      "name": "tab_outline",
+      "value": "Outline"
+    },
+    {
+      "name": "tab_backlinks",
+      "value": "Backlinks"
+    },
+    {
+      "name": "tab_tags",
+      "value": "Tags"
+    },
+    {
+      "name": "tab_props",
+      "value": "Props"
+    },
+    {
+      "name": "empty_outline",
+      "value": "No headings"
+    },
+    {
+      "name": "empty_backlinks",
+      "value": "No backlinks"
+    },
+    {
+      "name": "empty_tags",
+      "value": "No tags"
+    },
+    {
+      "name": "empty_props",
+      "value": "No properties"
+    },
+    {
+      "name": "welcome_title",
+      "value": "Welcome to OnionNote"
+    },
+    {
+      "name": "welcome_desc",
+      "value": "Local-first Markdown notes with WebDAV multi-device sync"
+    },
+    {
+      "name": "onboard_create_title",
+      "value": "New Vault"
+    },
+    {
+      "name": "onboard_create_desc",
+      "value": "Create a local vault with starter sample notes"
+    },
+    {
+      "name": "onboard_import_title",
+      "value": "Import Vault"
+    },
+    {
+      "name": "onboard_import_desc",
+      "value": "Import an existing Obsidian vault from a zip archive"
+    },
+    {
+      "name": "onboard_sync_title",
+      "value": "Restore from WebDAV"
+    },
+    {
+      "name": "onboard_sync_desc",
+      "value": "Connect a WebDAV server to pull an existing remote vault"
+    },
+    {
+      "name": "onboard_sync_done",
+      "value": "WebDAV settings saved. Tap Create to sync remote vault."
+    },
+    {
+      "name": "dialog_create",
+      "value": "Create"
+    },
+    {
+      "name": "dialog_create_with_sync",
+      "value": "Configure WebDAV sync"
+    },
+    {
+      "name": "dialog_create_with_sync_desc",
+      "value": "Save and enable sync right after creating the vault"
+    },
+    {
+      "name": "msg_sync_config_saved",
+      "value": "WebDAV sync settings saved"
+    },
+    {
+      "name": "note_empty_title",
+      "value": "No note selected"
+    },
+    {
+      "name": "note_empty_desc",
+      "value": "Choose a note from the list on the left"
+    },
+    {
+      "name": "note_empty_desc_narrow",
+      "value": "Go back or open the sidebar to choose a note"
+    },
+    {
+      "name": "dialog_vault_name",
+      "value": "Vault name"
+    },
+    {
+      "name": "perm_reason_public_dir",
+      "value": "Used to create and read/write note vault folders inside Documents for sharing with other tools."
+    },
+    {
+      "name": "vault_location_label",
+      "value": "Location"
+    },
+    {
+      "name": "vault_location_sandbox",
+      "value": "App storage"
+    },
+    {
+      "name": "vault_location_documents",
+      "value": "Documents"
+    },
+    {
+      "name": "vault_location_desc",
+      "value": "Storing in Documents lets file managers, Git, and other editors access your notes directly"
+    },
+    {
+      "name": "msg_public_dir_permission_denied",
+      "value": "Folder permission denied; switched to app storage"
+    },
+    {
+      "name": "vault_use_existing",
+      "value": "Use existing folder"
+    },
+    {
+      "name": "vault_use_existing_desc",
+      "value": "Enter an existing folder name under this location to open it directly"
+    },
+    {
+      "name": "vault_cloud_warning",
+      "value": "Tip: Dual-syncing with cloud drives or WebDAV may cause conflicts. Consider adding .onionnote to your VCS ignore list."
+    },
+    {
+      "name": "msg_vault_folder_missing",
+      "value": "Folder not found. Please check the name."
+    },
+    {
+      "name": "vault_missing_title",
+      "value": "%d vault folder(s) missing"
+    },
+    {
+      "name": "vault_missing_hint",
+      "value": "Use \"Use existing folder\" in New Vault to re-link; removing here deletes only the record, not disk files."
+    },
+    {
+      "name": "vault_remove_record",
+      "value": "Remove"
+    },
+    {
+      "name": "action_share_image",
+      "value": "Share as image"
+    },
+    {
+      "name": "dialog_confirm",
+      "value": "OK"
+    },
+    {
+      "name": "dialog_cancel",
+      "value": "Cancel"
+    },
+    {
+      "name": "msg_import_failed",
+      "value": "Failed to import vault"
+    },
+    {
+      "name": "msg_create_failed",
+      "value": "Failed to create vault"
+    },
+    {
+      "name": "msg_export_failed",
+      "value": "Failed to export vault"
+    },
+    {
+      "name": "msg_share_note_failed",
+      "value": "Share failed"
+    },
+    {
+      "name": "share_read_failed",
+      "value": "Failed to read note content"
+    },
+    {
+      "name": "share_too_large",
+      "value": "Note is too large to render as a share image"
+    },
+    {
+      "name": "share_empty_note",
+      "value": "Note is empty; cannot generate a share image"
+    },
+    {
+      "name": "share_generating",
+      "value": "Generating share image, please wait"
+    },
+    {
+      "name": "share_compressed",
+      "value": "Note is very long; image scaled down to fit"
+    },
+    {
+      "name": "share_stage_parse",
+      "value": "Parsing note…"
+    },
+    {
+      "name": "share_stage_render",
+      "value": "Rendering image (%d/%d)"
+    },
+    {
+      "name": "share_stage_stitch",
+      "value": "Stitching image…"
+    },
+    {
+      "name": "share_stage_save",
+      "value": "Saving and opening share sheet…"
+    },
+    {
+      "name": "msg_save_note_as_failed",
+      "value": "Failed to save as"
+    },
+    {
+      "name": "msg_note_copied",
+      "value": "Copied full note"
+    },
+    {
+      "name": "msg_copy_note_failed",
+      "value": "Copy failed"
+    },
+    {
+      "name": "action_copy_all",
+      "value": "Copy all"
+    },
+    {
+      "name": "action_share_note",
+      "value": "Share"
+    },
+    {
+      "name": "action_save_as",
+      "value": "Save as"
+    },
+    {
+      "name": "action_new_note",
+      "value": "New note"
+    },
+    {
+      "name": "action_import_vault_short",
+      "value": "Import"
+    },
+    {
+      "name": "action_create_vault_short",
+      "value": "New"
+    },
+    {
+      "name": "editor_placeholder",
+      "value": "Start writing…"
+    },
+    {
+      "name": "settings_appearance",
+      "value": "Appearance"
+    },
+    {
+      "name": "settings_maintenance",
+      "value": "Maintenance"
+    },
+    {
+      "name": "menu_quick_switch",
+      "value": "Quick switch note"
+    },
+    {
+      "name": "menu_command_palette",
+      "value": "Command palette"
+    },
+    {
+      "name": "tab_vaults",
+      "value": "Vaults"
+    },
+    {
+      "name": "vault_card_open",
+      "value": "Open"
+    },
+    {
+      "name": "vault_card_export",
+      "value": "Export"
+    },
+    {
+      "name": "vault_card_delete",
+      "value": "Delete"
+    },
+    {
+      "name": "vault_card_current",
+      "value": "Current"
+    },
+    {
+      "name": "dialog_delete_vault_title",
+      "value": "Delete Vault"
+    },
+    {
+      "name": "dialog_delete_vault_msg",
+      "value": "The vault and all its notes will be permanently deleted."
+    },
+    {
+      "name": "msg_delete_failed",
+      "value": "Failed to delete vault"
+    },
+    {
+      "name": "msg_reindex_done",
+      "value": "Index rebuilt"
+    },
+    {
+      "name": "recent_notes_title",
+      "value": "Recent"
+    },
+    {
+      "name": "recent_notes_empty",
+      "value": "No recent visits yet"
+    },
+    {
+      "name": "action_new_folder",
+      "value": "New folder"
+    },
+    {
+      "name": "action_rename",
+      "value": "Rename"
+    },
+    {
+      "name": "action_move",
+      "value": "Move to…"
+    },
+    {
+      "name": "action_trash",
+      "value": "Move to Trash"
+    },
+    {
+      "name": "action_empty_trash",
+      "value": "Empty Trash"
+    },
+    {
+      "name": "action_trash_list",
+      "value": "Trash"
+    },
+    {
+      "name": "trash_title",
+      "value": "Trash"
+    },
+    {
+      "name": "trash_empty",
+      "value": "Trash is empty"
+    },
+    {
+      "name": "trash_restore",
+      "value": "Restore"
+    },
+    {
+      "name": "trash_restored",
+      "value": "Restored to vault"
+    },
+    {
+      "name": "msg_restore_failed",
+      "value": "Restore failed"
+    },
+    {
+      "name": "msg_edit_autosaved",
+      "value": "Changes auto-saved"
+    },
+    {
+      "name": "props_add_new",
+      "value": "Add property"
+    },
+    {
+      "name": "props_key_hint",
+      "value": "Property name"
+    },
+    {
+      "name": "props_type_text",
+      "value": "Text"
+    },
+    {
+      "name": "props_type_bool",
+      "value": "Toggle"
+    },
+    {
+      "name": "props_type_list",
+      "value": "List"
+    },
+    {
+      "name": "props_delete",
+      "value": "Delete property"
+    },
+    {
+      "name": "msg_wiki_created",
+      "value": "Created new note"
+    },
+    {
+      "name": "dialog_rename_title",
+      "value": "Rename Note"
+    },
+    {
+      "name": "dialog_rename_hint",
+      "value": "New note name"
+    },
+    {
+      "name": "dialog_folder_title",
+      "value": "New Folder"
+    },
+    {
+      "name": "dialog_folder_hint",
+      "value": "Folder name"
+    },
+    {
+      "name": "dialog_move_title",
+      "value": "Move to Folder"
+    },
+    {
+      "name": "dialog_move_root",
+      "value": "Vault root"
+    },
+    {
+      "name": "dialog_trash_title",
+      "value": "Move to Trash"
+    },
+    {
+      "name": "dialog_trash_msg",
+      "value": "The note will be moved to Trash and can be restored before emptying."
+    },
+    {
+      "name": "dialog_empty_trash_title",
+      "value": "Empty Trash"
+    },
+    {
+      "name": "dialog_empty_trash_msg",
+      "value": "Notes in Trash will be permanently deleted. This cannot be undone."
+    },
+    {
+      "name": "msg_no_note_selected",
+      "value": "Please select a note first"
+    },
+    {
+      "name": "msg_rename_done",
+      "value": "Renamed and updated related links"
+    },
+    {
+      "name": "msg_rename_failed",
+      "value": "Rename failed: a note with the same name exists"
+    },
+    {
+      "name": "msg_folder_done",
+      "value": "Folder created"
+    },
+    {
+      "name": "msg_folder_failed",
+      "value": "Failed to create folder: same name exists"
+    },
+    {
+      "name": "msg_move_done",
+      "value": "Moved"
+    },
+    {
+      "name": "msg_move_failed",
+      "value": "Move failed: a note with the same name exists at target"
+    },
+    {
+      "name": "msg_trash_done",
+      "value": "Moved to Trash"
+    },
+    {
+      "name": "action_undo",
+      "value": "Undo"
+    },
+    {
+      "name": "msg_trash_failed",
+      "value": "Failed to move to Trash"
+    },
+    {
+      "name": "msg_empty_trash_done",
+      "value": "Trash emptied"
+    },
+    {
+      "name": "msg_image_done",
+      "value": "Image inserted"
+    },
+    {
+      "name": "msg_image_failed",
+      "value": "Failed to import image"
+    },
+    {
+      "name": "msg_attachment_done",
+      "value": "Attachment inserted"
+    },
+    {
+      "name": "msg_attachment_failed",
+      "value": "Failed to import attachment"
+    },
+    {
+      "name": "files_attachments_heading",
+      "value": "Attachments"
+    },
+    {
+      "name": "tab_graph",
+      "value": "Graph"
+    },
+    {
+      "name": "backlinks_linked",
+      "value": "Linked mentions"
+    },
+    {
+      "name": "backlinks_unlinked",
+      "value": "Unlinked mentions"
+    },
+    {
+      "name": "backlinks_link_it",
+      "value": "Link"
+    },
+    {
+      "name": "props_new_item",
+      "value": "New tag"
+    },
+    {
+      "name": "props_add",
+      "value": "Add"
+    },
+    {
+      "name": "props_save",
+      "value": "Save"
+    },
+    {
+      "name": "props_pick_date",
+      "value": "Date"
+    },
+    {
+      "name": "graph_empty",
+      "value": "No linked notes"
+    },
+    {
+      "name": "calendar_today",
+      "value": "Today"
+    },
+    {
+      "name": "calendar_weekly",
+      "value": "Weekly note"
+    },
+    {
+      "name": "action_calendar",
+      "value": "Calendar"
+    },
+    {
+      "name": "action_history",
+      "value": "History"
+    },
+    {
+      "name": "action_template",
+      "value": "Apply template"
+    },
+    {
+      "name": "action_split",
+      "value": "Split view"
+    },
+    {
+      "name": "action_quick_note",
+      "value": "Quick note"
+    },
+    {
+      "name": "action_handwrite",
+      "value": "Handwriting"
+    },
+    {
+      "name": "history_title",
+      "value": "Version History"
+    },
+    {
+      "name": "history_empty",
+      "value": "No snapshots yet"
+    },
+    {
+      "name": "history_rollback",
+      "value": "Restore"
+    },
+    {
+      "name": "history_diff",
+      "value": "Diff from current"
+    },
+    {
+      "name": "share_title",
+      "value": "Quick Note"
+    },
+    {
+      "name": "share_hint",
+      "value": "Jot down a quick thought"
+    },
+    {
+      "name": "share_save",
+      "value": "Save"
+    },
+    {
+      "name": "handwrite_title",
+      "value": "Handwriting"
+    },
+    {
+      "name": "handwrite_clear",
+      "value": "Clear"
+    },
+    {
+      "name": "handwrite_save",
+      "value": "Insert"
+    },
+    {
+      "name": "handwrite_saving",
+      "value": "Saving…"
+    },
+    {
+      "name": "form_card_title",
+      "value": "OnionNote Quick"
+    },
+    {
+      "name": "msg_history_rolled_back",
+      "value": "Restored selected version"
+    },
+    {
+      "name": "msg_template_applied",
+      "value": "Template applied"
+    },
+    {
+      "name": "msg_share_saved",
+      "value": "Quick note saved"
+    },
+    {
+      "name": "msg_handwrite_saved",
+      "value": "Handwriting inserted"
+    },
+    {
+      "name": "design_tab_files",
+      "value": "Notes"
+    },
+    {
+      "name": "design_tab_search",
+      "value": "Search"
+    },
+    {
+      "name": "design_tab_more",
+      "value": "More"
+    },
+    {
+      "name": "design_search_hint",
+      "value": "Search notes, #tags, or props"
+    },
+    {
+      "name": "design_editor_body_hint",
+      "value": "Markdown supported…"
+    },
+    {
+      "name": "design_fab_daily",
+      "value": "Today's note"
+    },
+    {
+      "name": "design_fab_new_note",
+      "value": "New blank note"
+    },
+    {
+      "name": "design_more_daily",
+      "value": "Today's note"
+    },
+    {
+      "name": "design_more_daily_sub",
+      "value": "Daily journal in one tap"
+    },
+    {
+      "name": "design_more_templates",
+      "value": "Templates"
+    },
+    {
+      "name": "design_more_templates_sub",
+      "value": "Meetings · Weekly · Reading"
+    },
+    {
+      "name": "design_more_sync",
+      "value": "WebDAV Sync"
+    },
+    {
+      "name": "design_more_appearance",
+      "value": "Appearance"
+    },
+    {
+      "name": "design_more_appearance_value_system",
+      "value": "%d fp · System"
+    },
+    {
+      "name": "design_more_appearance_value_light",
+      "value": "%d fp · Light"
+    },
+    {
+      "name": "design_more_appearance_value_dark",
+      "value": "%d fp · Dark"
+    },
+    {
+      "name": "design_more_backup",
+      "value": "Backup & Maintenance"
+    },
+    {
+      "name": "design_more_backup_sub",
+      "value": "%d local snapshot(s) · Rebuild index"
+    },
+    {
+      "name": "design_more_about",
+      "value": "About"
+    },
+    {
+      "name": "design_more_about_sub",
+      "value": "Open source on GitHub"
+    },
+    {
+      "name": "design_search_mode_full",
+      "value": "All"
+    },
+    {
+      "name": "design_search_mode_tag",
+      "value": "Tags"
+    },
+    {
+      "name": "design_search_mode_prop",
+      "value": "Props"
+    },
+    {
+      "name": "design_search_result_count",
+      "value": "%d note(s) found"
+    },
+    {
+      "name": "design_search_no_result",
+      "value": "No matching notes"
+    },
+    {
+      "name": "design_search_tag_hint",
+      "value": "Pick a tag to view linked notes"
+    },
+    {
+      "name": "design_search_prop_hint",
+      "value": "Enter \"key:value\" to filter notes"
+    },
+    {
+      "name": "design_need_vault",
+      "value": "Create a vault first"
+    },
+    {
+      "name": "about_privacy",
+      "value": "Privacy Policy"
+    },
+    {
+      "name": "design_files_empty",
+      "value": "No notes yet. Tap + to start writing."
+    },
+    {
+      "name": "design_time_now",
+      "value": "Just now"
+    },
+    {
+      "name": "design_time_min",
+      "value": "%dm ago"
+    },
+    {
+      "name": "design_time_hour",
+      "value": "%dh ago"
+    },
+    {
+      "name": "design_time_yesterday",
+      "value": "Yesterday"
+    },
+    {
+      "name": "design_fab_template",
+      "value": "From template"
+    },
+    {
+      "name": "design_more_sync_configured",
+      "value": "WebDAV server configured"
+    },
+    {
+      "name": "design_more_sync_not_configured",
+      "value": "WebDAV not configured"
+    },
+    {
+      "name": "bookmark_section",
+      "value": "Favorites"
+    },
+    {
+      "name": "bookmark_add",
+      "value": "Add to Favorites"
+    },
+    {
+      "name": "bookmark_remove",
+      "value": "Remove from Favorites"
+    },
+    {
+      "name": "msg_bookmark_added",
+      "value": "Added to Favorites"
+    },
+    {
+      "name": "msg_bookmark_removed",
+      "value": "Removed from Favorites"
+    },
+    {
+      "name": "backup_section",
+      "value": "Local Snapshots"
+    },
+    {
+      "name": "backup_create",
+      "value": "Create snapshot now"
+    },
+    {
+      "name": "backup_restore",
+      "value": "Restore snapshot"
+    },
+    {
+      "name": "backup_empty",
+      "value": "No local snapshots yet (auto-saved daily, up to 5 kept)"
+    },
+    {
+      "name": "msg_backup_created",
+      "value": "Local snapshot created"
+    },
+    {
+      "name": "msg_backup_restored",
+      "value": "Vault restored from snapshot"
+    },
+    {
+      "name": "shortcut_quick_note",
+      "value": "Quick note"
+    },
+    {
+      "name": "shortcut_daily_note",
+      "value": "Daily note"
+    },
+    {
+      "name": "shortcut_search",
+      "value": "Global search"
+    },
+    {
+      "name": "files_seg_shelf",
+      "value": "Notes %d"
+    },
+    {
+      "name": "files_seg_bookmarks",
+      "value": "Favorites %d"
+    },
+    {
+      "name": "files_sort_label",
+      "value": "Sort"
+    },
+    {
+      "name": "files_sort_default",
+      "value": "Default"
+    },
+    {
+      "name": "files_sort_mtime",
+      "value": "Modified"
+    },
+    {
+      "name": "files_sort_name",
+      "value": "Name"
+    },
+    {
+      "name": "files_featured_badge",
+      "value": "Recent"
+    },
+    {
+      "name": "files_bookmarks_empty",
+      "value": "No favorites yet. Tap the star icon on a note to pin it."
+    },
+    {
+      "name": "files_folder_empty",
+      "value": "This folder is empty"
+    },
+    {
+      "name": "timeline_month_fmt",
+      "value": "M%d"
+    },
+    {
+      "name": "more_stat_notes",
+      "value": "Notes"
+    },
+    {
+      "name": "more_service_vaults",
+      "value": "Vaults"
+    },
+    {
+      "name": "search_tags_all_header",
+      "value": "All tags (%d)"
+    },
+    {
+      "name": "search_tags_tap_hint",
+      "value": "Tap a tag to filter notes"
+    },
+    {
+      "name": "search_tags_clear_filter",
+      "value": "Clear #%s"
+    },
+    {
+      "name": "tree_open_folder",
+      "value": "Open folder"
+    },
+    {
+      "name": "action_delete_folder",
+      "value": "Delete folder"
+    },
+    {
+      "name": "dialog_trash_folder_title",
+      "value": "Delete Folder"
+    },
+    {
+      "name": "dialog_trash_folder_msg_with_notes",
+      "value": "Folder \"%s\": move %d note(s) inside to Trash and remove the folder?"
+    },
+    {
+      "name": "dialog_trash_folder_msg_empty",
+      "value": "Delete empty folder \"%s\"?"
+    },
+    {
+      "name": "msg_trash_folder_done",
+      "value": "Folder deleted; notes moved to Trash"
+    },
+    {
+      "name": "msg_trash_folder_failed",
+      "value": "Failed to delete folder"
+    },
+    {
+      "name": "files_folder_actions",
+      "value": "Folder actions"
+    },
+    {
+      "name": "note_more_actions",
+      "value": "Note actions"
+    },
+    {
+      "name": "dialog_create_with_sync_safe_hint",
+      "value": "Tip: Connecting WebDAV skips starter samples and pulls the remote vault directly. Remote Obsidian files are protected against accidental deletion."
+    },
+    {
+      "name": "sync_obsidian_guard_title",
+      "value": "Obsidian coexistence protection enabled"
+    },
+    {
+      "name": "sync_obsidian_guard_desc",
+      "value": "Skips .obsidian/ configs and keeps manifest under .onionnote/. Conflicts preserve remote originals; local deletions move remote files to .trash/."
+    },
+    {
+      "name": "sync_status_success_detail",
+      "value": "Synced (↑ %d · ↓ %d · remote trash %d · kept remote %d)"
+    },
+    {
+      "name": "sync_status_paused",
+      "value": "Safety pause triggered; awaiting confirmation"
+    },
+    {
+      "name": "sync_confirm_title",
+      "value": "Confirm sync changes"
+    },
+    {
+      "name": "sync_confirm_reason_target",
+      "value": "WebDAV URL or remote folder changed. Baseline cleared to prevent accidental deletes. Review plan:"
+    },
+    {
+      "name": "sync_confirm_reason_initial",
+      "value": "Linking non-empty local and remote vaults. Differing files will keep remote copies and create conflict copies:"
+    },
+    {
+      "name": "sync_confirm_reason_bulk",
+      "value": "Many remote files would be moved to .trash/. Bulk safety guard triggered:"
+    },
+    {
+      "name": "sync_confirm_summary",
+      "value": "Plan: ↑ %d · ↓ %d · remote .trash %d · conflicts %d"
+    },
+    {
+      "name": "sync_confirm_samples",
+      "value": "Sample files: %s"
+    },
+    {
+      "name": "sync_confirm_proceed",
+      "value": "Proceed with sync"
+    },
+    {
+      "name": "sync_problem_title",
+      "value": "Sync failed"
+    },
+    {
+      "name": "sync_problem_hint",
+      "value": "Check your network and WebDAV settings (URL, username, password), then retry in Sync Settings. Auth failures pause auto-sync for 5 min."
+    },
+    {
+      "name": "sync_conflict_alert_title",
+      "value": "Sync conflict"
+    },
+    {
+      "name": "sync_conflict_alert_message",
+      "value": "%d file(s) differ locally and remotely. Both versions were kept. Review them in Sync Settings to avoid data loss."
+    },
+    {
+      "name": "sync_conflict_alert_go",
+      "value": "Review"
+    },
+    {
+      "name": "sync_conflict_binary_hint",
+      "value": "Binary attachment conflict; line diff is unavailable"
+    },
+    {
+      "name": "msg_conflict_push_failed",
+      "value": "Failed to overwrite remote. Check network or write permissions."
+    },
+    {
+      "name": "design_more_sync_auto_on",
+      "value": "Auto sync is on"
+    },
+    {
+      "name": "design_more_sync_syncing",
+      "value": "Syncing…"
+    },
+    {
+      "name": "design_more_sync_paused",
+      "value": "Pending sync changes; tap to review"
+    },
+    {
+      "name": "design_more_sync_conflict",
+      "value": "%d conflict(s) pending"
+    },
+    {
+      "name": "design_more_sync_failed",
+      "value": "Last sync failed; tap to retry"
+    },
+    {
+      "name": "design_search_full_hint",
+      "value": "Supports AND (spaces), OR, -exclude, \"exact phrase\", and #tag"
+    },
+    {
+      "name": "external_preview_badge",
+      "value": "External · Read-only"
+    },
+    {
+      "name": "external_import_to_vault",
+      "value": "Import"
+    },
+    {
+      "name": "external_import_create_vault",
+      "value": "New vault & import"
+    },
+    {
+      "name": "external_close_preview",
+      "value": "Close"
+    },
+    {
+      "name": "msg_external_imported",
+      "value": "Imported into vault: %s"
+    },
+    {
+      "name": "msg_external_read_failed",
+      "value": "Unable to read this Markdown file"
+    },
+    {
+      "name": "search_tags_sort_count",
+      "value": "Count↓"
+    },
+    {
+      "name": "search_tags_sort_name",
+      "value": "Name"
+    },
+    {
+      "name": "drawer_all_notes",
+      "value": "All notes"
+    },
+    {
+      "name": "drawer_bookmarks",
+      "value": "Favorites"
+    },
+    {
+      "name": "drawer_trash",
+      "value": "Trash"
+    },
+    {
+      "name": "drawer_folders",
+      "value": "Folders"
+    },
+    {
+      "name": "drawer_new_folder",
+      "value": "New folder"
+    },
+    {
+      "name": "drawer_empty_folders",
+      "value": "No folders yet. Tap below to create one."
+    },
+    {
+      "name": "drawer_open_a11y",
+      "value": "Open folder sidebar"
+    },
+    {
+      "name": "drawer_close_a11y",
+      "value": "Close folder sidebar"
+    },
+    {
+      "name": "drawer_note_count",
+      "value": "%d notes"
+    },
+    {
+      "name": "files_view_mode_a11y",
+      "value": "Switch list / timeline / grid view"
+    },
+    {
+      "name": "files_view_list_label",
+      "value": "List"
+    },
+    {
+      "name": "files_view_timeline_label",
+      "value": "Timeline"
+    },
+    {
+      "name": "files_view_grid_label",
+      "value": "Grid"
+    },
+    {
+      "name": "editor_mode_wysiwyg",
+      "value": "Live"
+    },
+    {
+      "name": "editor_mode_source",
+      "value": "Source"
+    },
+    {
+      "name": "editor_mode_toggle_a11y",
+      "value": "Toggle live and source editing"
+    },
+    {
+      "name": "editor_props_title",
+      "value": "Properties"
+    },
+    {
+      "name": "editor_props_add",
+      "value": "Add property"
+    },
+    {
+      "name": "editor_code_block_badge",
+      "value": "Code block"
+    },
+    {
+      "name": "editor_code_exit_hint",
+      "value": "Type ``` and press Enter to exit"
+    },
+    {
+      "name": "table_editor_title",
+      "value": "Edit Table"
+    },
+    {
+      "name": "table_editor_add_row",
+      "value": "+ Row"
+    },
+    {
+      "name": "table_editor_add_col",
+      "value": "+ Col"
+    },
+    {
+      "name": "table_editor_source_mode",
+      "value": "Source"
+    },
+    {
+      "name": "table_editor_grid_mode",
+      "value": "Grid"
+    },
+    {
+      "name": "table_editor_delete",
+      "value": "Delete table"
+    },
+    {
+      "name": "table_editor_cancel",
+      "value": "Cancel"
+    },
+    {
+      "name": "table_editor_done",
+      "value": "Done"
+    },
+    {
+      "name": "table_editor_col_placeholder",
+      "value": "Header"
+    },
+    {
+      "name": "table_editor_cell_placeholder",
+      "value": "Cell"
+    },
+    {
+      "name": "table_editor_align_left",
+      "value": "Left"
+    },
+    {
+      "name": "table_editor_align_center",
+      "value": "Center"
+    },
+    {
+      "name": "table_editor_align_right",
+      "value": "Right"
+    },
+    {
+      "name": "table_editor_source_hint",
+      "value": "Supports inline Markdown (**bold**, `code`, [[link]])"
+    },
+    {
+      "name": "toolbar_task",
+      "value": "Task"
+    },
+    {
+      "name": "toolbar_image",
+      "value": "Image"
+    },
+    {
+      "name": "toolbar_attachment",
+      "value": "File"
+    },
+    {
+      "name": "toolbar_table",
+      "value": "Table"
+    },
+    {
+      "name": "toolbar_a11y_bold",
+      "value": "Bold"
+    },
+    {
+      "name": "toolbar_a11y_italic",
+      "value": "Italic"
+    },
+    {
+      "name": "toolbar_a11y_strike",
+      "value": "Strikethrough"
+    },
+    {
+      "name": "toolbar_a11y_highlight",
+      "value": "Highlight"
+    },
+    {
+      "name": "toolbar_a11y_code",
+      "value": "Inline code"
+    },
+    {
+      "name": "toolbar_a11y_heading",
+      "value": "Heading"
+    },
+    {
+      "name": "toolbar_a11y_quote",
+      "value": "Quote"
+    },
+    {
+      "name": "toolbar_a11y_bullet",
+      "value": "Bullet list"
+    },
+    {
+      "name": "toolbar_a11y_ordered",
+      "value": "Numbered list"
+    },
+    {
+      "name": "toolbar_a11y_task",
+      "value": "Task list"
+    },
+    {
+      "name": "toolbar_a11y_hr",
+      "value": "Horizontal rule"
+    },
+    {
+      "name": "toolbar_a11y_undo",
+      "value": "Undo"
+    },
+    {
+      "name": "toolbar_a11y_redo",
+      "value": "Redo"
+    },
+    {
+      "name": "toolbar_a11y_image",
+      "value": "Insert image"
+    },
+    {
+      "name": "toolbar_a11y_attachment",
+      "value": "Insert file"
+    },
+    {
+      "name": "toolbar_a11y_table",
+      "value": "Insert table"
+    },
+    {
+      "name": "toolbar_a11y_wikilink",
+      "value": "Insert wikilink"
+    },
+    {
+      "name": "toolbar_a11y_tag",
+      "value": "Insert tag"
+    },
+    {
+      "name": "toolbar_a11y_keyboard",
+      "value": "Dismiss keyboard"
+    },
+    {
+      "name": "editor_table_template",
+      "value": "| Col 1 | Col 2 |\n| --- | --- |\n|  |  |\n"
+    },
+    {
+      "name": "settings_font_preview_label",
+      "value": "Reading preview"
+    },
+    {
+      "name": "settings_font_preview_sample",
+      "value": "OnionNote keeps every note clear, calm, and focused."
+    },
+    {
+      "name": "sync_vault_scope",
+      "value": "Vault: %s (applies to this vault only)"
+    },
+    {
+      "name": "sync_clear_config",
+      "value": "Clear sync config for this vault"
+    },
+    {
+      "name": "sync_clear_confirm_title",
+      "value": "Clear Sync Config"
+    },
+    {
+      "name": "sync_clear_confirm_msg",
+      "value": "Clear WebDAV URL, credentials, and auto-sync settings for \"%s\"? Local notes will not be deleted."
+    },
+    {
+      "name": "msg_sync_config_cleared",
+      "value": "Sync config cleared"
+    },
+    {
+      "name": "vault_card_synced",
+      "value": "Synced"
+    },
+    {
+      "name": "toolbar_template",
+      "value": "Template"
+    },
+    {
+      "name": "toolbar_a11y_template",
+      "value": "Insert template"
+    },
+    {
+      "name": "action_insert_template",
+      "value": "Insert template"
+    },
+    {
+      "name": "action_save_as_template",
+      "value": "Save as template"
+    },
+    {
+      "name": "template_settings_title",
+      "value": "Template Settings"
+    },
+    {
+      "name": "template_insert_title",
+      "value": "Insert Template"
+    },
+    {
+      "name": "template_new_action",
+      "value": "New template"
+    },
+    {
+      "name": "template_new_hint_title",
+      "value": "Create a Markdown template in the current folder"
+    },
+    {
+      "name": "template_new_name_hint",
+      "value": "Template name (e.g. Reading Notes)"
+    },
+    {
+      "name": "template_create_edit",
+      "value": "Create & edit"
+    },
+    {
+      "name": "template_empty_title",
+      "value": "No templates in \"%s\""
+    },
+    {
+      "name": "template_empty_guide",
+      "value": "Templates are plain Markdown files supporting {{title}}, {{date}}, {{time}}, {{cursor}}, and Obsidian's .obsidian/templates.json."
+    },
+    {
+      "name": "template_install_presets",
+      "value": "Install presets"
+    },
+    {
+      "name": "template_change_folder",
+      "value": "Change folder"
+    },
+    {
+      "name": "template_note_title_hint",
+      "value": "New note title (optional; defaults to Template-Date)"
+    },
+    {
+      "name": "template_search_hint",
+      "value": "Search templates…"
+    },
+    {
+      "name": "template_folder_badge",
+      "value": "Folder: %s"
+    },
+    {
+      "name": "template_vars_hint",
+      "value": "Vars: {{title}} · {{date}} · {{date:YYYY/MM/DD}} · {{time}} · {{week}} · {{cursor}}"
+    },
+    {
+      "name": "template_folder_label",
+      "value": "Template folder path (relative to vault root)"
+    },
+    {
+      "name": "template_date_format_label",
+      "value": "Default date format ({{date}})"
+    },
+    {
+      "name": "template_time_format_label",
+      "value": "Default time format ({{time}})"
+    },
+    {
+      "name": "template_format_hint",
+      "value": "Examples: YYYY-MM-DD, HH:mm:ss, ddd, dddd, ww"
+    },
+    {
+      "name": "template_delete_confirm",
+      "value": "Move template \"%s\" to Trash?"
+    },
+    {
+      "name": "msg_template_created",
+      "value": "Template created; start editing"
+    },
+    {
+      "name": "msg_template_create_failed",
+      "value": "Failed to create template (empty or duplicate name)"
+    },
+    {
+      "name": "msg_template_name_empty",
+      "value": "Enter a template name"
+    },
+    {
+      "name": "msg_presets_installed",
+      "value": "Installed %d preset template(s)"
+    },
+    {
+      "name": "msg_presets_already_exist",
+      "value": "All preset templates already exist"
+    },
+    {
+      "name": "msg_template_settings_saved",
+      "value": "Template settings saved"
+    },
+    {
+      "name": "msg_template_inserted",
+      "value": "Template inserted"
+    },
+    {
+      "name": "msg_saved_as_template",
+      "value": "Saved as template in \"%s\""
+    },
+    {
+      "name": "msg_external_link_blocked",
+      "value": "For security, only http, https, and mailto links are allowed"
+    },
+    {
+      "name": "msg_external_link_failed",
+      "value": "No app found to open this link"
+    },
+    {
+      "name": "msg_ext_share_synced",
+      "value": "Synced changes from system share or card"
+    },
+    {
+      "name": "backup_restore_cred_hint",
+      "value": "Restored from system backup. Please re-enter your WebDAV password."
+    },
+    {
+      "name": "backup_restore_cred_action",
+      "value": "Settings"
+    },
+    {
+      "name": "split_switch_note",
+      "value": "Switch reference note"
+    },
+    {
+      "name": "split_swap_primary",
+      "value": "Open in primary"
+    },
+    {
+      "name": "split_close",
+      "value": "Close split"
+    },
+    {
+      "name": "handoff_banner_title",
+      "value": "Updated from cloud: %s"
+    },
+    {
+      "name": "handoff_banner_action",
+      "value": "Continue"
+    },
+    {
+      "name": "toolbar_a11y_indent",
+      "value": "Indent (Tab)"
+    },
+    {
+      "name": "toolbar_a11y_outdent",
+      "value": "Outdent (Shift+Tab)"
+    },
+    {
+      "name": "settings_editor_section",
+      "value": "Editor & New Notes"
+    },
+    {
+      "name": "settings_new_note_location",
+      "value": "Default new note location"
+    },
+    {
+      "name": "settings_new_note_root",
+      "value": "Root"
+    },
+    {
+      "name": "settings_new_note_current",
+      "value": "Current"
+    },
+    {
+      "name": "settings_new_note_folder",
+      "value": "Folder"
+    },
+    {
+      "name": "settings_new_note_folder_placeholder",
+      "value": "Folder path, e.g. Inbox"
+    },
+    {
+      "name": "settings_new_note_folder_saved",
+      "value": "Default folder updated"
+    },
+    {
+      "name": "settings_double_tap_edit",
+      "value": "Double-tap to edit"
+    },
+    {
+      "name": "settings_double_tap_edit_desc",
+      "value": "Double-tap note body in reading mode to start editing"
+    },
+    {
+      "name": "settings_load_remote_images",
+      "value": "Load remote images"
+    },
+    {
+      "name": "settings_load_remote_images_desc",
+      "value": "Display web images in notes (badges, hosts). Disable to stay offline."
+    },
+    {
+      "name": "design_more_section_create",
+      "value": "Quick Create"
+    },
+    {
+      "name": "design_more_section_vault",
+      "value": "Vault · %s"
+    },
+    {
+      "name": "design_more_section_prefs",
+      "value": "Reading & Editing"
+    },
+    {
+      "name": "design_more_vaults_sub",
+      "value": "%d vault(s) · switch or create"
+    },
+    {
+      "name": "design_more_trash_sub",
+      "value": "View, restore, or empty deleted notes"
+    },
+    {
+      "name": "design_more_editor_sub_root_on",
+      "value": "Save to root · double-tap edit on"
+    },
+    {
+      "name": "design_more_editor_sub_root_off",
+      "value": "Save to root · double-tap edit off"
+    },
+    {
+      "name": "design_more_editor_sub_current_on",
+      "value": "Save to current folder · double-tap edit on"
+    },
+    {
+      "name": "design_more_editor_sub_current_off",
+      "value": "Save to current folder · double-tap edit off"
+    },
+    {
+      "name": "design_more_editor_sub_folder_on",
+      "value": "Save to %s · double-tap edit on"
+    },
+    {
+      "name": "design_more_editor_sub_folder_off",
+      "value": "Save to %s · double-tap edit off"
+    },
+    {
+      "name": "design_more_about_version_sub",
+      "value": "v%s · Open source & privacy"
+    },
+    {
+      "name": "settings_editor_vault_section",
+      "value": "New Notes · %s"
+    },
+    {
+      "name": "settings_editor_interaction_section",
+      "value": "Interaction"
+    },
+    {
+      "name": "settings_line_height",
+      "value": "Line height"
+    },
+    {
+      "name": "settings_paragraph_spacing",
+      "value": "Paragraph spacing"
+    },
+    {
+      "name": "settings_letter_spacing",
+      "value": "Letter spacing"
+    },
+    {
+      "name": "settings_custom_font",
+      "value": "Font"
+    },
+    {
+      "name": "settings_custom_font_default",
+      "value": "System default (HarmonyOS Sans)"
+    },
+    {
+      "name": "settings_custom_font_pick",
+      "value": "Import font"
+    },
+    {
+      "name": "settings_custom_font_reset",
+      "value": "Reset"
+    },
+    {
+      "name": "settings_custom_font_imported",
+      "value": "Custom font enabled"
+    },
+    {
+      "name": "settings_custom_font_failed",
+      "value": "Import failed. Supports .ttf / .otf / .ttc only."
+    },
+    {
+      "name": "settings_font_preview_second_para",
+      "value": "Second paragraph: line height, letter spacing, and paragraph gap update live."
+    },
+    {
+      "name": "settings_daily_note_location",
+      "value": "Daily note folder"
+    },
+    {
+      "name": "settings_daily_note_folder_placeholder",
+      "value": "e.g. Daily Notes (blank for root)"
+    },
+    {
+      "name": "settings_daily_note_monthly",
+      "value": "Organize by YYYY-MM"
+    },
+    {
+      "name": "settings_daily_note_monthly_desc",
+      "value": "On: folder/YYYY-MM/YYYY-MM-DD.md; Off: directly in folder"
+    },
+    {
+      "name": "settings_daily_note_saved",
+      "value": "Daily note folder saved"
+    },
+    {
+      "name": "settings_daily_note_root",
+      "value": "Root"
+    },
+    {
+      "name": "sync_toast_enabled",
+      "value": "Sync completion toast"
+    },
+    {
+      "name": "sync_toast_desc",
+      "value": "Show brief toast after manual sync or real changes (silent when idle)"
+    }
+  ]
+}

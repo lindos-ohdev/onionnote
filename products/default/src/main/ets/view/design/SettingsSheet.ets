@@ -2,6 +2,7 @@ import { bundleManager, ConfigurationConstant } from '@kit.AbilityKit';
 import { VaultBackupInfo } from '@ohos/vault';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
 import { SystemFontPicker } from './SystemFontPicker';
+import { LanguagePicker } from './LanguagePicker';
 
 export enum SettingsSheetMode {
   NONE = -1,
@@ -257,47 +258,35 @@ export struct SettingsSheet {
                   Text($r('app.string.settings_font_preview_label'))
                     .fontSize(11)
                     .fontColor($r('app.color.design_text_secondary'))
-                  Text($r('app.string.settings_font_preview_sample'))
-                    .fontSize(this.vm.fontSize)
+                  Text($r('app.string.settings_font_preview_sample')).fontSize(this.vm.fontSize)
                     .lineHeight(Math.round(this.vm.fontSize * this.vm.lineHeightScale))
-                    .letterSpacing(this.vm.letterSpacing)
-                    .fontFamily(this.vm.customFontFamily)
+                    .letterSpacing(this.vm.letterSpacing).fontFamily(this.vm.customFontFamily)
                     .fontColor($r('app.color.design_text_primary'))
-                  Text($r('app.string.settings_font_preview_second_para'))
-                    .fontSize(this.vm.fontSize)
+                  Text($r('app.string.settings_font_preview_second_para')).fontSize(this.vm.fontSize)
                     .lineHeight(Math.round(this.vm.fontSize * this.vm.lineHeightScale))
-                    .letterSpacing(this.vm.letterSpacing)
-                    .fontFamily(this.vm.customFontFamily)
+                    .letterSpacing(this.vm.letterSpacing).fontFamily(this.vm.customFontFamily)
                     .fontColor($r('app.color.design_text_primary'))
                 }
-                .width('100%')
-                .alignItems(HorizontalAlign.Start)
-                .padding({ left: 12, right: 12, top: 10, bottom: 10 })
-                .margin({ top: 10 })
-                .borderRadius(14)
-                .backgroundColor($r('app.color.design_elevated'))
+                .width('100%').alignItems(HorizontalAlign.Start)
+                .padding({ left: 12, right: 12, top: 10, bottom: 10 }).margin({ top: 10 })
+                .borderRadius(14).backgroundColor($r('app.color.design_elevated'))
 
-                Divider()
-                  .color($r('app.color.design_divider'))
-                  .margin({ top: 10, bottom: 10 })
+                Divider().color($r('app.color.design_divider')).margin({ top: 10, bottom: 10 })
 
                 Row() {
                   Text($r('app.string.settings_theme'))
-                    .fontSize(15)
-                    .fontWeight(FontWeight.Medium)
-                    .fontColor($r('app.color.design_text_primary'))
+                    .fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.design_text_primary'))
                   Blank()
                   Row({ space: 6 }) {
-                    this.themeChip($r('app.string.settings_theme_system'),
-                      ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET)
-                    this.themeChip($r('app.string.settings_theme_light'),
-                      ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT)
-                    this.themeChip($r('app.string.settings_theme_dark'),
-                      ConfigurationConstant.ColorMode.COLOR_MODE_DARK)
+                    this.themeChip($r('app.string.settings_theme_system'), ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET)
+                    this.themeChip($r('app.string.settings_theme_light'), ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT)
+                    this.themeChip($r('app.string.settings_theme_dark'), ConfigurationConstant.ColorMode.COLOR_MODE_DARK)
                   }
-              }
-              .width('100%')
-              .alignItems(VerticalAlign.Center)
+                }
+                .width('100%').alignItems(VerticalAlign.Center)
+
+                Divider().color($r('app.color.design_divider')).margin({ top: 10, bottom: 10 })
+                LanguagePicker()
             }
             .width('100%')
             .padding(16)

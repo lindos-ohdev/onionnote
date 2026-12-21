@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "md_dataview_empty",
+      "value": "No matching data"
+    },
+    {
+      "name": "md_image_missing",
+      "value": "[Image not found]"
+    },
+    {
+      "name": "md_embed_loading",
+      "value": "Loading embedded content…"
+    },
+    {
+      "name": "md_embed_too_deep",
+      "value": "[Embed depth limit exceeded]"
+    },
+    {
+      "name": "md_attachment_open_hint",
+      "value": "Attachment · Tap to open"
+    }
+  ]
+}
