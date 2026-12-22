@@ -18,6 +18,11 @@
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
 
+## 近期变更（2026-12-22，v1.6.8 小版本发布）
+
+- **发布范围**：将 `v1.6.7`（`1000809`）后至 `d3525a5` 的全部变更以 `v1.6.8`（`versionCode: 1000810`、`buildVersion: "23"`）发布——含修复 HarmonyOS 6.1 平板竖/横屏误触发 2in1 三键避让导致顶栏操作按钮与编辑 FAB 消失（`8b176fe`）、领域/解析/路径/桌面态单一事实源收敛（`9cd3b7a`）、沉浸顶栏/断点/色板兜底/菜单图标单一事实源收敛与单测回归（`d3525a5`）。
+- **构建与校验**：`devecocli build` 成功（`20 s 632 ms`）、四模块单测 **233/233** 通过（`common` 1/1、`markdown` 106/106、`vault` 37/37、`default` 89/89）；已覆盖安装并拉起模拟器 `5559`/`5557` 与 **nova 14 Ultra 真机**（`versionName=1.6.8` / `versionCode=1000810`，零应用崩溃与 `Material inactive` 告警）。导出未签名 `onionnote-1.6.8-unsigned.hap`（`5831626` 字节，`module.json` 校验 `1.6.8` / `1000810`、`com.mrsong.onionnote`，零敏感文件）；`assembleApp -p buildMode=release`（`31 s 751 ms`）产出 `onionnote-default-unsigned.app`（`1142147` 字节），经 `hap-sign-tool sign-app`（`SHA256withECDSA` / `releaseKey`）签出 `build/outputs/default/onionnote-1.6.8-release-signed.app`（`1156912` 字节）。`verify-app` 与 `verify-profile` 通过（`type=release`、`app-distribution-type=app_gallery`、`bundle-name=com.mrsong.onionnote`、`allowed-acls=[ohos.permission.READ_WRITE_DOCUMENTS_DIRECTORY]`），`pack.info` 确认 `1.6.8` / `1000810` / `build 23`；已还原生成 `BuildProfile.ets`。GitHub Release 仅附未签名 `.hap`。
+
 ## 近期变更（2026-12-22，全仓 10 项单一事实源（SSOT）收敛与回归测试）
 
 - **反向推演后保留的克制边界（未过度抽象）**：① `ShareExtensionAbility` 仍保留对 `.txt/.html/.org` 等非 md 分享后缀的额外剥离（仅复用 `SyncFileFilter.stripMarkdownExtension`）；② 三处笔记操作菜单因动作集与回调确有差异，只收敛图标常量 `NoteMenuIcons` 而不强并巨型 Builder；③ `MdWebFallback` 运行在独立 ArkWeb HTML 沙箱内，保留自包含 CSS `@media` 深浅色；④ `ConflictResolver` 仅复用 `SyncPathGuard.isHiddenName()` 而未误用会过滤 `conflicts` 目录名的 `isIgnoredDirName()`。
