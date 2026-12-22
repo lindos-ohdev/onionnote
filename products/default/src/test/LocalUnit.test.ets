@@ -130,6 +130,8 @@ export default function editorTextUtilsTest() {
     it('extractsDisplayTitleFromRelativePath', 0, () => {
       expect(noteTitleFromPath('日记/2026-11/2026-11-15.md')).assertEqual('2026-11-15');
       expect(noteTitleFromPath('Note.MD')).assertEqual('Note');
+      expect(noteTitleFromPath('notes/guide.markdown')).assertEqual('guide');
+      expect(noteTitleFromPath('v1.2')).assertEqual('v1.2');
       expect(noteTitleFromPath('日记/2026-11')).assertEqual('2026-11');
       expect(noteTitleFromPath('')).assertEqual('');
     });

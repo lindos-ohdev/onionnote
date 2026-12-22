@@ -1,6 +1,8 @@
 import { describe, it, expect } from '@ohos/hypium';
-import { SyncStatus, VaultInfo } from '@ohos/domain';
-import { ExtensionBridge, ShareNotifyPayload } from '@ohos/vault';
+import { SyncStatus, SyncFileFilter, SyncPathGuard, VaultInfo } from '@ohos/domain';
+import { Breakpoints } from '@ohos/common';
+import { ExtensionBridge, ShareNotifyPayload, VaultPath } from '@ohos/vault';
+import { WysiwygTriggers } from '@ohos/markdown';
 import { ExternalLinkGuard, ExternalLinkValidation } from '../main/ets/viewmodel/ExternalLinkGuard';
 import { SyncHandoffHelper, SyncHandoffHint } from '../main/ets/viewmodel/SyncHandoffHelper';
 import { SyncViewModel } from '../main/ets/viewmodel/SyncViewModel';
@@ -159,6 +161,38 @@ export default function abilityHardeningTest() {
       expect(ImmersiveWindow.clampHeaderDecorAvoidVp(128, 200)).assertEqual(0);
       expect(ImmersiveWindow.clampHeaderDecorAvoidVp(128, 600)).assertEqual(128);
       expect(ImmersiveWindow.clampHeaderDecorAvoidVp(0, 400)).assertEqual(0);
+      // 顶栏编辑胶囊与右下角 FAB 严格互斥判定。
+      expect(ImmersiveWindow.useHeaderEditPill(true, true, 139)).assertTrue();
+      expect(ImmersiveWindow.useHeaderEditPill(true, true, 0)).assertFalse();
+      expect(ImmersiveWindow.useHeaderEditPill(false, true, 139)).assertFalse();
+      expect(ImmersiveWindow.useHeaderEditPill(true, false, 139)).assertFalse();
+    });
+
+    it('keeps shared SSOT helpers aligned across domain, vault, markdown, and common', 0, () => {
+      // Markdown 扩展名剥离不误截普通版本号/目录名
+      expect(SyncFileFilter.stripMarkdownExtension('hello.MD')).assertEqual('hello');
+      expect(SyncFileFilter.stripMarkdownExtension('guide.markdown')).assertEqual('guide');
+      expect(SyncFileFilter.stripMarkdownExtension('v1.2')).assertEqual('v1.2');
+      // 隐藏文件/目录单源
+      expect(SyncPathGuard.isHiddenName('.trash')).assertTrue();
+      expect(SyncPathGuard.isHiddenName('notes')).assertFalse();
+      // 自定义日记目录识别（同时兼容历史默认目录与日期前缀）
+      expect(VaultPath.isDailyNotePath('Journal/随笔.md', 'Journal')).assertTrue();
+      expect(VaultPath.isDailyNotePath('日记/随笔.md', 'Journal')).assertTrue();
+      expect(VaultPath.isDailyNotePath('Inbox/2026-12-22.md', 'Journal')).assertTrue();
+      expect(VaultPath.isDailyNotePath('Inbox/随笔.md', 'Journal')).assertFalse();
+      expect(VaultPath.isDailyNotePath('随笔.md', '')).assertFalse();
+      // 所见标签触发与 TagRules 单源对齐（拒绝全角标点与色值，放行普通标签）
+      expect(WysiwygTriggers.matchInlineSyntax('#ai ') !== null).assertTrue();
+      expect(WysiwygTriggers.matchInlineSyntax('#foo，bar ')).assertNull();
+      expect(WysiwygTriggers.matchInlineSyntax('#10） ')).assertNull();
+      expect(WysiwygTriggers.matchInlineSyntax('#1A1A2E ')).assertNull();
+      // 断点判定单源
+      expect(Breakpoints.fromWidthVp(360)).assertEqual(Breakpoints.SM);
+      expect(Breakpoints.fromWidthVp(600)).assertEqual(Breakpoints.MD);
+      expect(Breakpoints.fromWidthVp(840)).assertEqual(Breakpoints.LG);
+      expect(Breakpoints.isWide(Breakpoints.SM)).assertFalse();
+      expect(Breakpoints.isWide(Breakpoints.MD)).assertTrue();
     });
   });
 }

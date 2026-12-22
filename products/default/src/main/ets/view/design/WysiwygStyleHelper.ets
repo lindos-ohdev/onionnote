@@ -89,8 +89,7 @@ export class WysiwygStyleHelper {
   }
 
   private static pick(mgr: resourceManager.ResourceManager, name: string, fallback: string): string {
-    const val: string = DesignPalette.color(mgr, name);
-    return val === DesignPalette.FALLBACK ? fallback : val;
+    return DesignPalette.colorOr(mgr, name, fallback);
   }
 
   /** 判断 RichEditor 返回的 span 结果是否为图片 span（集中隔离 union 收窄）。 */

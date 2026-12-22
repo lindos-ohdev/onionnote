@@ -45,6 +45,40 @@ export class DesignPalette {
     }
   }
 
+  /** 解析指定色板资源；缺失或异常时返回显式 fallback（收敛各 Canvas/RichEditor 的色板取值入口）。 */
+  public static colorOr(mgr: resourceManager.ResourceManager | null, name: string, fallback: string): string {
+    if (mgr === null) {
+      return fallback;
+    }
+    const val: string = DesignPalette.color(mgr, name);
+    return val !== DesignPalette.FALLBACK ? val : fallback;
+  }
+
+  /** 默认主文字色兜底（与 base/dark color.json 中 design_text_primary 对齐）。 */
+  public static defaultTextPrimary(isDark: boolean): string {
+    return isDark ? '#F5EFEA' : '#1D1B18';
+  }
+
+  /** 默认次文字色兜底（与 base/dark color.json 中 design_text_secondary 对齐）。 */
+  public static defaultTextSecondary(isDark: boolean): string {
+    return isDark ? '#9E9590' : '#6E6660';
+  }
+
+  /** 默认卡片实底色兜底（与 base/dark color.json 中 design_surface_solid 对齐）。 */
+  public static defaultSurfaceSolid(isDark: boolean): string {
+    return isDark ? '#231F1E' : '#FFFFFF';
+  }
+
+  /** 默认强调色兜底（与 base/dark color.json 中 design_accent 对齐）。 */
+  public static defaultAccent(isDark: boolean): string {
+    return isDark ? '#9D8DF1' : '#6F5BD6';
+  }
+
+  /** 默认强调色前景色兜底（与 base/dark color.json 中 design_on_accent 对齐）。 */
+  public static defaultOnAccent(isDark: boolean): string {
+    return isDark ? '#141211' : '#FFFFFF';
+  }
+
   /** 当前模式是否为深色（按 design_text_primary 亮度判断，>0.5 为浅色模式）。 */
   public static isDarkMode(mgr: resourceManager.ResourceManager): boolean {
     try {

@@ -22,7 +22,8 @@ import { SearchOverlay } from './SearchOverlay';
 import { TrashSheet } from './TrashSheet';
 import { ImagePreviewOverlay } from './ImagePreviewOverlay';
 import { computeContextMenuPosition, confirmTrashFolderAction, confirmTrashNoteAction, ContextMenuPosition,
-  exportVaultAction, importVaultAction, noteTitleFromPath, saveNoteAsAction, shareNoteAction } from './NoteActionHelper';
+  exportVaultAction, importVaultAction, NoteMenuIcons, noteTitleFromPath, saveNoteAsAction, shareNoteAction } from './NoteActionHelper';
+import { ImmersiveWindow } from '../../defaultability/ImmersiveWindow';
 
 const LOG: Logger = new Logger('WorkspaceView');
 
@@ -537,9 +538,9 @@ export struct WorkspaceView {
           .margin(0)
           .clip(true)
 
-          // 主编辑 FAB 仅在触控平板/折叠屏显示；2in1 桌面端已收进顶栏「编辑」主胶囊按钮。
+          // 主编辑 FAB 与 2in1 顶栏「编辑」胶囊由 ImmersiveWindow.useHeaderEditPill 严格互斥。
           if (!this.vm.editMode && this.vm.selectedPath.length > 0 && !this.vm.isExternalMode &&
-            this.decorAvoidWidthVp === 0) {
+            !ImmersiveWindow.useHeaderEditPill(true, ImmersiveWindow.isTargetDevice(), this.decorAvoidWidthVp)) {
             this.editFab(24)
           }
         }
@@ -1106,36 +1107,36 @@ export struct WorkspaceView {
             });
           })
         MenuItem({
-          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.doc_plaintext_and_pencil')),
+          symbolStartIcon: new SymbolGlyphModifier(NoteMenuIcons.RENAME),
           content: $r('app.string.action_rename')
         })
           .onClick(() => { this.openRenameDialog(this.treeMenuPath); })
         MenuItem({
-          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.folder')),
+          symbolStartIcon: new SymbolGlyphModifier(NoteMenuIcons.MOVE),
           content: $r('app.string.action_move')
         })
           .onClick(() => { this.openMoveDialog(this.treeMenuPath); })
         MenuItem({
-          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.share')),
+          symbolStartIcon: new SymbolGlyphModifier(NoteMenuIcons.SHARE_NOTE),
           content: $r('app.string.action_share_note')
         })
           .onClick(() => {
             shareNoteAction(this.vm, this.treeMenuPath, (msg: ResourceStr): void => { this.toast(msg); });
           })
         MenuItem({
-          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.doc_plaintext')),
+          symbolStartIcon: new SymbolGlyphModifier(NoteMenuIcons.SHARE_IMAGE),
           content: $r('app.string.action_share_image')
         })
           .onClick(() => { ShareNoteAction.runWithHost(this.vm, this.treeMenuPath); })
         MenuItem({
-          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.square_and_arrow_down')),
+          symbolStartIcon: new SymbolGlyphModifier(NoteMenuIcons.SAVE_AS),
           content: $r('app.string.action_save_as')
         })
           .onClick(() => {
             saveNoteAsAction(this.vm, this.treeMenuPath, (msg: ResourceStr): void => { this.toast(msg); });
           })
         MenuItem({
-          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.trash'))
+          symbolStartIcon: new SymbolGlyphModifier(NoteMenuIcons.TRASH)
             .fontColor([$r('app.color.design_danger')]),
           content: $r('app.string.action_trash')
         })
@@ -1796,7 +1797,7 @@ export struct WorkspaceView {
       if (relative.length === 0) {
         return;
       }
-      const name: string = relative.substring(relative.lastIndexOf('/') + 1);
+      const name: string = VaultPath.basename(relative);
       const insert: string = `![[${name}]]`;
       if (this.vm.editMode) {
         this.vm.onInsertTextAtCaret(insert, false);

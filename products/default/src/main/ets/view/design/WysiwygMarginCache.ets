@@ -100,11 +100,7 @@ export class WysiwygMarginCache {
   }
 
   private resolveColor(mgr: resourceManager.ResourceManager | null, name: string, fallback: string): string {
-    if (mgr === null) {
-      return fallback;
-    }
-    const c: string = DesignPalette.color(mgr, name);
-    return c === DesignPalette.FALLBACK ? fallback : c;
+    return DesignPalette.colorOr(mgr, name, fallback);
   }
 
   private getOrBuildBullet(key: string, width: number, height: number, indent: number,
@@ -113,7 +109,7 @@ export class WysiwygMarginCache {
     if (hit !== undefined) {
       return hit;
     }
-    const color: string = this.resolveColor(mgr, 'design_text_secondary', '#6E6660');
+    const color: string = this.resolveColor(mgr, 'design_text_secondary', DesignPalette.defaultTextSecondary(false));
     const pm: PixelMap = this.createScaledCanvas(width, height,
       (ctx: OffscreenCanvasRenderingContext2D): void => {
         const cx: number = indent * 18 + 11;
@@ -139,7 +135,7 @@ export class WysiwygMarginCache {
     if (hit !== undefined) {
       return hit;
     }
-    const textColor: string = this.resolveColor(mgr, 'design_text_secondary', '#6E6660');
+    const textColor: string = this.resolveColor(mgr, 'design_text_secondary', DesignPalette.defaultTextSecondary(false));
     const pm: PixelMap = this.createScaledCanvas(width, height,
       (ctx: OffscreenCanvasRenderingContext2D): void => {
         ctx.fillStyle = textColor;
@@ -165,10 +161,10 @@ export class WysiwygMarginCache {
         const top: number = (height - boxSize) / 2;
         this.traceRoundedRect(ctx, left, top, boxSize, boxSize, 4);
         if (checked) {
-          ctx.fillStyle = this.resolveColor(mgr, 'design_accent', '#6F5BD6');
+          ctx.fillStyle = this.resolveColor(mgr, 'design_accent', DesignPalette.defaultAccent(false));
           ctx.fill();
           ctx.beginPath();
-          ctx.strokeStyle = this.resolveColor(mgr, 'design_on_accent', '#FFFFFF');
+          ctx.strokeStyle = this.resolveColor(mgr, 'design_on_accent', DesignPalette.defaultOnAccent(false));
           ctx.lineWidth = 1.9;
           ctx.lineCap = 'round';
           ctx.lineJoin = 'round';
@@ -177,7 +173,7 @@ export class WysiwygMarginCache {
           ctx.lineTo(left + 11.4, top + 4.8);
           ctx.stroke();
         } else {
-          ctx.strokeStyle = this.resolveColor(mgr, 'design_text_secondary', '#6E6660');
+          ctx.strokeStyle = this.resolveColor(mgr, 'design_text_secondary', DesignPalette.defaultTextSecondary(false));
           ctx.lineWidth = 1.5;
           ctx.stroke();
         }
@@ -196,10 +192,10 @@ export class WysiwygMarginCache {
       (ctx: OffscreenCanvasRenderingContext2D): void => {
         this.traceRoundedRect(ctx, 2, 2, barW, Math.max(8, height - 4), barW / 2);
         if (accent) {
-          ctx.fillStyle = this.resolveColor(mgr, 'design_accent', '#6F5BD6');
+          ctx.fillStyle = this.resolveColor(mgr, 'design_accent', DesignPalette.defaultAccent(false));
         } else {
           const dark: boolean = mgr !== null && DesignPalette.isDarkMode(mgr);
-          const base: string = this.resolveColor(mgr, 'design_text_secondary', '#6E6660');
+          const base: string = this.resolveColor(mgr, 'design_text_secondary', DesignPalette.defaultTextSecondary(dark));
           ctx.fillStyle = DesignPalette.rgba(base, dark ? 0.42 : 0.28);
         }
         ctx.fill();

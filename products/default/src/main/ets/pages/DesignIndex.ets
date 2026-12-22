@@ -12,18 +12,16 @@ import {
 import {
   BottomBuilderShowType,
   DividerShowType,
-  hdsMaterial,
   HdsNavigation,
   HdsNavigationTitleBarStyle,
-  HdsNavigationTitleMode,
-  ScrollEffectType
+  HdsNavigationTitleMode
 } from '@kit.UIDesignKit';
 import { bundleManager, common, ConfigurationConstant } from '@kit.AbilityKit';
 import { picker } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { SyncState, TagRef, VaultInfo } from '@ohos/domain';
 import { ExtensionBridge, ShareNotifyPayload, TemplateRenderResult } from '@ohos/vault';
-import { DesignMotion, Logger, MoreDotsIcon } from '@ohos/common';
+import { Breakpoints, DesignMotion, Logger, MoreDotsIcon } from '@ohos/common';
 import { HighlightSegment } from '@ohos/markdown';
 import { SettingsSheet, SettingsSheetMode } from '../view/design/SettingsSheet';
 import { SyncSettingsSheet } from '../view/design/SyncSettingsSheet';
@@ -45,6 +43,7 @@ import {
   ContextMenuPosition,
   importVaultAction,
   ItemLongPressModifier,
+  NoteMenuIcons,
   noteTintBg,
   noteTintFg,
   noteTintPill,
@@ -66,6 +65,7 @@ import { DrawerFolderItem, RecentNoteItem, VaultAttachmentItem, VaultViewModel }
 import { CreateVaultOutcome, PublicVaultCreator, VaultLocationKind } from '../viewmodel/PublicVaultCreator';
 import { AbilityContextHolder } from '../defaultability/AbilityContextHolder';
 import { ImmersiveWindow } from '../defaultability/ImmersiveWindow';
+import { ImmersiveChrome } from '../view/design/ImmersiveChrome';
 
 const LOG: Logger = new Logger('DesignIndex');
 
@@ -250,7 +250,7 @@ struct DesignIndex {
   /** 宽屏形态（md/lg 断点）：键盘避让策略与 Navigation Split 分栏判定依据。 */
   @Computed
   get isWide(): boolean {
-    return this.widthBp !== 'sm';
+    return Breakpoints.isWide(this.widthBp);
   }
 
   /**
@@ -345,7 +345,7 @@ struct DesignIndex {
     return {
       backgroundStyle: scrolled ? {
         backgroundColor: Color.Transparent,
-        blurRadius: 24
+        blurRadius: ImmersiveChrome.GRADIENT_BLUR_RADIUS
       } : {
         backgroundColor: Color.Transparent
       },
@@ -392,7 +392,7 @@ struct DesignIndex {
     } catch (_error) {
       this.appVersionName = '';
     }
-    AppStorage.setOrCreate('currentBreakpoint', this.widthBp);
+    AppStorage.setOrCreate(Breakpoints.STORAGE_KEY, this.widthBp);
     // 隐私同意由应用市场协议中心托管的系统标准弹窗负责；应用内自建首启同意弹窗会与系统弹窗
     // 叠加成双弹窗（官方 FAQ：审核将被驳回），故此处直接进入启动链。
     this.startAppInit(context);
@@ -960,18 +960,18 @@ struct DesignIndex {
    * 跨档时重新评估键盘避让策略（宽屏无底部悬浮导航栏）。
    */
   private updateWidthBreakpoint(w: number): void {
-    const bp: string = w >= 840 ? 'lg' : (w >= 600 ? 'md' : 'sm');
+    const bp: string = Breakpoints.fromWidthVp(w);
     if (bp === this.widthBp) {
       return;
     }
     this.widthBp = bp;
-    AppStorage.setOrCreate('currentBreakpoint', bp);
+    AppStorage.setOrCreate(Breakpoints.STORAGE_KEY, bp);
     this.applyKeyboardAvoidMode();
   }
 
   /** Split 分栏 navBar 宽度：md 取 1/2 屏宽、lg 取 2/5 屏宽，均夹在 [280, 560] vp。 */
   private splitNavBarWidthVp(): number {
-    const ratio: number = this.widthBp === 'lg' ? 0.4 : 0.5;
+    const ratio: number = this.widthBp === Breakpoints.LG ? 0.4 : 0.5;
     return Math.min(560, Math.max(280, this.screenWidthVp * ratio));
   }
 
@@ -1708,8 +1708,8 @@ struct DesignIndex {
       [this.bookmarksScroller, this.bookmarksGridScroller])
     .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
     .systemBarStyle(
-      { statusBarContentColor: this.isDarkMode ? '#F5EFEA' : '#1D1B18' },
-      { statusBarContentColor: this.isDarkMode ? '#F5EFEA' : '#1D1B18' }
+      { statusBarContentColor: ImmersiveChrome.statusBarContentColor(this.isDarkMode) },
+      { statusBarContentColor: ImmersiveChrome.statusBarContentColor(this.isDarkMode) }
     )
     .titleBar({
       avoidLayoutSafeArea: true,
@@ -1772,16 +1772,8 @@ struct DesignIndex {
       style: {
         originalStyle: this.createImmersiveTitleBarStyle(false),
         scrollEffectStyle: this.createImmersiveTitleBarStyle(true),
-        scrollEffectOpts: {
-          enableScrollEffect: true,
-          scrollEffectType: ScrollEffectType.IMMERSIVE_GRADIENT_BLUR,
-          blurEffectiveStartOffset: LengthMetrics.vp(0),
-          blurEffectiveEndOffset: LengthMetrics.vp(36)
-        },
-        systemMaterialEffect: {
-          materialType: hdsMaterial.MaterialType.ADAPTIVE,
-          materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE
-        }
+        scrollEffectOpts: ImmersiveChrome.scrollEffectOpts(),
+        systemMaterialEffect: ImmersiveChrome.systemMaterialEffect()
       }
     })
     .parallelGesture(
@@ -2023,6 +2015,7 @@ struct DesignIndex {
                   item: ri.item,
                   bookmarked: this.vm.isBookmarked(ri.item.path),
                   selected: this.isWide && this.vm.selectedPath === ri.item.path,
+                  dailyNoteFolder: this.vm.dailyNoteFolder,
                   selectionMode: this.listSelecting,
                   checked: this.listSelected.includes(ri.item.path),
                   onOpen: (p: string): void => { this.openHomeNoteCardOrToggle(p); },
@@ -2925,8 +2918,8 @@ struct DesignIndex {
     .bindToScrollable([this.searchScroller])
     .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
     .systemBarStyle(
-      { statusBarContentColor: this.isDarkMode ? '#F5EFEA' : '#1D1B18' },
-      { statusBarContentColor: this.isDarkMode ? '#F5EFEA' : '#1D1B18' }
+      { statusBarContentColor: ImmersiveChrome.statusBarContentColor(this.isDarkMode) },
+      { statusBarContentColor: ImmersiveChrome.statusBarContentColor(this.isDarkMode) }
     )
     .titleBar({
       avoidLayoutSafeArea: true,
@@ -2953,16 +2946,8 @@ struct DesignIndex {
       style: {
         originalStyle: this.createImmersiveTitleBarStyle(false),
         scrollEffectStyle: this.createImmersiveTitleBarStyle(true),
-        scrollEffectOpts: {
-          enableScrollEffect: true,
-          scrollEffectType: ScrollEffectType.IMMERSIVE_GRADIENT_BLUR,
-          blurEffectiveStartOffset: LengthMetrics.vp(0),
-          blurEffectiveEndOffset: LengthMetrics.vp(36)
-        },
-        systemMaterialEffect: {
-          materialType: hdsMaterial.MaterialType.ADAPTIVE,
-          materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE
-        }
+        scrollEffectOpts: ImmersiveChrome.scrollEffectOpts(),
+        systemMaterialEffect: ImmersiveChrome.systemMaterialEffect()
       }
     })
   }
@@ -3147,8 +3132,8 @@ struct DesignIndex {
     .bindToScrollable([this.moreScroller])
     .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
     .systemBarStyle(
-      { statusBarContentColor: this.isDarkMode ? '#F5EFEA' : '#1D1B18' },
-      { statusBarContentColor: this.isDarkMode ? '#F5EFEA' : '#1D1B18' }
+      { statusBarContentColor: ImmersiveChrome.statusBarContentColor(this.isDarkMode) },
+      { statusBarContentColor: ImmersiveChrome.statusBarContentColor(this.isDarkMode) }
     )
     .titleBar({
       avoidLayoutSafeArea: true,
@@ -3168,16 +3153,8 @@ struct DesignIndex {
       style: {
         originalStyle: this.createImmersiveTitleBarStyle(false),
         scrollEffectStyle: this.createImmersiveTitleBarStyle(true),
-        scrollEffectOpts: {
-          enableScrollEffect: true,
-          scrollEffectType: ScrollEffectType.IMMERSIVE_GRADIENT_BLUR,
-          blurEffectiveStartOffset: LengthMetrics.vp(0),
-          blurEffectiveEndOffset: LengthMetrics.vp(36)
-        },
-        systemMaterialEffect: {
-          materialType: hdsMaterial.MaterialType.ADAPTIVE,
-          materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE
-        }
+        scrollEffectOpts: ImmersiveChrome.scrollEffectOpts(),
+        systemMaterialEffect: ImmersiveChrome.systemMaterialEffect()
       }
     })
   }
@@ -3551,7 +3528,7 @@ struct DesignIndex {
     if (this.mainWindow === undefined) {
       return;
     }
-    const contentColor: string = isDark ? '#F5EFEA' : '#1D1B18';
+    const contentColor: string = ImmersiveChrome.statusBarContentColor(isDark);
     try {
       this.mainWindow.setWindowSystemBarProperties({
         statusBarContentColor: contentColor,
@@ -4438,7 +4415,7 @@ struct DesignIndex {
             this.openWorkspace({ 'openPath': this.homeMenuPath });
           })
         MenuItem({
-          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.share')),
+          symbolStartIcon: new SymbolGlyphModifier(NoteMenuIcons.SHARE_IMAGE),
           content: $r('app.string.action_share_image')
         })
           .onClick(() => {
@@ -4457,7 +4434,7 @@ struct DesignIndex {
           })
         if (this.isWide && this.vm.selectedPath.length > 0 && this.vm.selectedPath !== this.homeMenuPath) {
           MenuItem({
-            symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.rectangle_grid_1x2')),
+            symbolStartIcon: new SymbolGlyphModifier(NoteMenuIcons.SPLIT),
             content: $r('app.string.action_split')
           })
             .onClick(() => {
@@ -4467,21 +4444,21 @@ struct DesignIndex {
             })
         }
         MenuItem({
-          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.doc_plaintext_and_pencil')),
+          symbolStartIcon: new SymbolGlyphModifier(NoteMenuIcons.RENAME),
           content: $r('app.string.action_rename')
         })
           .onClick(() => {
             this.openHomeDialog(DesignDialogKind.RENAME, this.homeMenuPath);
           })
         MenuItem({
-          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.folder')),
+          symbolStartIcon: new SymbolGlyphModifier(NoteMenuIcons.MOVE),
           content: $r('app.string.action_move')
         })
           .onClick(() => {
             this.openHomeDialog(DesignDialogKind.MOVE, this.homeMenuPath);
           })
         MenuItem({
-          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.share')),
+          symbolStartIcon: new SymbolGlyphModifier(NoteMenuIcons.SHARE_NOTE),
           content: $r('app.string.action_share_note')
         })
           .onClick(() => {
@@ -4490,7 +4467,7 @@ struct DesignIndex {
             });
           })
         MenuItem({
-          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.square_and_arrow_down')),
+          symbolStartIcon: new SymbolGlyphModifier(NoteMenuIcons.SAVE_AS),
           content: $r('app.string.action_save_as')
         })
           .onClick(() => {
@@ -4499,7 +4476,7 @@ struct DesignIndex {
             });
           })
         MenuItem({
-          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.trash'))
+          symbolStartIcon: new SymbolGlyphModifier(NoteMenuIcons.TRASH)
             .fontColor([$r('app.color.design_danger')]),
           content: $r('app.string.action_trash')
         })

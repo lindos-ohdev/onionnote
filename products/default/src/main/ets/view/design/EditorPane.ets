@@ -1,17 +1,15 @@
 import { LengthMetrics, SymbolGlyphModifier, uiMaterial } from '@kit.ArkUI';
 import {
   DividerShowType,
-  hdsMaterial,
   HdsNavigation,
-  HdsNavigationTitleMode,
-  ScrollEffectType
+  HdsNavigationTitleMode
 } from '@kit.UIDesignKit';
 import { picker } from '@kit.CoreFileKit';
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
-import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
+import { BusinessError } from '@kit.BasicServicesKit';
 import { DataViewResult, DataViewTask, SyncFileFilter } from '@ohos/domain';
 import { EmptyState, DesignMotion, Logger, MoreDotsIcon } from '@ohos/common';
-import { TemplateRenderResult, VaultManager } from '@ohos/vault';
+import { TemplateRenderResult, VaultManager, VaultPath } from '@ohos/vault';
 import { MdDocumentView, MdDocumentViewController, WysiwygCodec } from '@ohos/markdown';
 import { CompletionCandidate, EditorTextUtils, ListContinuation } from '../../viewmodel/EditorTextUtils';
 import { DesignTokens } from '../../viewmodel/DesignTokens';
@@ -21,7 +19,8 @@ import { ShareNoteAction } from '../../viewmodel/ShareNoteAction';
 import { CompletionPopup } from './CompletionPopup';
 import { EditorToolbar } from './EditorToolbar';
 import { FindReplaceBar } from './FindReplaceBar';
-import { copyNoteAction } from './NoteActionHelper';
+import { copyNoteAction, NoteMenuIcons } from './NoteActionHelper';
+import { ImmersiveChrome } from './ImmersiveChrome';
 import { FindReplaceUtils } from '../../viewmodel/FindReplaceUtils';
 import { SourceFormatActions, SourceTextEdit } from '../../viewmodel/SourceFormatActions';
 import { WysiwygCompletionQuery, WysiwygFormatState } from './WysiwygEditorEngine';
@@ -62,15 +61,7 @@ class HeaderGlassBtnModifier implements AttributeModifier<ButtonAttribute> {
  */
 @ComponentV2
 export struct EditorPane {
-  private static createHeaderGlassMaterial(): uiMaterial.ImmersiveMaterial | undefined {
-    try {
-      if (deviceInfo.sdkApiVersion >= 26) {
-        return new uiMaterial.ImmersiveMaterial({ style: uiMaterial.ImmersiveStyle.ULTRA_THIN, applyShadow: true, interactive: true });
-      }
-    } catch (_e) {}
-    return undefined;
-  }
-  private readonly glassMaterial: uiMaterial.ImmersiveMaterial | undefined = EditorPane.createHeaderGlassMaterial();
+  private readonly glassMaterial: uiMaterial.ImmersiveMaterial | undefined = ImmersiveChrome.createHeaderGlassMaterial();
   private readingScroller: Scroller = new Scroller();
   @Param vm: VaultViewModel = new VaultViewModel();
   @Param isWide: boolean = false;
@@ -384,17 +375,9 @@ export struct EditorPane {
           },
           style: {
             originalStyle: { backgroundStyle: { backgroundColor: Color.Transparent } },
-            scrollEffectStyle: { backgroundStyle: { backgroundColor: Color.Transparent, blurRadius: 24 } },
-            scrollEffectOpts: {
-              enableScrollEffect: true,
-              scrollEffectType: ScrollEffectType.IMMERSIVE_GRADIENT_BLUR,
-              blurEffectiveStartOffset: LengthMetrics.vp(0),
-              blurEffectiveEndOffset: LengthMetrics.vp(36)
-            },
-            systemMaterialEffect: {
-              materialType: hdsMaterial.MaterialType.ADAPTIVE,
-              materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE
-            }
+            scrollEffectStyle: { backgroundStyle: { backgroundColor: Color.Transparent, blurRadius: ImmersiveChrome.GRADIENT_BLUR_RADIUS } },
+            scrollEffectOpts: ImmersiveChrome.scrollEffectOpts(),
+            systemMaterialEffect: ImmersiveChrome.systemMaterialEffect()
           }
         })
       } else {
@@ -950,8 +933,8 @@ export struct EditorPane {
           .systemMaterial(inHdsTitleBar ? this.glassMaterial : undefined).hoverEffect(HoverEffect.Highlight)
           .accessibilityText($r('app.string.note_more_actions')).bindMenu(this.noteActionsMenuBuilder)
         }
-        if (this.isWide && this.headerDecorAvoidVp > 0 && !this.vm.isExternalMode &&
-          this.vm.selectedPath.length > 0) {
+        if (ImmersiveWindow.useHeaderEditPill(this.isWide, ImmersiveWindow.isTargetDevice(),
+          this.headerDecorAvoidVp) && !this.vm.isExternalMode && this.vm.selectedPath.length > 0) {
           Row({ space: 4 }) {
             SymbolGlyph($r('sys.symbol.square_and_pencil'))
               .fontSize(14)
@@ -1054,7 +1037,7 @@ export struct EditorPane {
   noteActionsMenuBuilder() {
     Menu() {
       MenuItem({
-        symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.doc_filled_on_doc')),
+        symbolStartIcon: new SymbolGlyphModifier(NoteMenuIcons.COPY_ALL),
         content: $r('app.string.action_copy_all')
       })
         .onClick(() => {
@@ -1065,27 +1048,27 @@ export struct EditorPane {
           });
         })
       MenuItem({
-        symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.doc_plaintext_and_pencil')),
+        symbolStartIcon: new SymbolGlyphModifier(NoteMenuIcons.RENAME),
         content: $r('app.string.action_rename')
       })
         .onClick(() => { this.onRequestRename(); })
       MenuItem({
-        symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.folder')),
+        symbolStartIcon: new SymbolGlyphModifier(NoteMenuIcons.MOVE),
         content: $r('app.string.action_move')
       })
         .onClick(() => { this.onRequestMove(); })
       MenuItem({
-        symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.share')),
+        symbolStartIcon: new SymbolGlyphModifier(NoteMenuIcons.SHARE_NOTE),
         content: $r('app.string.action_share_note')
       })
         .onClick(() => { this.onRequestShare(); })
       MenuItem({
-        symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.doc_plaintext')),
+        symbolStartIcon: new SymbolGlyphModifier(NoteMenuIcons.SHARE_IMAGE),
         content: $r('app.string.action_share_image')
       })
         .onClick(() => { ShareNoteAction.runWithHost(this.vm, this.vm.selectedPath); })
       MenuItem({
-        symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.square_and_arrow_down')),
+        symbolStartIcon: new SymbolGlyphModifier(NoteMenuIcons.SAVE_AS),
         content: $r('app.string.action_save_as')
       })
         .onClick(() => { this.onRequestSaveAs(); })
@@ -1112,7 +1095,7 @@ export struct EditorPane {
         })
       if (this.isWide) {
         MenuItem({
-          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.rectangle_grid_1x2')),
+          symbolStartIcon: new SymbolGlyphModifier(NoteMenuIcons.SPLIT),
           content: $r('app.string.action_split')
         })
           .onClick(() => {
@@ -1120,7 +1103,7 @@ export struct EditorPane {
           })
       }
       MenuItem({
-        symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.trash')).fontColor([$r('app.color.design_danger')]),
+        symbolStartIcon: new SymbolGlyphModifier(NoteMenuIcons.TRASH).fontColor([$r('app.color.design_danger')]),
         content: $r('app.string.action_trash')
       })
         .contentFontColor($r('app.color.design_danger'))
@@ -1713,7 +1696,7 @@ export struct EditorPane {
         this.toast($r('app.string.msg_image_failed'));
         return;
       }
-      const name: string = relative.substring(relative.lastIndexOf('/') + 1);
+      const name: string = VaultPath.basename(relative);
       if (!this.sourceMode) {
         this.wysiwygBridge.insertImageTarget(name);
       } else {
@@ -1752,7 +1735,7 @@ export struct EditorPane {
         this.toast($r('app.string.msg_attachment_failed'));
         return;
       }
-      const name: string = relative.substring(relative.lastIndexOf('/') + 1);
+      const name: string = VaultPath.basename(relative);
       const isImageFile: boolean = SyncFileFilter.isImage(name);
       if (!this.sourceMode) {
         if (isImageFile) {
@@ -1770,14 +1753,9 @@ export struct EditorPane {
     }
   }
 
-  /** 从 URI 中提取扩展名（不含点）。 */
+  /** 从 URI 中提取扩展名（不含点；委托 VaultPath.extension）。 */
   private extensionOfUri(uri: string, fallback: string = 'png'): string {
-    const clean: string = uri.split('?')[0];
-    const index: number = clean.lastIndexOf('.');
-    if (index < 0) {
-      return fallback;
-    }
-    const ext: string = clean.substring(index + 1).toLowerCase();
+    const ext: string = VaultPath.extension(uri.split('?')[0]);
     return ext.length > 0 ? ext : fallback;
   }
 

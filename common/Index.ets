@@ -1,3 +1,4 @@
+export { Breakpoints } from './src/main/ets/constants/Breakpoints';
 export { Logger } from './src/main/ets/utils/Logger';
 export { SecretStore } from './src/main/ets/utils/SecretStore';
 

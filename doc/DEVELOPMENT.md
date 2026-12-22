@@ -18,6 +18,22 @@
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
 
+## 近期变更（2026-12-22，全仓 10 项单一事实源（SSOT）收敛与回归测试）
+
+- **反向推演后保留的克制边界（未过度抽象）**：① `ShareExtensionAbility` 仍保留对 `.txt/.html/.org` 等非 md 分享后缀的额外剥离（仅复用 `SyncFileFilter.stripMarkdownExtension`）；② 三处笔记操作菜单因动作集与回调确有差异，只收敛图标常量 `NoteMenuIcons` 而不强并巨型 Builder；③ `MdWebFallback` 运行在独立 ArkWeb HTML 沙箱内，保留自包含 CSS `@media` 深浅色；④ `ConflictResolver` 仅复用 `SyncPathGuard.isHiddenName()` 而未误用会过滤 `conflicts` 目录名的 `isIgnoredDirName()`。
+- **10 项收口明细**：
+  1. **标签触发单源**：`WysiwygTriggers.matchTrailingTag()` 改为调用 `TagRules.isTagBody()`，与阅读态 `InlineParser` 对齐（拒绝全角标点/色值/纯数字）。
+  2. **列表标记单源**：`BlockParser.matchListMarker()` 开放为 `public static`，`SourceFormatActions.indentSelection()` 直接复用（保留 `[ \t]` 前导剥离语义）。
+  3. **Markdown 扩展名剥离单源**：`SyncFileFilter` 新增 `MARKDOWN_EXTENSIONS` 与 `stripMarkdownExtension()`；`noteTitleFromPath()`、`VaultViewModel`（2 处）、`ShareExtensionAbility` 统一复用，支持 `.markdown` 且不误截 `v1.2` 等版本号。
+  4. **日记路径判定单源**：`VaultPath.isDailyNotePath(path, dailyFolder)` 兼顾当前仓自定义目录、历史默认 `日记/` 与 `YYYY-MM-DD` 前缀；`NoteActionHelper.isDailyNotePath()`、`HomeNoteCards` 与 `DesignIndex` 全链路接入 `this.vm.dailyNoteFolder`。
+  5. **桌面编辑入口互斥单源**：`ImmersiveWindow.useHeaderEditPill(isWide, isTargetDevice, decorAvoidWidthVp)` 统一判定，`EditorPane` 顶栏胶囊与 `WorkspaceView` 右下角 FAB 严格互斥（消除 `decorAvoidWidthVp === 0` 代理判断，杜绝双显或全隐）。
+  6. **菜单图标单源**：`NoteActionHelper` 新增 `NoteMenuIcons`，三处菜单统一接入，修正首页「分享为图片」误用 `sys.symbol.share`（统一为 `sys.symbol.doc_plaintext`）。
+  7. **沉浸顶栏 chrome 单源**：新增 [ImmersiveChrome.ets](products/default/src/main/ets/view/design/ImmersiveChrome.ets) 收敛状态栏色（`#F5EFEA`/`#1D1B18`）、`GRADIENT_BLUR_RADIUS = 24`、`GRADIENT_BLUR_END_OFFSET_VP = 36`、`scrollEffectOpts()`、`systemMaterialEffect()` 与 `createHeaderGlassMaterial()`；`DesignIndex` 4 处状态栏与 3 页模糊配置及 `EditorPane` 全部委托。
+  8. **Canvas/所见色板兜底单源**：`DesignPalette` 新增 `colorOr()` 及与 `base/dark color.json` 完全一致的默认色 getter，`WysiwygTableRenderer`、`WysiwygMarginCache`、`WysiwygStyleHelper` 全部委托，消除 `#7C3AED`/`#1C1917` 与 `#6F5BD6`/`#1D1B18` 的漂移。
+  9. **宽度断点单源**：`common` 新增 [Breakpoints.ets](common/src/main/ets/constants/Breakpoints.ets)（`STORAGE_KEY`、`SM/MD/LG/XL`、`MD_MIN_VP`/`LG_MIN_VP`、`fromWidthVp()`、`isWide()`），`DesignIndex` 与 `DesignMotion` 共用。
+  10. **隐藏名/回收站与路径提取单源**：`SyncPathGuard` 新增 `TRASH_DIR` 与 `isHiddenName()`（`ConflictResolver` 复用）；`EditorPane`（2 处 + `extensionOfUri`）与 `WorkspaceView`（1 处）统一改用 `VaultPath.basename()` / `VaultPath.extension()`。
+- **行数与验证**：`DesignIndex.ets` `4753 → 4730/4756`、`EditorPane.ets` `1788 → 1766/1815`、`WorkspaceView.ets` `1864/1864`；`devecocli check arkts`（22 文件 0 错误）、`devecocli build` 成功、四模块单测 **233/233** 通过（`common` 1/1、`markdown` 106/106、`vault` 37/37、`default` 89/89，含新增 `keeps shared SSOT helpers aligned`）；三端模拟器（`5555` / `5557` / `5559`）实测零崩溃、`5555` 仅显示顶栏「编辑」胶囊、`5559` 仅显示右下角编辑 FAB。
+
 ## 近期变更（2026-12-22，修复平板竖/横屏误触发 2in1 三键避让导致顶栏操作按钮与编辑 FAB 消失）
 
 - **根因（华为应用市场 MatePad Pro HarmonyOS 6.1 反馈视频定位）**：真机平板上 `win.getTitleButtonRect()` 不抛错也不返回全 0，而是返回顶部居中多窗 `···` 胶囊矩形（`right ≈ windowWidth/2`：竖屏 ~372vp、横屏 ~610vp）；而 `DesignIndex.ets` 原先未按 `ImmersiveWindow.isTargetDevice()` 门控便无条件读取并订阅 `windowTitleButtonRectChange`，导致 `decorAvoidWidthVp` 被误算为 ~436vp（竖屏）/ ~674vp（横屏）。竖屏右栏宽度 ~400vp 被 `padding.right` 压至 ≤0，`所见/搜索/取消/保存` 与阅读态按钮全被挤出视野，同时 `WorkspaceView.ets` 用 `decorAvoidWidthVp === 0` 代理判断触控设备，误隐藏了右下角编辑 FAB。

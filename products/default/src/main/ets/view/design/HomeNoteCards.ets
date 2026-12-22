@@ -1,3 +1,4 @@
+import { VaultPath } from '@ohos/vault';
 import { MoreDotsIcon } from '@ohos/common';
 import { RecentNoteItem } from '../../viewmodel/VaultViewModel';
 import {
@@ -100,6 +101,7 @@ export struct HomeRecentNoteCard {
   @Param selected: boolean = false;
   @Param selectionMode: boolean = false;
   @Param checked: boolean = false;
+  @Param dailyNoteFolder: string = VaultPath.DAILY_ROOT_DIR;
   @Event onOpen: (path: string) => void = (_path: string): void => {};
   @Event onMore: (path: string, x: number, y: number) => void =
     (_p: string, _x: number, _y: number): void => {};
@@ -131,7 +133,7 @@ export struct HomeRecentNoteCard {
           .border({ width: 1, color: $r('app.color.design_stroke') })
       }
       Stack() {
-        SymbolGlyph(isDailyNotePath(this.item.path) ? $r('sys.symbol.calendar') : $r('sys.symbol.doc_plaintext'))
+        SymbolGlyph(isDailyNotePath(this.item.path, this.dailyNoteFolder) ? $r('sys.symbol.calendar') : $r('sys.symbol.doc_plaintext'))
           .fontSize(18)
           .fontColor([noteTintFg(this.item.path)])
           .width(20)

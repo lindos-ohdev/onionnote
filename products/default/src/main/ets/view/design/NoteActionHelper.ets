@@ -4,7 +4,7 @@ import { BusinessError, pasteboard } from '@kit.BasicServicesKit';
 import { HdsSnackBar, SnackBarIconOptions, SnackBarMessageOptions,
   SnackBarOperationOptions, SnackBarOperationType } from '@kit.UIDesignKit';
 import { VaultInfo } from '@ohos/domain';
-import { TrashMoveRecord } from '@ohos/vault';
+import { TrashMoveRecord, VaultPath } from '@ohos/vault';
 import { Logger } from '@ohos/common';
 import { noteTitleFromPath } from '../../viewmodel/EditorTextUtils';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
@@ -370,11 +370,22 @@ export function noteFolderBadge(path: string): ResourceStr {
     : $r('app.string.settings_new_note_root');
 }
 
-/** 判断笔记路径是否属于日记文件。 */
-export function isDailyNotePath(path: string): boolean {
-  const title: string = noteTitleFromPath(path);
-  return path.startsWith('日记/') ||
-    (title.length >= 10 && title.charAt(4) === '-' && title.charAt(7) === '-');
+/** 笔记操作菜单共享图标（首页/文件树/正文顶栏三处菜单共用，防止同类动作图标漂移）。 */
+export class NoteMenuIcons {
+  public static readonly OPEN: Resource = $r('sys.symbol.doc_plaintext');
+  public static readonly COPY_ALL: Resource = $r('sys.symbol.doc_filled_on_doc');
+  public static readonly RENAME: Resource = $r('sys.symbol.doc_plaintext_and_pencil');
+  public static readonly MOVE: Resource = $r('sys.symbol.folder');
+  public static readonly SHARE_NOTE: Resource = $r('sys.symbol.share');
+  public static readonly SHARE_IMAGE: Resource = $r('sys.symbol.doc_plaintext');
+  public static readonly SAVE_AS: Resource = $r('sys.symbol.square_and_arrow_down');
+  public static readonly SPLIT: Resource = $r('sys.symbol.rectangle_grid_1x2');
+  public static readonly TRASH: Resource = $r('sys.symbol.trash');
+}
+
+/** 判断笔记路径是否属于日记文件（委托 VaultPath，支持自定义日记目录并兼容历史默认目录）。 */
+export function isDailyNotePath(path: string, dailyFolder: string = VaultPath.DAILY_ROOT_DIR): boolean {
+  return VaultPath.isDailyNotePath(path, dailyFolder);
 }
 
 /** 最近访问的相对时间文案。 */

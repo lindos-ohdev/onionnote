@@ -1,4 +1,5 @@
 import { curves, display } from '@kit.ArkUI';
+import { Breakpoints } from '../constants/Breakpoints';
 
 /**
  * 统一转场动效规范（DesignMotion）：
@@ -31,10 +32,10 @@ export class DesignMotion {
         const hIn: number = d.height / d.yDPI;
         diagInches = Math.hypot(wIn, hIn);
       }
-      if (diagInches > 12.0 || minVp >= 840 || maxVp >= 1200) {
+      if (diagInches > 12.0 || minVp >= Breakpoints.LG_MIN_VP || maxVp >= 1200) {
         return DesignMotion.LARGE_PAGE_MS;
       }
-      if (diagInches >= 8.5 || minVp >= 600) {
+      if (diagInches >= 8.5 || minVp >= Breakpoints.MD_MIN_VP) {
         return DesignMotion.MID_PAGE_MS;
       }
       if (diagInches > 0) {
@@ -42,11 +43,11 @@ export class DesignMotion {
       }
     } catch (error) {
     }
-    const bp: string | undefined = AppStorage.get<string>('currentBreakpoint');
-    if (bp === 'lg' || bp === 'xl') {
+    const bp: string | undefined = AppStorage.get<string>(Breakpoints.STORAGE_KEY);
+    if (bp === Breakpoints.LG || bp === Breakpoints.XL) {
       return DesignMotion.LARGE_PAGE_MS;
     }
-    if (bp === 'md') {
+    if (bp === Breakpoints.MD) {
       return DesignMotion.MID_PAGE_MS;
     }
     return DesignMotion.PHONE_PAGE_MS;

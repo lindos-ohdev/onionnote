@@ -21,14 +21,14 @@ export class RenderedTableImage {
 
 class TablePalette {
   isDark: boolean = false;
-  cardBg: string = '#FFFFFF';
+  cardBg: string = DesignPalette.defaultSurfaceSolid(false);
   headerBg: string = '#F3F4F6';
   zebraBg: string = '#FAFAFA';
   border: string = '#D1D5DB';
   headerBorder: string = '#9CA3AF';
-  textPrimary: string = '#1C1917';
-  textMuted: string = '#78716C';
-  accent: string = '#7C3AED';
+  textPrimary: string = DesignPalette.defaultTextPrimary(false);
+  textMuted: string = DesignPalette.defaultTextSecondary(false);
+  accent: string = DesignPalette.defaultAccent(false);
   codeBg: string = 'rgba(0,0,0,0.06)';
   highlightBg: string = 'rgba(255,193,7,0.24)';
   editBadgeBg: string = 'rgba(0,0,0,0.06)';
@@ -37,7 +37,7 @@ class TablePalette {
 class CellFrag {
   text: string = '';
   font: string = '';
-  color: string = '#1C1917';
+  color: string = DesignPalette.defaultTextPrimary(false);
   width: number = 0;
   isCode: boolean = false;
   isHighlight: boolean = false;
@@ -81,17 +81,12 @@ export class WysiwygTableRenderer {
     }
     const dark: boolean = DesignPalette.isDarkMode(mgr);
     p.isDark = dark;
-    const textPrim: string = DesignPalette.color(mgr, 'design_text_primary');
-    const textSec: string = DesignPalette.color(mgr, 'design_text_secondary');
-    const surface: string = DesignPalette.color(mgr, 'design_surface_solid');
-    const accent: string = DesignPalette.color(mgr, 'design_accent');
+    p.textPrimary = DesignPalette.colorOr(mgr, 'design_text_primary', DesignPalette.defaultTextPrimary(dark));
+    p.textMuted = DesignPalette.colorOr(mgr, 'design_text_secondary', DesignPalette.defaultTextSecondary(dark));
+    p.cardBg = DesignPalette.colorOr(mgr, 'design_surface_solid', DesignPalette.defaultSurfaceSolid(dark));
+    p.accent = DesignPalette.colorOr(mgr, 'design_accent', DesignPalette.defaultAccent(dark));
+
     const divider: string = DesignPalette.color(mgr, 'design_divider');
-
-    p.textPrimary = textPrim !== DesignPalette.FALLBACK ? textPrim : (dark ? '#F5F5F4' : '#1C1917');
-    p.textMuted = textSec !== DesignPalette.FALLBACK ? textSec : (dark ? '#A8A29E' : '#78716C');
-    p.cardBg = surface !== DesignPalette.FALLBACK ? surface : (dark ? '#1F1F23' : '#FFFFFF');
-    p.accent = accent !== DesignPalette.FALLBACK ? accent : (dark ? '#A78BFA' : '#7C3AED');
-
     if (dark) {
       p.headerBg = 'rgba(255,255,255,0.075)';
       p.zebraBg = 'rgba(255,255,255,0.028)';
