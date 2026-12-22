@@ -81,7 +81,6 @@ const SLIDER_RADIUS_VP: number = 27;          // 滑块指示器圆角
 const RAIL_WIDTH_VP: number = 80;             // 宽屏 navigation rail 宽度
 const RAIL_ITEM_VP: number = 56;              // rail 页签单元边长
 const RAIL_FAB_VP: number = 48;               // rail 底部 FAB 边长（收敛尺寸不抢居中页签重心）
-const DECOR_AVOID_GAP_VP: number = 8;         // PC 三键区避让额外安全间距
 const WIDE_CONTENT_MAX_VP: number = 420;     // 宽 navBar 下 search/more 内容限宽（超出部分水平居中）
 const SEARCH_DEBOUNCE_MS: number = 250;       // 搜索防抖时长
 
@@ -530,7 +529,9 @@ struct DesignIndex {
     }
     if (this.mainWindow !== undefined) {
       this.mainWindow.off('keyboardHeightChange', this.keyboardCallback);
-      this.mainWindow.off('windowTitleButtonRectChange', this.titleButtonRectCallback);
+      if (ImmersiveWindow.isTargetDevice()) {
+        try { this.mainWindow.off('windowTitleButtonRectChange', this.titleButtonRectCallback); } catch (_err) {}
+      }
       try {
         this.mainWindow.off('avoidAreaChange', this.avoidAreaCallback);
       } catch (_error) {
@@ -3498,19 +3499,16 @@ struct DesignIndex {
       }
       // 订阅键盘高度变化：键盘弹出时按高度抬升编辑区，使编辑工具栏紧贴键盘上沿。
       win.on('keyboardHeightChange', this.keyboardCallback);
-      // PC 沉浸态三键区：读取当前三键矩形并订阅变化（隐藏标题栏后三键下沉页面区右上角）。
-      try {
-        this.updateDecorAvoid(win.getTitleButtonRect());
-      } catch (error) {
-        // 非装饰窗口（手机/折叠屏/平板）：无三键区，保持 0 无需避让。
-        const err = error as BusinessError;
-        LOG.debug(`getTitleButtonRect unsupported, code=${err.code}`);
-      }
-      try {
-        win.on('windowTitleButtonRectChange', this.titleButtonRectCallback);
-      } catch (error) {
-        const err = error as BusinessError;
-        LOG.error(`subscribe windowTitleButtonRectChange failed, code=${err.code}, message=${err.message}`);
+      // 仅 2in1 沉浸态订阅三键区；平板返回居中多窗胶囊，盲目避让会压垮顶栏。
+      if (ImmersiveWindow.isTargetDevice()) {
+        try { this.updateDecorAvoid(win.getTitleButtonRect()); } catch (_err) {
+          LOG.debug('getTitleButtonRect unsupported');
+        }
+        try { win.on('windowTitleButtonRectChange', this.titleButtonRectCallback); } catch (_err) {
+          LOG.error('subscribe windowTitleButtonRectChange failed');
+        }
+      } else {
+        this.decorAvoidWidthVp = 0;
       }
     }).catch((error: BusinessError) => {
       LOG.error(`load window insets failed, code=${error.code}, message=${error.message}`);
@@ -3575,7 +3573,8 @@ struct DesignIndex {
   private updateDecorAvoid(rect: window.TitleButtonRect): void {
     const rightVp: number = Number(rect.right) || 0;
     const widthVp: number = Number(rect.width) || 0;
-    const avoidVp: number = rightVp + widthVp > 0 ? rightVp + widthVp + DECOR_AVOID_GAP_VP : 0;
+    const avoidVp: number = ImmersiveWindow.computeDecorAvoidWidthVp(
+      rightVp, widthVp, ImmersiveWindow.isTargetDevice());
     if (avoidVp !== this.decorAvoidWidthVp) {
       LOG.info(`decor avoid width updated: ${avoidVp}vp (right=${rightVp}, width=${widthVp})`);
       this.decorAvoidWidthVp = avoidVp;

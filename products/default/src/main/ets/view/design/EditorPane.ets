@@ -15,6 +15,7 @@ import { TemplateRenderResult, VaultManager } from '@ohos/vault';
 import { MdDocumentView, MdDocumentViewController, WysiwygCodec } from '@ohos/markdown';
 import { CompletionCandidate, EditorTextUtils, ListContinuation } from '../../viewmodel/EditorTextUtils';
 import { DesignTokens } from '../../viewmodel/DesignTokens';
+import { ImmersiveWindow } from '../../defaultability/ImmersiveWindow';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
 import { ShareNoteAction } from '../../viewmodel/ShareNoteAction';
 import { CompletionPopup } from './CompletionPopup';
@@ -146,6 +147,11 @@ export struct EditorPane {
   private editorStackHeight: number = 0;
   /** 编辑器面板自身实际宽度（vp），用于超宽屏缩进居中排版。 */
   @Local paneWidthVp: number = 0;
+
+  @Computed
+  get effectiveDecorAvoidVp(): number {
+    return ImmersiveWindow.clampHeaderDecorAvoidVp(this.splitActive ? 0 : this.headerDecorAvoidVp, this.paneWidthVp);
+  }
 
   /** 宽屏缩进排版水平内边距：超过 READING_MAX_WIDTH + 40vp 时对称留白保持最佳阅读行宽，窄/默认窗口保持 20vp。 */
   @Computed
@@ -765,7 +771,7 @@ export struct EditorPane {
     }
     .width('100%')
     .height(56).margin({ top: this.topInset })
-    .padding({ left: 16, right: 16 + this.headerDecorAvoidVp })
+    .padding({ left: 16, right: 16 + ImmersiveWindow.clampHeaderDecorAvoidVp(this.headerDecorAvoidVp, this.paneWidthVp) })
     .alignItems(VerticalAlign.Center)
   }
 
@@ -977,7 +983,7 @@ export struct EditorPane {
     .height(56).margin({ top: inHdsTitleBar ? 0 : this.topInset })
     .padding({
       left: this.isWide ? 20 : 16,
-      right: 16 + (this.splitActive ? 0 : this.headerDecorAvoidVp)
+      right: 16 + this.effectiveDecorAvoidVp
     })
     .alignItems(VerticalAlign.Center)
   }

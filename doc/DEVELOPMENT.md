@@ -1,6 +1,6 @@
 # 开发状态与设计决策
 
-> 最后更新：2026-12-21。本文档记录各里程碑的功能实现、关键设计决策、验证状态与已知问题，供后续开发（含 AI 协作）快速接续。
+> 最后更新：2026-12-22。本文档记录各里程碑的功能实现、关键设计决策、验证状态与已知问题，供后续开发（含 AI 协作）快速接续。
 
 ## 里程碑历史（git 提交）
 
@@ -17,6 +17,16 @@
 | v0.5.0 | **安全、性能与生产力增强**：Asset Store 密码硬件级加密、DB v4 同步哈希缓存、冲突处理中心、FTS5 自愈 + BM25 排序、未链接提及 RDB 化、页内查找替换、文件树节点操作菜单、图片全屏缩放预览、应用内主题切换 |
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
+
+## 近期变更（2026-12-22，修复平板竖/横屏误触发 2in1 三键避让导致顶栏操作按钮与编辑 FAB 消失）
+
+- **根因（华为应用市场 MatePad Pro HarmonyOS 6.1 反馈视频定位）**：真机平板上 `win.getTitleButtonRect()` 不抛错也不返回全 0，而是返回顶部居中多窗 `···` 胶囊矩形（`right ≈ windowWidth/2`：竖屏 ~372vp、横屏 ~610vp）；而 `DesignIndex.ets` 原先未按 `ImmersiveWindow.isTargetDevice()` 门控便无条件读取并订阅 `windowTitleButtonRectChange`，导致 `decorAvoidWidthVp` 被误算为 ~436vp（竖屏）/ ~674vp（横屏）。竖屏右栏宽度 ~400vp 被 `padding.right` 压至 ≤0，`所见/搜索/取消/保存` 与阅读态按钮全被挤出视野，同时 `WorkspaceView.ets` 用 `decorAvoidWidthVp === 0` 代理判断触控设备，误隐藏了右下角编辑 FAB。
+- **修复**：
+  - [ImmersiveWindow.ets](products/default/src/main/ets/defaultability/ImmersiveWindow.ets)：收敛 `DECOR_AVOID_GAP_VP`、`computeDecorAvoidWidthVp()`（门控 `isTargetDevice`、拒绝 `right > 80vp` 居中胶囊及 `raw > 240vp` 异常宽度）与 `clampHeaderDecorAvoidVp()`（为顶栏保底保留 `240vp` 可用内容宽度）。
+  - [DesignIndex.ets](products/default/src/main/ets/pages/DesignIndex.ets)（`4753/4756` 行）：`loadWindowInsets()` 与 `aboutToDisappear()` 仅在 `ImmersiveWindow.isTargetDevice()` 时调用/订阅/退订 `getTitleButtonRect` 与 `windowTitleButtonRectChange`（非 2in1 强制归零），`updateDecorAvoid()` 委托 `ImmersiveWindow.computeDecorAvoidWidthVp()`。
+  - [EditorPane.ets](products/default/src/main/ets/view/design/EditorPane.ets)（`1788/1815` 行）：`editorHeader()` 与 `narrowEmptyHeader()` 的右侧避让统一经 `ImmersiveWindow.clampHeaderDecorAvoidVp()` 夹紧，防止超窄 2in1 窗口挤压操作按钮。
+  - [AbilityHardening.test.ets](products/default/src/test/AbilityHardening.test.ets)：新增 `computes 2in1 decor avoid width safely and rejects tablet centered pill` 单测覆盖平板竖/横屏、正常 2in1 三键、异常居中胶囊、超大宽度与夹紧边界。
+- **验证**：`devecocli check arkts` 3 文件 0 错误、`devecocli build` 成功、四模块单测 **232/232** 通过（`common` 1/1、`markdown` 106/106、`vault` 37/37、`default` 88/88）；三端模拟器（`5555` 2in1、`5557` 手机、`5559` MatePad Pro 13）安装验证零崩溃。`5559` 日志确认不再调用 `OnGetTitleButtonRect` / 注册 `windowTitleButtonRectChange`，竖屏与横屏阅读/编辑/查找栏与编辑 FAB 均完整清晰；`5555` 2in1 日志确认 `decor avoid width updated: 139vp (right=0, width=131)` 且顶栏「编辑」胶囊正常避让窗口三键无回归。
 
 ## 近期变更（2026-12-21，v1.6.7 小版本发布）
 

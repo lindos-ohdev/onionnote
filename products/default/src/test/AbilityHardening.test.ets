@@ -5,6 +5,7 @@ import { ExternalLinkGuard, ExternalLinkValidation } from '../main/ets/viewmodel
 import { SyncHandoffHelper, SyncHandoffHint } from '../main/ets/viewmodel/SyncHandoffHelper';
 import { SyncViewModel } from '../main/ets/viewmodel/SyncViewModel';
 import { FormTaskHelper, FormTaskToggleEvent } from '../main/ets/form/FormTaskHelper';
+import { ImmersiveWindow } from '../main/ets/defaultability/ImmersiveWindow';
 
 export default function abilityHardeningTest() {
   describe('AbilityHardeningTest', () => {
@@ -140,6 +141,24 @@ export default function abilityHardeningTest() {
       expect(SyncViewModel.isMissingRestoredCredential('https://dav.example.com', 'song', 'secret')).assertFalse();
       expect(SyncViewModel.isMissingRestoredCredential('https://dav.example.com', '  ', '')).assertFalse();
       expect(SyncViewModel.isMissingRestoredCredential('  ', 'song', '')).assertFalse();
+    });
+
+    it('computes 2in1 decor avoid width safely and rejects tablet centered pill', 0, () => {
+      // 平板竖/横屏返回居中多窗胶囊（right≈半屏宽）或任意非 2in1 设备：一律返回 0。
+      expect(ImmersiveWindow.computeDecorAvoidWidthVp(372, 56, false)).assertEqual(0);
+      expect(ImmersiveWindow.computeDecorAvoidWidthVp(610, 56, false)).assertEqual(0);
+      // 2in1 正常右上角三键矩形。
+      expect(ImmersiveWindow.computeDecorAvoidWidthVp(12, 108, true)).assertEqual(128);
+      // 2in1 异常居中胶囊与超大异常宽度保护。
+      expect(ImmersiveWindow.computeDecorAvoidWidthVp(372, 56, true)).assertEqual(0);
+      expect(ImmersiveWindow.computeDecorAvoidWidthVp(12, 240, true)).assertEqual(0);
+      expect(ImmersiveWindow.computeDecorAvoidWidthVp(0, 0, true)).assertEqual(0);
+      expect(ImmersiveWindow.computeDecorAvoidWidthVp(-10, 80, true)).assertEqual(0);
+      // 顶栏夹紧保护：保底保留 240vp 给标题与操作按钮。
+      expect(ImmersiveWindow.clampHeaderDecorAvoidVp(128, 300)).assertEqual(60);
+      expect(ImmersiveWindow.clampHeaderDecorAvoidVp(128, 200)).assertEqual(0);
+      expect(ImmersiveWindow.clampHeaderDecorAvoidVp(128, 600)).assertEqual(128);
+      expect(ImmersiveWindow.clampHeaderDecorAvoidVp(0, 400)).assertEqual(0);
     });
   });
 }
