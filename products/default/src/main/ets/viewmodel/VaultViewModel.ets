@@ -1282,7 +1282,7 @@ export class VaultViewModel {
       return false;
     }
     const fileName: string = VaultManager.extractUriFileName(trimmed);
-    const baseName: string = fileName.replace(/\.(md|markdown)$/i, '').trim();
+    const baseName: string = SyncFileFilter.stripMarkdownExtension(fileName).trim();
     const document: MdDocument = MarkdownParser.parse(content);
     const title: string = document.title.length > 0 ? document.title :
       (baseName.length > 0 ? baseName : fileName);
@@ -1296,7 +1296,7 @@ export class VaultViewModel {
     if (!this.isExternalMode || manager === null || this.currentVault.rootPath.length === 0) {
       return '';
     }
-    const baseRaw: string = this.externalFileName.replace(/\.(md|markdown)$/i, '').trim();
+    const baseRaw: string = SyncFileFilter.stripMarkdownExtension(this.externalFileName).trim();
     let safeTitle: string = baseRaw.replace(/[\\/:*?"<>|#\[\]]/g, '').trim();
     if (safeTitle.length === 0) {
       safeTitle = '外部笔记';

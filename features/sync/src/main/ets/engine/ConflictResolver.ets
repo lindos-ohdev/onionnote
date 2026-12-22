@@ -1,5 +1,5 @@
 import { fileIo, hash } from '@kit.CoreFileKit';
-import { VaultInfo } from '@ohos/domain';
+import { SyncPathGuard, VaultInfo } from '@ohos/domain';
 import { Logger } from '@ohos/common';
 
 const LOG: Logger = new Logger('OnionNoteConflict');
@@ -102,7 +102,7 @@ export class ConflictResolver {
     const suffix: string = `_${name}`;
     const names: string[] = fileIo.listFileSync(folder);
     for (const item of names) {
-      if (item.startsWith('.') || !item.endsWith(suffix)) {
+      if (SyncPathGuard.isHiddenName(item) || !item.endsWith(suffix)) {
         continue;
       }
       const abs: string = `${folder}/${item}`;
@@ -122,7 +122,7 @@ export class ConflictResolver {
     const suffix: string = `_${name}`;
     const names: string[] = fileIo.listFileSync(folder);
     for (const item of names) {
-      if (item.startsWith('.') || !item.endsWith(suffix)) {
+      if (SyncPathGuard.isHiddenName(item) || !item.endsWith(suffix)) {
         continue;
       }
       const abs: string = `${folder}/${item}`;

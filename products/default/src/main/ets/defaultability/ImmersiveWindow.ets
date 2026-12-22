@@ -40,6 +40,13 @@ export class ImmersiveWindow {
   }
 
   /**
+   * 宽屏桌面端是否由顶栏「编辑」胶囊承载主编辑入口（与右下角 Edit FAB 严格互斥，避免双显或全隐）。
+   */
+  static useHeaderEditPill(isWide: boolean, isTargetDevice: boolean, decorAvoidWidthVp: number): boolean {
+    return isWide && isTargetDevice && decorAvoidWidthVp > 0;
+  }
+
+  /**
    * 计算 2in1 右上角三键区避让宽度（vp）。
    * 仅目标设备（2in1）生效；非装饰窗口或非右上角矩形（如平板居中多窗胶囊）返回 0。
    */

@@ -3,6 +3,9 @@
  * 避免把仓库中的任意归档/临时/数据库文件（zip、tmp、sqlite 等）推送到远端。
  */
 export class SyncFileFilter {
+  /** Markdown 笔记扩展名（小写，不含点；判定与剥离共用单一事实源）。 */
+  private static readonly MARKDOWN_EXTENSIONS: string[] = ['md', 'markdown'];
+
   /** 图片扩展名（小写，用于在 UI 走图片内联预览与全屏缩放）。 */
   private static readonly IMAGE_EXTENSIONS: string[] =
     ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'ico', 'heic', 'avif'];
@@ -18,7 +21,24 @@ export class SyncFileFilter {
   /** 是否为 Markdown 笔记文件。 */
   public static isMarkdown(fileName: string): boolean {
     const lower: string = fileName.toLowerCase();
-    return lower.endsWith('.md') || lower.endsWith('.markdown');
+    for (const ext of SyncFileFilter.MARKDOWN_EXTENSIONS) {
+      if (lower.endsWith(`.${ext}`)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** 若文件名以受支持的 Markdown 扩展名（.md/.markdown）结尾则剥离之，否则原样保留（不误截 v1.2 等目录或版本号）。 */
+  public static stripMarkdownExtension(fileName: string): string {
+    const lower: string = fileName.toLowerCase();
+    for (const ext of SyncFileFilter.MARKDOWN_EXTENSIONS) {
+      const suffix: string = `.${ext}`;
+      if (lower.endsWith(suffix)) {
+        return fileName.substring(0, fileName.length - suffix.length);
+      }
+    }
+    return fileName;
   }
 
   /** 是否为支持内联预览的图片附件。 */
@@ -56,12 +76,19 @@ export class SyncFileFilter {
  * 与非同步扩展名进入上传、覆盖、移动或删除队列，同时支持可选的 .onionnoteignore 规则。
  */
 export class SyncPathGuard {
+  /** 远端与本地软删除回收站目录名（单一事实源）。 */
+  public static readonly TRASH_DIR: string = '.trash';
   /** 与点目录同等受保护的特殊目录名（小写比较）。 */
   private static readonly PROTECTED_DIRS: string[] = ['conflicts', 'node_modules'];
 
+  /** 是否为点开头的隐藏文件或目录名。 */
+  public static isHiddenName(name: string): boolean {
+    return name.startsWith('.');
+  }
+
   /** 单个目录段是否属于必须忽略/保护的目录名。 */
   public static isIgnoredDirName(name: string): boolean {
-    if (name.length === 0 || name === '.' || name === '..' || name.startsWith('.')) {
+    if (name.length === 0 || name === '.' || name === '..' || SyncPathGuard.isHiddenName(name)) {
       return true;
     }
     return SyncPathGuard.PROTECTED_DIRS.includes(name.toLowerCase());
@@ -89,7 +116,7 @@ export class SyncPathGuard {
 
   /** 校验远端回收站目标路径（必须位于 .trash/ 下且无路径穿越）。 */
   public static isValidTrashPath(relativePath: string): boolean {
-    if (!relativePath.startsWith('.trash/') || relativePath.endsWith('/') ||
+    if (!relativePath.startsWith(`${SyncPathGuard.TRASH_DIR}/`) || relativePath.endsWith('/') ||
       relativePath.includes('\\')) {
       return false;
     }

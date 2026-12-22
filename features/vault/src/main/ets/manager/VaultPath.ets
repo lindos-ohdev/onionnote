@@ -54,6 +54,24 @@ export class VaultPath {
   /** 默认日记根目录名。 */
   public static readonly DAILY_ROOT_DIR: string = '日记';
 
+  /**
+   * 判断笔记相对路径是否属于日记文件：
+   * 命中当前配置的日记目录、历史默认 `日记/` 目录，或文件名符合 `YYYY-MM-DD` 前缀。
+   */
+  public static isDailyNotePath(path: string, dailyFolder: string = VaultPath.DAILY_ROOT_DIR): boolean {
+    const normalized: string = VaultPath.normalize(path);
+    const cleanCfg: string = VaultPath.cleanDailyFolder(dailyFolder);
+    if (cleanCfg.length > 0 && normalized.startsWith(`${cleanCfg}/`)) {
+      return true;
+    }
+    if (normalized.startsWith(`${VaultPath.DAILY_ROOT_DIR}/`)) {
+      return true;
+    }
+    const base: string = VaultPath.basename(normalized);
+    return base.length >= 10 && base.charAt(4) === '-' && base.charAt(7) === '-' &&
+      /^\d{4}-\d{2}-\d{2}/.test(base);
+  }
+
   /** 规范化日记根目录（去掉首尾斜杠；空串代表仓库根目录）。 */
   private static cleanDailyFolder(folder: string): string {
     let clean: string = VaultPath.normalize(folder.trim());

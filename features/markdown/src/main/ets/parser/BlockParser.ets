@@ -561,8 +561,8 @@ export class BlockParser {
     return /^(-\s*){3,}$/.test(trimmed) || /^(\*\s*){3,}$/.test(trimmed) || /^(_\s*){3,}$/.test(trimmed);
   }
 
-  /** 列表项标记与内容统一匹配（与 CommonMark / 编辑器对齐，避免 isListItem 与 parseList 正则分裂）。 */
-  private static matchListMarker(trimmed: string): RegExpExecArray | null {
+  /** 列表项标记与内容统一匹配（与 CommonMark / 编辑器对齐，单一事实源）。 */
+  public static matchListMarker(trimmed: string): RegExpExecArray | null {
     return /^([-*+]|\d+[.)])(?:[ \t](.*))?$/.exec(trimmed);
   }
 

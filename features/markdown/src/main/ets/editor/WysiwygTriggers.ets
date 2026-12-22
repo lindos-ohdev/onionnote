@@ -1,4 +1,5 @@
 import { WysiwygBlockKind, WysiwygSpanKind } from './WysiwygModel';
+import { TagRules } from '../parser/TagRules';
 
 /** 水平分隔线渲染尺寸（防窄屏或大字号折行）。 */
 export class HrLineMetrics {
@@ -358,7 +359,7 @@ export class WysiwygTriggers {
       return null;
     }
     const body: string = match[2];
-    if (/^\d+$/.test(body) || /^[0-9A-Fa-f]{3}([0-9A-Fa-f]{3}|[0-9A-Fa-f]{5})?$/.test(body)) {
+    if (!TagRules.isTagBody(body)) {
       return null;
     }
     const fullTag: string = match[1];

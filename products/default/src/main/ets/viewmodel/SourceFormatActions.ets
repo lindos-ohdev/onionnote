@@ -1,3 +1,5 @@
+import { BlockParser } from '@ohos/markdown';
+
 /**
  * 源码模式工具栏格式动作的纯函数实现。
  *
@@ -126,7 +128,7 @@ export class SourceFormatActions {
     const firstLineEnd: number = firstLineEndRaw < 0 ? text.length : firstLineEndRaw;
     const isSingleLine: boolean = lastLineEnd === firstLineEnd;
     const firstLineText: string = text.substring(firstLineStart, firstLineEnd);
-    const isListLine: boolean = /^[ \t]*([-*+]|\d+[.)])(?:[ \t]|$)/.test(firstLineText);
+    const isListLine: boolean = BlockParser.matchListMarker(firstLineText.replace(/^[ \t]+/, '')) !== null;
     if (delta > 0 && isSingleLine && s === e && s > firstLineStart && !isListLine) {
       const midEdit: SourceTextEdit = {
         text: text.substring(0, s) + '  ' + text.substring(s),

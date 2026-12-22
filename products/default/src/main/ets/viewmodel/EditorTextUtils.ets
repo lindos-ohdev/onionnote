@@ -1,3 +1,5 @@
+import { SyncFileFilter } from '@ohos/domain';
+
 /**
  * 编辑器纯函数工具：列表续行与 wiki 链接补全。
  *
@@ -268,9 +270,9 @@ export class EditorTextUtils {
   }
 }
 
-/** 从相对路径提取展示标题（笔记去掉 .md 扩展名，目录取最后一段）。 */
+/** 从相对路径提取展示标题（笔记去掉受支持的 Markdown 扩展名，目录/无扩展名保留原样）。 */
 export function noteTitleFromPath(path: string): string {
   const slash: number = path.lastIndexOf('/');
   const base: string = slash >= 0 ? path.substring(slash + 1) : path;
-  return base.toLowerCase().endsWith('.md') ? base.substring(0, base.length - 3) : base;
+  return SyncFileFilter.stripMarkdownExtension(base);
 }
