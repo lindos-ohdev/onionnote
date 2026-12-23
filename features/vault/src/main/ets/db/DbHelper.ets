@@ -14,13 +14,14 @@ export class DbHelper {
   private static ftsReady: boolean = false;
   /** 标签语义升级（v7）后待执行的一次性全量重索引标记 */
   private static pendingFullReindex: boolean = false;
-  private static readonly CURRENT_VERSION: number = 8;
+  private static readonly CURRENT_VERSION: number = 9;
   private static readonly APP_STATE_DDL: string =
     'CREATE TABLE IF NOT EXISTS app_state (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)';
 
   private static readonly SCHEMA_V1: string[] = [
     'CREATE TABLE IF NOT EXISTS vault (' +
     'id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, root TEXT NOT NULL,' +
+    "location_type TEXT DEFAULT 'sandbox', root_uri TEXT DEFAULT ''," +
     'created_at INTEGER, updated_at INTEGER)',
     'CREATE TABLE IF NOT EXISTS note (' +
     'id INTEGER PRIMARY KEY AUTOINCREMENT, vault_id INTEGER NOT NULL, path TEXT NOT NULL,' +
@@ -148,6 +149,22 @@ export class DbHelper {
       }
       DbHelper.pendingFullReindex = true;
       LOG.info('tag semantics upgraded, full reindex pending (v7)');
+    }
+    if (version >= 1 && version < 9) {
+      // v8/v9：vault 增加用户自选目录支持（location_type 区分 sandbox/userDir，
+      // root_uri 存持久化目录授权 uri）。旧库默认回填 sandbox，行为不变。
+      try {
+        await store.executeSql("ALTER TABLE vault ADD COLUMN location_type TEXT DEFAULT 'sandbox'");
+        LOG.info('vault altered for v9 (location_type column)');
+      } catch (error) {
+        LOG.warn('vault location_type column already exists or alter failed');
+      }
+      try {
+        await store.executeSql("ALTER TABLE vault ADD COLUMN root_uri TEXT DEFAULT ''");
+        LOG.info('vault altered for v9 (root_uri column)');
+      } catch (error) {
+        LOG.warn('vault root_uri column already exists or alter failed');
+      }
     }
     // FTS 可用性探测必须每次启动执行：早于本修复的版本在 schema 已是最新时
     // 提前返回，导致 ftsReady 恒为 false，全文搜索静默退化为 LIKE（只查标题）。

@@ -42,11 +42,11 @@
   - [x] 1.1 SelectionUtil 增 `selectAll`；SearchResultHeader 增「全选 / 移动」；DialogHost MOVE 支持批量；DesignIndex 列表 & 搜索页接线
   - [ ] 1.2 RepoFs 接口 + SandboxRepoFs，收口 features/vault 文件 IO（逐文件 build）—进行中：VaultManager 已全量收口（buildTree/scanVault/refreshNote/relocate/trash/restore/emptyTrash/listTrash/listVaultFiles/importImageBuffer/importAttachment/listTemplates/createTemplate/installPresetTemplates 均走 RepoFs；import/export/backup/restore 保留沙箱绝对路径、userDir 待 UI 门禁）
   - [x] 1.3 RepoFs 收口 features/sync（SyncEngine / WebDavProvider / ConflictResolver）
-  - [ ] 2.1 VaultInfo 增 locationType/rootUri，VaultDao 迁移，PublicVaultCreator 增 CUSTOM 选目录 + persist/activate/revoke
+  - [~] 2.1 VaultInfo 增 locationType/rootUri，VaultDao 迁移，PublicVaultCreator 增 CUSTOM 选目录 + persist/activate/revoke ——进行中：VaultInfo 字段 + DbHelper v9 迁移（vault 增 location_type/root_uri，旧库回填 sandbox）+ VaultDao insert/list 读写新列 已完成并通过 build；**待办**：①VaultManager 增 uri 建库/纳管 API + listVaults/listMissingVaults 改用 `repo.rootAvailable()` 兼容 userDir；②PublicVaultCreator CUSTOM 流程（DocumentViewPicker FOLDER→fileshare.persistPermission→建库；启动 activatePermission；删/换 revoke）；③UI 第三个位置选项——**DesignIndex 已满载 4755/4756 棘轮，必须抽子组件承载，禁止直接内联**；均需 2in1/平板真机验证 picker。
   - [ ] 2.2 UriRepoFs 实现 + 索引重建 + 仓库不可用降级 + 健康检查
   - [ ] 构建 + 单测 + 三端/真机冒烟 + DEVELOPMENT.md 补记
 - 风险与回滚：RepoFs 收口是高风险重构，逐文件替换每步 `devecocli build` 验证；`renameSync` 原子写入语义须在接口保留，uri 不支持时降级 copy+delete 并记录。回滚点 = 本次开工前 HEAD `c0e3794`。
-- 最新进度：2026-12-22 二期 1.3 完成 + 棘轮修复——SyncEngine/ConflictResolver 仓库文件访问全量收口到 RepoFs（collectFiles 改吃 `repo.list` 的 `FsMeta`、push/pull/冲突/基线 stat+hash 均走 `repo.stat/locate/readText/writeBytes/utimes/mkdir`；pull 落盘改为「下载到 cacheDir 临时文件→readFileBytes→repo.writeBytes→repo.utimes 回写远端 mtime」，去掉临时文件 rename 到仓库的跨 uri 假设；syncBookmarks 对 userDir 仓库暂跳过；persistPartialCheckpoint 补 repo 声明）。RepoFs.utimes 由不存在的 `utimesSync` 修正为 `fileIo.utimes(path,mtime)`。为压住棘轮：新增 `SyncTempFile`（readFileBytes/removeSafe）与 `SyncErrorPolicy`（isFatalSyncError）两子文件供 SyncEngine/ConflictResolver 共用，SyncEngine 1448→1527 行（≤1531 基线）；DesignIndex 多选逻辑抽 `MultiSelectActions`（路径收集/全选切换）+ `BatchMoveDialog`（批量移动 openCustomDialog 封装），4802→4755 行（≤4756 基线），并删除孤儿串 `search_selected_count`（三 locale 同步）。`devecocli build` BUILD SUCCESSFUL；`audit-guard` FAIL=0（仅剩 large-file 信息 WARN）。下一步：2.1 VaultInfo/VaultDao 持久化 locationType/rootUri + PublicVaultCreator 选目录授权链。
+- 最新进度：2026-12-22 二期 1.3 完成并提交（两提交：multiselect / repo-fs）。续作 2.1 数据层：VaultInfo 增 locationType/rootUri；DbHelper CURRENT_VERSION 8→9，vault 表增 location_type/root_uri（旧库 ALTER 回填 sandbox/''）；VaultDao insert/list 读写新列；build SUCCESSFUL。**待办（需真机）**：uri 建库 API + CUSTOM picker/权限链 + UI 选项（DesignIndex 满载棘轮须抽子组件）。
 
 ### [2026-12-21] v1.6.6 小版本发布（GitHub Release 未签名 hap + AGC 发布签名 .app）
 - 状态：已完成

@@ -11,6 +11,8 @@ export class VaultDao {
     const values: relationalStore.ValuesBucket = {
       'name': info.name,
       'root': info.rootPath,
+      'location_type': info.locationType,
+      'root_uri': info.rootUri,
       'created_at': info.createdAt,
       'updated_at': info.updatedAt
     };
@@ -21,7 +23,7 @@ export class VaultDao {
   public static async list(context: common.Context): Promise<VaultInfo[]> {
     const store = await DbHelper.getStore();
     const result = await store.querySql(
-      'SELECT id, name, root, created_at, updated_at FROM vault ORDER BY created_at ASC');
+      'SELECT id, name, root, location_type, root_uri, created_at, updated_at FROM vault ORDER BY created_at ASC');
     const vaults: VaultInfo[] = [];
     if (result.goToFirstRow()) {
       do {
@@ -29,8 +31,10 @@ export class VaultDao {
         info.id = result.getLong(0);
         info.name = result.getString(1);
         info.rootPath = result.getString(2);
-        info.createdAt = result.getLong(3);
-        info.updatedAt = result.getLong(4);
+        info.locationType = result.getString(3);
+        info.rootUri = result.getString(4);
+        info.createdAt = result.getLong(5);
+        info.updatedAt = result.getLong(6);
         vaults.push(info);
       } while (result.goToNextRow());
     }
