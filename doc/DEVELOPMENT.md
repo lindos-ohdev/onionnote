@@ -18,6 +18,14 @@
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
 
+## 近期变更（2026-12-23，RepoFs 全量收口 + 用户自选目录（一期多选/二期 RepoFs））
+
+- **数据层**：`DbHelper` v8→v9，`vault` 表新增 `location_type`/`root_uri`（旧库 `ALTER` 回填 `sandbox`/空串，行为不变）；`VaultDao.insert/list` 读写新列。`VaultInfo` 复用既有 `locationType`/`rootUri`。
+- **rootPath 消费点全量收口 RepoFs（二期 2.2）**：`BookmarkStorage`（read/readObsidianFallback 同步、write 改 async）、`TemplateStorage`（resolve 同步、write async）、`FileHistory`（snapshot/list/read/rollback/remove 全走 RepoFs 文本读写）签名改吃 `VaultInfo` 内部按 `locationType/rootUri` 构造 RepoFs；`SyncViewModel` 冲突 diff/keepLocal/useRemote 由 `${rootPath}/...` 绝对路径 fileIo 改为 `repo.exists/readText/writeText/copy/remove`；`VaultManager.listVaults/listMissingVaults` 改用 `repo.rootAvailable()`；`exportVault` 对空 `rootPath`（userDir）显式抛错降级。
+- **用户自选目录创建（二期 2.3）**：`VaultManager.createVaultFromFolderUri/attachVaultFromFolderUri`（`rootPath=''`、`rootUri=picked uri`、`locationType='userDir'`，即目录为仓库根，立即 `scanVault`）；`PublicVaultCreator` 增 `CUSTOM=2`、`isCustomSupported`、`pickFolder`（`DocumentViewPicker` + `DocumentSelectMode.FOLDER`）、`persistPermission/activatePermission/revokePermission`（`fileShare`）、`createCustom`、启动 `ensureStoredVaultAccess`（激活持久化 uri + Documents 兜底）；`create()` 的 `kind` 参数改 number 避免 `as`。
+- **UI/权限/文案**：`module.json5` 声明 `ohos.permission.FILE_ACCESS_PERSIST`；`DialogHost` 增「自选目录」chip（`isCustomSupported` 门控）；`DesignIndex` 建库分支由 `===DOCUMENTS` 泛化为 `!==SANDBOX` 传 `request.location`（净减 1 行，4754/4756 棘轮内）；三 locale 增 `vault_location_custom`。
+- **验证**：`devecocli build` BUILD SUCCESSFUL；`audit-guard` FAIL=0；2in1 5555 装机启动、旧库 v9 迁移、首页渲染正常、收藏经 RepoFs 读取（收藏 5）无崩溃。**待办**：系统 picker 的 CUSTOM 端到端与三端布局冒烟需手动真机验证；userDir 仓库 ZIP 导出/备份暂不支持（已降级）。
+
 ## 近期变更（2026-12-23，修复 WysiwygEditorEngine 同步重入栈溢出崩溃）
 
 - **根因（nova 12 Pro v1.6.7 两份 `jscrash` 日志，同 Fingerprint `da207526...11e0`，15s 内连续复现两次）**：`RichEditor` native 层（`libarkui_richeditor.z.so`）会在 `deleteSpans` / `addTextSpan` 内部**同步重入**回调 `onSelectionChange` / `onDidChange`。在 `applyInlineTrigger` 调用 `addTextSpan(trig.text, ...)` 瞬间，尾部字符 `trailingChar` 尚未插入且 `prevPlainText` 仍为改写前旧值，`handleDidChange` 拼出的 `newText !== expectedProgrammaticText`，于是清空护盾并继续执行 `tryLiveMarkdownTriggers`。同时 `#tag `（标签 + 空格）经 `matchTrailingTag` 替换后纯文本仍为 `#tag `（幂等文本不动点），导致 100% 必现的 `addTextSpan → onDidChange → handleDidChange → tryLiveMarkdownTriggers → applyInlineTrigger` 无限同步递归与 `RangeError: Stack overflow!`（栈顶恰好爆在 `dispatchCompletion → updateWysiwygCompletion` 的 `stateMgmt` 代理读取处）。

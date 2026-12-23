@@ -461,6 +461,10 @@
       "value": "文档"
     },
     {
+      "name": "vault_location_custom",
+      "value": "自选目录"
+    },
+    {
       "name": "vault_location_desc",
       "value": "存到文档目录后，可用文件管理器、Git 或其他编辑器直接访问"
     },

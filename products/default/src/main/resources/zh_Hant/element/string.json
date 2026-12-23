@@ -461,6 +461,10 @@
       "value": "文件"
     },
     {
+      "name": "vault_location_custom",
+      "value": "自選目錄"
+    },
+    {
       "name": "vault_location_desc",
       "value": "存到文件目錄後，可用檔案管理員、Git 或其他編輯器直接存取"
     },

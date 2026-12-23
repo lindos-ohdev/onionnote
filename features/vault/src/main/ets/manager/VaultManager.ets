@@ -53,7 +53,7 @@ export class VaultManager {
     const vaults: VaultInfo[] = await VaultDao.list(this.context);
     const valid: VaultInfo[] = [];
     for (const vault of vaults) {
-      if (fileIo.accessSync(vault.rootPath)) {
+      if (this.repo(vault).rootAvailable()) {
         valid.push(vault);
       }
     }
@@ -81,7 +81,7 @@ export class VaultManager {
     const vaults: VaultInfo[] = await VaultDao.list(this.context);
     const missing: VaultInfo[] = [];
     for (const vault of vaults) {
-      if (!fileIo.accessSync(vault.rootPath)) {
+      if (!this.repo(vault).rootAvailable()) {
         missing.push(vault);
       }
     }
@@ -131,6 +131,38 @@ export class VaultManager {
     return info;
   }
 
+  /** 纳管用户自选目录（DocumentViewPicker FOLDER 返回的 uri）为仓库：该目录即仓库根。 */
+  public async attachVaultFromFolderUri(name: string, folderUri: string): Promise<VaultInfo> {
+    return this.adoptFolderUriVault(name, folderUri);
+  }
+
+  /** 以用户自选目录 uri 新建仓库：目录即仓库根（可能已有笔记，立即建立索引）。 */
+  public async createVaultFromFolderUri(name: string, folderUri: string): Promise<VaultInfo> {
+    return this.adoptFolderUriVault(name, folderUri);
+  }
+
+  private async adoptFolderUriVault(name: string, folderUri: string): Promise<VaultInfo> {
+    if (folderUri.length === 0) {
+      throw new Error('vault folder uri is empty');
+    }
+    const now: number = Date.now();
+    const safeName: string = VaultPath.sanitizeName(name);
+    const info: VaultInfo = new VaultInfo();
+    info.name = safeName.length > 0 ? safeName : 'Vault';
+    info.rootPath = '';
+    info.rootUri = folderUri;
+    info.locationType = 'userDir';
+    info.createdAt = now;
+    info.updatedAt = now;
+    if (!this.repo(info).rootAvailable()) {
+      throw new Error(`vault folder uri not accessible: ${folderUri}`);
+    }
+    info.id = await VaultDao.insert(this.context, info);
+    await this.scanVault(info);
+    LOG.info(`adopted user-dir vault ${info.name}`);
+    return info;
+  }
+
   /** 创建预填示例笔记的仓库（引导页首次新建仓库时调用）。 */
   public async createDemoVault(name: string): Promise<VaultInfo> {
     const vault: VaultInfo = await this.createVault(name.length > 0 ? name : '示例仓库');
@@ -176,8 +208,11 @@ export class VaultManager {
     }
   }
 
-  /** 导出仓库为 zip。 */
+  /** 导出仓库为 zip（仅沙箱/公共目录绝对路径仓库；用户自选目录 uri 暂不支持打包）。 */
   public async exportVault(vault: VaultInfo, uri: string): Promise<void> {
+    if (vault.rootPath.length === 0) {
+      throw new Error('export unsupported for user directory vault');
+    }
     await ZipTransfer.exportZip(this.context, vault.rootPath, uri);
   }
 
@@ -695,7 +730,7 @@ export class VaultManager {
     const repo: RepoFs = this.repo(vault);
     const effectiveFolder: string = folder !== undefined && folder.trim().length > 0
       ? TemplateStorage.sanitizeFolder(folder)
-      : TemplateStorage.resolve(vault.rootPath).folder;
+      : TemplateStorage.resolve(vault).folder;
     const meta = repo.stat(effectiveFolder);
     if (meta === null || !meta.isDir) {
       return [];
@@ -726,7 +761,7 @@ export class VaultManager {
     }
     const effectiveFolder: string = folder !== undefined && folder.trim().length > 0
       ? TemplateStorage.sanitizeFolder(folder)
-      : TemplateStorage.resolve(vault.rootPath).folder;
+      : TemplateStorage.resolve(vault).folder;
     const relPath: string = `${effectiveFolder}/${cleaned}.md`;
     if (repo.exists(relPath)) {
       return '';
@@ -741,7 +776,7 @@ export class VaultManager {
     const repo: RepoFs = this.repo(vault);
     const effectiveFolder: string = folder !== undefined && folder.trim().length > 0
       ? TemplateStorage.sanitizeFolder(folder)
-      : TemplateStorage.resolve(vault.rootPath).folder;
+      : TemplateStorage.resolve(vault).folder;
     if (!repo.exists(effectiveFolder)) {
       repo.mkdir(effectiveFolder, true);
     }

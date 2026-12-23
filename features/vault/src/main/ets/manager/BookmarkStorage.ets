@@ -1,7 +1,6 @@
-import { fileIo } from '@kit.CoreFileKit';
-import { BookmarkCodec, BookmarkDocument } from '@ohos/domain';
+import { BookmarkCodec, BookmarkDocument, VaultInfo } from '@ohos/domain';
 import { Logger } from '@ohos/common';
-import { VaultPath } from './VaultPath';
+import { RepoFs, RepoFsFactory } from './RepoFs';
 
 const LOG: Logger = new Logger('OnionNoteBookmarks');
 
@@ -10,39 +9,44 @@ const LOG: Logger = new Logger('OnionNoteBookmarks');
  *
  * 位于仓库目录内，天然随 ZIP 导出/导入与本地快照备份/恢复流转；
  * 目录名以 `.` 开头，天然被文件树与笔记索引忽略；
- * 写盘采用同线程 `.tmp` → fsync → rename 原子替换契约。
+ * 落盘统一走 RepoFs（沙箱绝对路径 / 用户自选目录 uri），原子写入由实现保证。
  */
 export class BookmarkStorage {
-  /** 读取仓库内 `.onionnote/bookmarks.json`；文件不存在时返回 null。 */
-  public static read(vaultRoot: string): BookmarkDocument | null {
-    if (vaultRoot.length === 0) {
+  private static repoOf(vault: VaultInfo): RepoFs | null {
+    if (vault.rootPath.length === 0 && vault.rootUri.length === 0) {
       return null;
     }
-    const target: string = VaultPath.absolute(vaultRoot, BookmarkCodec.RELATIVE_PATH);
+    return RepoFsFactory.forVault(vault.rootPath, vault.locationType, vault.rootUri);
+  }
+
+  /** 读取仓库内 `.onionnote/bookmarks.json`；文件不存在时返回 null。 */
+  public static read(vault: VaultInfo): BookmarkDocument | null {
+    const repo: RepoFs | null = BookmarkStorage.repoOf(vault);
+    if (repo === null) {
+      return null;
+    }
     try {
-      if (!fileIo.accessSync(target)) {
+      if (!repo.exists(BookmarkCodec.RELATIVE_PATH)) {
         return null;
       }
-      const raw: string = fileIo.readTextSync(target);
-      return BookmarkCodec.parse(raw);
+      return BookmarkCodec.parse(repo.readText(BookmarkCodec.RELATIVE_PATH));
     } catch (error) {
-      LOG.warn(`read bookmarks file failed: ${target}`);
+      LOG.warn(`read bookmarks file failed: ${BookmarkCodec.RELATIVE_PATH}`);
       return null;
     }
   }
 
   /** 只读兼容读取 Obsidian 仓库的 `.obsidian/bookmarks.json`；不存在或无有效条目返回 null。 */
-  public static readObsidianFallback(vaultRoot: string): BookmarkDocument | null {
-    if (vaultRoot.length === 0) {
+  public static readObsidianFallback(vault: VaultInfo): BookmarkDocument | null {
+    const repo: RepoFs | null = BookmarkStorage.repoOf(vault);
+    if (repo === null) {
       return null;
     }
-    const target: string = VaultPath.absolute(vaultRoot, BookmarkCodec.OBSIDIAN_RELATIVE_PATH);
     try {
-      if (!fileIo.accessSync(target)) {
+      if (!repo.exists(BookmarkCodec.OBSIDIAN_RELATIVE_PATH)) {
         return null;
       }
-      const raw: string = fileIo.readTextSync(target);
-      const parsed: BookmarkDocument = BookmarkCodec.parseObsidian(raw);
+      const parsed: BookmarkDocument = BookmarkCodec.parseObsidian(repo.readText(BookmarkCodec.OBSIDIAN_RELATIVE_PATH));
       return parsed.items.length > 0 ? parsed : null;
     } catch (error) {
       LOG.warn('read obsidian bookmarks fallback failed');
@@ -51,37 +55,16 @@ export class BookmarkStorage {
   }
 
   /** 原子写入 `<vaultRoot>/.onionnote/bookmarks.json`。 */
-  public static write(vaultRoot: string, doc: BookmarkDocument): boolean {
-    if (vaultRoot.length === 0) {
+  public static async write(vault: VaultInfo, doc: BookmarkDocument): Promise<boolean> {
+    const repo: RepoFs | null = BookmarkStorage.repoOf(vault);
+    if (repo === null) {
       return false;
     }
-    const target: string = VaultPath.absolute(vaultRoot, BookmarkCodec.RELATIVE_PATH);
-    const dir: string = VaultPath.dirname(target);
-    const tempPath: string = `${target}.tmp`;
     try {
-      if (dir.length > 0 && !fileIo.accessSync(dir)) {
-        fileIo.mkdirSync(dir, true);
-      }
-      const payload: string = BookmarkCodec.serialize(doc);
-      const file = fileIo.openSync(tempPath,
-        fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
-      try {
-        fileIo.writeSync(file.fd, payload);
-        fileIo.fsyncSync(file.fd);
-      } finally {
-        fileIo.closeSync(file);
-      }
-      fileIo.renameSync(tempPath, target);
+      await repo.writeText(BookmarkCodec.RELATIVE_PATH, BookmarkCodec.serialize(doc));
       return true;
     } catch (error) {
-      try {
-        if (fileIo.accessSync(tempPath)) {
-          fileIo.unlinkSync(tempPath);
-        }
-      } catch (_ignored) {
-        // 清理临时文件失败不影响外层告警
-      }
-      LOG.warn(`write bookmarks file failed: ${target}`);
+      LOG.warn(`write bookmarks file failed: ${BookmarkCodec.RELATIVE_PATH}`);
       return false;
     }
   }

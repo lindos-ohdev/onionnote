@@ -297,13 +297,11 @@ export class SyncEngine {
    * 仅在安全闸门通过且无致命传输错误时执行；失败只记 warn 不阻断笔记同步。
    */
   private async syncBookmarks(provider: SyncProvider, vault: VaultInfo): Promise<void> {
-    if (vault.rootPath.length === 0 || vault.locationType === 'userDir') {
-      // 收藏元数据目前仅沙箱仓库双向同步（BookmarkStorage 走 fileIo 绝对路径）；
-      // userDir 仓库暂不同步收藏，避免 uri 落盘失败。
+    if (vault.rootPath.length === 0 && vault.rootUri.length === 0) {
       return;
     }
     try {
-      const localStored: BookmarkDocument | null = BookmarkStorage.read(vault.rootPath);
+      const localStored: BookmarkDocument | null = BookmarkStorage.read(vault);
       const localDoc: BookmarkDocument = localStored !== null ? localStored : new BookmarkDocument();
       const remoteRaw: string | null = await provider.readRemoteMetadata(BookmarkCodec.RELATIVE_PATH);
       const remoteDoc: BookmarkDocument = remoteRaw !== null
@@ -317,7 +315,7 @@ export class SyncEngine {
       const shouldWriteRemote: boolean = mergeResult.remoteChanged ||
         (remoteRaw === null && mergeResult.merged.items.length > 0);
       if (shouldWriteLocal) {
-        if (BookmarkStorage.write(vault.rootPath, mergeResult.merged)) {
+        if (await BookmarkStorage.write(vault, mergeResult.merged)) {
           this.status.bookmarksUpdated = true;
           LOG.info(`sync bookmarks updated locally (${BookmarkCodec.activePaths(mergeResult.merged).length} active)`);
         }

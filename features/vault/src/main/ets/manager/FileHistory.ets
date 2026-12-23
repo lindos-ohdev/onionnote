@@ -1,9 +1,8 @@
-import { fileIo } from '@kit.CoreFileKit';
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { VaultInfo } from '@ohos/domain';
 import { Logger } from '@ohos/common';
-import { VaultPath } from './VaultPath';
+import { FsMeta, RepoFs, RepoFsFactory } from './RepoFs';
 
 const LOG: Logger = new Logger('OnionNoteHistory');
 
@@ -29,12 +28,20 @@ export class DiffLine {
  * 本地文件历史：保存与同步覆盖前保留最近 N 份快照，支持对比与一键回滚。
  *
  * 快照目录为仓库根下的 .history（以 '.' 开头，不会出现在文件树、索引与同步中）。
+ * 全部读写走 RepoFs，兼容沙箱绝对路径与用户自选目录 uri。
  */
 export class FileHistory {
   /** 快照目录名。 */
   public static readonly DIR: string = '.history';
   /** 每篇笔记保留的快照数量上限。 */
   public static readonly MAX_SNAPSHOTS: number = 20;
+
+  private static repoOf(vault: VaultInfo): RepoFs | null {
+    if (vault.rootPath.length === 0 && vault.rootUri.length === 0) {
+      return null;
+    }
+    return RepoFsFactory.forVault(vault.rootPath, vault.locationType, vault.rootUri);
+  }
 
   /**
    * 为笔记保存一份快照（覆盖前的旧内容）。
@@ -45,34 +52,20 @@ export class FileHistory {
    */
   public static async snapshot(context: common.Context, vault: VaultInfo,
     relativePath: string): Promise<void> {
+    const repo: RepoFs | null = FileHistory.repoOf(vault);
+    if (repo === null) {
+      return;
+    }
     try {
-      const absolute: string = VaultPath.absolute(vault.rootPath, relativePath);
-      if (!fileIo.accessSync(absolute)) {
+      const meta: FsMeta | null = repo.stat(relativePath);
+      if (meta === null || meta.size === 0) {
         return;
       }
-      const stat = fileIo.statSync(absolute);
-      if (stat.size === 0) {
-        return;
-      }
-      const dir: string = VaultPath.absolute(vault.rootPath, FileHistory.DIR);
-      if (!fileIo.accessSync(dir)) {
-        fileIo.mkdirSync(dir, true);
-      }
+      const content: string = repo.readText(relativePath);
       const encoded: string = FileHistory.encodePath(relativePath);
-      const name: string = `${encoded}.${FileHistory.nextStamp(dir, encoded)}.md`;
-      const source = fileIo.openSync(absolute, fileIo.OpenMode.READ_ONLY);
-      let target: fileIo.File | undefined = undefined;
-      try {
-        target = fileIo.openSync(`${dir}/${name}`,
-          fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
-        fileIo.copyFileSync(source.fd, target.fd);
-      } finally {
-        fileIo.closeSync(source);
-        if (target !== undefined) {
-          fileIo.closeSync(target);
-        }
-      }
-      FileHistory.prune(dir, relativePath);
+      const name: string = `${encoded}.${FileHistory.nextStamp(repo, encoded)}.md`;
+      await repo.writeText(`${FileHistory.DIR}/${name}`, content);
+      FileHistory.prune(repo, relativePath);
     } catch (error) {
       const err = error as BusinessError;
       LOG.warn(`snapshot failed, code=${err.code}, message=${err.message}`);
@@ -85,14 +78,15 @@ export class FileHistory {
    */
   public static async list(vault: VaultInfo, relativePath: string): Promise<HistorySnapshot[]> {
     const items: HistorySnapshot[] = [];
-    const dir: string = VaultPath.absolute(vault.rootPath, FileHistory.DIR);
-    if (!fileIo.accessSync(dir)) {
+    const repo: RepoFs | null = FileHistory.repoOf(vault);
+    if (repo === null) {
       return items;
     }
-    const names: string[] = fileIo.listFileSync(dir);
-    for (const name of names) {
+    const names: FsMeta[] = repo.list(FileHistory.DIR);
+    for (const meta of names) {
+      const name: string = meta.name;
       const prefix: string | null = FileHistory.matchPrefix(name, relativePath);
-      if (prefix === null || !name.endsWith('.md')) {
+      if (prefix === null || meta.isDir || !name.endsWith('.md')) {
         continue;
       }
       const item: HistorySnapshot = new HistorySnapshot();
@@ -111,11 +105,15 @@ export class FileHistory {
    * 读取快照内容。
    */
   public static async read(vault: VaultInfo, relativePath: string, name: string): Promise<string> {
-    const path: string = `${VaultPath.absolute(vault.rootPath, FileHistory.DIR)}/${name}`;
-    if (!fileIo.accessSync(path)) {
+    const repo: RepoFs | null = FileHistory.repoOf(vault);
+    if (repo === null) {
       return '';
     }
-    return fileIo.readTextSync(path);
+    const path: string = `${FileHistory.DIR}/${name}`;
+    if (!repo.exists(path)) {
+      return '';
+    }
+    return repo.readText(path);
   }
 
   /**
@@ -124,50 +122,24 @@ export class FileHistory {
    * （若无更早快照兜底）将被永久丢弃。
    */
   public static async rollback(vault: VaultInfo, relativePath: string, name: string): Promise<boolean> {
+    const repo: RepoFs | null = FileHistory.repoOf(vault);
+    if (repo === null) {
+      return false;
+    }
     const content: string = await FileHistory.read(vault, relativePath, name);
     if (content.length === 0) {
       return false;
     }
-    const absolute: string = VaultPath.absolute(vault.rootPath, relativePath);
-    if (fileIo.accessSync(absolute)) {
-      const dir: string = VaultPath.absolute(vault.rootPath, FileHistory.DIR);
-      if (!fileIo.accessSync(dir)) {
-        fileIo.mkdirSync(dir, true);
-      }
+    if (repo.exists(relativePath)) {
+      const current: string = repo.readText(relativePath);
       const encoded: string = FileHistory.encodePath(relativePath);
-      const currentName: string = `${encoded}.${FileHistory.nextStamp(dir, encoded)}.md`;
-      const source = fileIo.openSync(absolute, fileIo.OpenMode.READ_ONLY);
-      const target = fileIo.openSync(`${dir}/${currentName}`,
-        fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
-      try {
-        fileIo.copyFileSync(source.fd, target.fd);
-      } finally {
-        fileIo.closeSync(source);
-        fileIo.closeSync(target);
-      }
-      FileHistory.prune(dir, relativePath);
+      const currentName: string = `${encoded}.${FileHistory.nextStamp(repo, encoded)}.md`;
+      await repo.writeText(`${FileHistory.DIR}/${currentName}`, current);
+      FileHistory.prune(repo, relativePath);
     }
-    // 原子写回：直接 TRUNC 目标文件在写入中途崩溃会留下截断的半份笔记。
-    // 契约同 VaultManager.writeNote：open→write→fsync→rename 全同步无 await，
-    // 单线程事件循环上固定名 .tmp 无并发窗口，崩溃残留由下次写入自愈。
-    const tempPath: string = `${absolute}.tmp`;
-    const file = fileIo.openSync(tempPath,
-      fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
-    try {
-      fileIo.writeSync(file.fd, content);
-      fileIo.fsyncSync(file.fd);
-    } finally {
-      fileIo.closeSync(file);
-    }
-    try {
-      fileIo.renameSync(tempPath, absolute);
-    } catch (error) {
-      // rename 失败清掉临时文件，避免 .tmp 残留；异常照常上抛由调用方处理。
-      if (fileIo.accessSync(tempPath)) {
-        fileIo.unlinkSync(tempPath);
-      }
-      throw error as Error;
-    }
+    // 原子写回由 RepoFs.writeText（open→write→fsync→rename）保证，
+    // 避免直接 TRUNC 目标文件在写入中途崩溃留下截断的半份笔记。
+    await repo.writeText(relativePath, content);
     return true;
   }
 
@@ -175,9 +147,13 @@ export class FileHistory {
    * 删除快照。
    */
   public static async remove(vault: VaultInfo, name: string): Promise<void> {
-    const path: string = `${VaultPath.absolute(vault.rootPath, FileHistory.DIR)}/${name}`;
-    if (fileIo.accessSync(path)) {
-      fileIo.unlinkSync(path);
+    const repo: RepoFs | null = FileHistory.repoOf(vault);
+    if (repo === null) {
+      return;
+    }
+    const path: string = `${FileHistory.DIR}/${name}`;
+    if (repo.exists(path)) {
+      repo.remove(path);
     }
   }
 
@@ -255,9 +231,9 @@ export class FileHistory {
    * 生成不与现有快照冲突的时间戳：同一毫秒内连续多次快照时递增，
    * 避免同名互相覆盖（旧实现 TRUNC 直写会把前一份快照悄悄抹掉）。
    */
-  private static nextStamp(dir: string, encoded: string): number {
+  private static nextStamp(repo: RepoFs, encoded: string): number {
     let stamp: number = Date.now();
-    while (fileIo.accessSync(`${dir}/${encoded}.${stamp}.md`)) {
+    while (repo.exists(`${FileHistory.DIR}/${encoded}.${stamp}.md`)) {
       stamp++;
     }
     return stamp;
@@ -292,12 +268,13 @@ export class FileHistory {
   }
 
   /** 清理超出数量上限的旧快照（含旧编码快照，统一计入配额）。 */
-  private static prune(dir: string, relativePath: string): void {
-    const names: string[] = fileIo.listFileSync(dir);
+  private static prune(repo: RepoFs, relativePath: string): void {
+    const names: FsMeta[] = repo.list(FileHistory.DIR);
     const matched: string[] = [];
     const stamps: Map<string, number> = new Map<string, number>();
-    for (const name of names) {
-      if (!name.endsWith('.md')) {
+    for (const meta of names) {
+      const name: string = meta.name;
+      if (meta.isDir || !name.endsWith('.md')) {
         continue;
       }
       const prefix: string | null = FileHistory.matchPrefix(name, relativePath);
@@ -314,9 +291,9 @@ export class FileHistory {
     matched.sort((a: string, b: string): number => (stamps.get(a) ?? 0) - (stamps.get(b) ?? 0));
     const excess: number = matched.length - FileHistory.MAX_SNAPSHOTS;
     for (let index = 0; index < excess; index++) {
-      const path: string = `${dir}/${matched[index]}`;
-      if (fileIo.accessSync(path)) {
-        fileIo.unlinkSync(path);
+      const path: string = `${FileHistory.DIR}/${matched[index]}`;
+      if (repo.exists(path)) {
+        repo.remove(path);
       }
     }
   }

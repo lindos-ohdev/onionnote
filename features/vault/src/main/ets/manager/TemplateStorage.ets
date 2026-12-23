@@ -1,5 +1,6 @@
-import { fileIo } from '@kit.CoreFileKit';
 import { Logger } from '@ohos/common';
+import { VaultInfo } from '@ohos/domain';
+import { RepoFs, RepoFsFactory, FsMeta } from './RepoFs';
 import { TemplateEngine } from './TemplateEngine';
 import { VaultPath } from './VaultPath';
 
@@ -83,40 +84,40 @@ export class TemplateStorage {
   }
 
   /** 读取仓库有效模板配置：`.onionnote/templates.json` → `.obsidian/templates.json` → 目录探测。 */
-  public static resolve(vaultRoot: string): TemplateSettings {
-    const own: TemplateSettings | null = TemplateStorage.readFile(vaultRoot, TemplateStorage.RELATIVE_PATH);
+  public static resolve(vault: VaultInfo): TemplateSettings {
+    const repo: RepoFs | null = TemplateStorage.repoOf(vault);
+    if (repo === null) {
+      return new TemplateSettings();
+    }
+    const own: TemplateSettings | null = TemplateStorage.readFile(repo, TemplateStorage.RELATIVE_PATH);
     if (own !== null) {
       return own;
     }
     const obsidian: TemplateSettings | null =
-      TemplateStorage.readFile(vaultRoot, TemplateStorage.OBSIDIAN_RELATIVE_PATH);
+      TemplateStorage.readFile(repo, TemplateStorage.OBSIDIAN_RELATIVE_PATH);
     if (obsidian !== null) {
       return obsidian;
     }
     const detected: TemplateSettings = new TemplateSettings();
-    if (vaultRoot.length > 0) {
-      for (const candidate of TemplateStorage.FALLBACK_DIRS) {
-        try {
-          const abs: string = VaultPath.absolute(vaultRoot, candidate);
-          if (fileIo.accessSync(abs) && fileIo.statSync(abs).isDirectory()) {
-            detected.folder = candidate;
-            break;
-          }
-        } catch (_ignored) {
+    for (const candidate of TemplateStorage.FALLBACK_DIRS) {
+      try {
+        const meta: FsMeta | null = repo.stat(candidate);
+        if (meta !== null && meta.isDir) {
+          detected.folder = candidate;
+          break;
         }
+      } catch (_ignored) {
       }
     }
     return detected;
   }
 
   /** 原子写入 `<vaultRoot>/.onionnote/templates.json`。 */
-  public static write(vaultRoot: string, settings: TemplateSettings): boolean {
-    if (vaultRoot.length === 0) {
+  public static async write(vault: VaultInfo, settings: TemplateSettings): Promise<boolean> {
+    const repo: RepoFs | null = TemplateStorage.repoOf(vault);
+    if (repo === null) {
       return false;
     }
-    const target: string = VaultPath.absolute(vaultRoot, TemplateStorage.RELATIVE_PATH);
-    const dir: string = VaultPath.dirname(target);
-    const tempPath: string = `${target}.tmp`;
     const normalized: TemplateSettings = new TemplateSettings();
     normalized.folder = TemplateStorage.sanitizeFolder(settings.folder);
     normalized.dateFormat = TemplateStorage.sanitizeFormat(
@@ -130,43 +131,29 @@ export class TemplateStorage {
     };
     const payload: string = JSON.stringify(doc, null, 2);
     try {
-      if (dir.length > 0 && !fileIo.accessSync(dir)) {
-        fileIo.mkdirSync(dir, true);
-      }
-      const file = fileIo.openSync(tempPath,
-        fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
-      try {
-        fileIo.writeSync(file.fd, payload);
-        fileIo.fsyncSync(file.fd);
-      } finally {
-        fileIo.closeSync(file);
-      }
-      fileIo.renameSync(tempPath, target);
+      await repo.writeText(TemplateStorage.RELATIVE_PATH, payload);
       return true;
     } catch (error) {
-      try {
-        if (fileIo.accessSync(tempPath)) {
-          fileIo.unlinkSync(tempPath);
-        }
-      } catch (_ignored) {
-      }
-      LOG.warn(`write template settings failed: ${target}`);
+      LOG.warn(`write template settings failed: ${TemplateStorage.RELATIVE_PATH}`);
       return false;
     }
   }
 
-  private static readFile(vaultRoot: string, relativePath: string): TemplateSettings | null {
-    if (vaultRoot.length === 0) {
+  private static repoOf(vault: VaultInfo): RepoFs | null {
+    if (vault.rootPath.length === 0 && vault.rootUri.length === 0) {
       return null;
     }
-    const target: string = VaultPath.absolute(vaultRoot, relativePath);
+    return RepoFsFactory.forVault(vault.rootPath, vault.locationType, vault.rootUri);
+  }
+
+  private static readFile(repo: RepoFs, relativePath: string): TemplateSettings | null {
     try {
-      if (!fileIo.accessSync(target)) {
+      if (!repo.exists(relativePath)) {
         return null;
       }
-      return TemplateStorage.parse(fileIo.readTextSync(target));
+      return TemplateStorage.parse(repo.readText(relativePath));
     } catch (error) {
-      LOG.warn(`read template settings failed: ${target}`);
+      LOG.warn(`read template settings failed: ${relativePath}`);
       return null;
     }
   }

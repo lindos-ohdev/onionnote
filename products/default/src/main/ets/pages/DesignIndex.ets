@@ -450,7 +450,7 @@ struct DesignIndex {
       }
       this.showSyncConflictAlertDialog(count);
     };
-    PublicVaultCreator.ensureStoredDocumentsPermission(context)
+        PublicVaultCreator.ensureStoredVaultAccess(context)
       .then((): Promise<void> => this.vm.init(context)).then((): void => {
       this.initReady = true;
       this.lastObservedVaultId = this.vm.currentVault.id;
@@ -4623,12 +4623,11 @@ struct DesignIndex {
     try {
       const hasSync: boolean = request.withSync && request.serverUrl.trim().length > 0;
       const seedDemo: boolean = !hasSync && !shouldImportExternal;
-      if (request.location === VaultLocationKind.DOCUMENTS) {
+      if (request.location !== VaultLocationKind.SANDBOX) {
         const hostCtx = this.getUIContext().getHostContext();
-        const kind: VaultLocationKind = VaultLocationKind.DOCUMENTS;
         if (hostCtx !== undefined) {
           const outcome: CreateVaultOutcome =
-            await PublicVaultCreator.create(hostCtx, this.vm, request.name, kind, seedDemo,
+            await PublicVaultCreator.create(hostCtx, this.vm, request.name, request.location, seedDemo,
               request.useExisting);
           if (outcome.folderMissing) {
             this.getUIContext().getPromptAction().showToast({

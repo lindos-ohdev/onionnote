@@ -40,13 +40,14 @@
 - 方案要点：一期先落地「多选全选/批量移动」，复用系统 `openCustomDialog` 的 MOVE 场景（`DialogHostParams.targetPaths`）。二期核心是把仓库根抽象为 `RepoFs`（`SandboxRepoFs` 包现有 `fileIo` 路径逻辑，`UriRepoFs` 走 open→fd→list/fstat→close + 统一 `joinUri`），sync 引擎只依赖接口；uri 不进跨设备同步，`sync_index` 增 `repoUri` 触发换仓库全量重建；授权 select→立即 persist→启动 activate→换目录 revoke 旧的，失效进「仓库不可用」态不清索引。参考 `devecocli docs`：`@ohos.fileshare` persistPermission/activatePermission（API12+）、`@ohos.file.picker` DocumentSelectMode.FOLDER。
 - 分步清单：
   - [x] 1.1 SelectionUtil 增 `selectAll`；SearchResultHeader 增「全选 / 移动」；DialogHost MOVE 支持批量；DesignIndex 列表 & 搜索页接线
-  - [ ] 1.2 RepoFs 接口 + SandboxRepoFs，收口 features/vault 文件 IO（逐文件 build）—进行中：VaultManager 已全量收口（buildTree/scanVault/refreshNote/relocate/trash/restore/emptyTrash/listTrash/listVaultFiles/importImageBuffer/importAttachment/listTemplates/createTemplate/installPresetTemplates 均走 RepoFs；import/export/backup/restore 保留沙箱绝对路径、userDir 待 UI 门禁）
+  - [x] 1.2 RepoFs 接口 + SandboxRepoFs/UriRepoFs，收口 features/vault 文件 IO（buildTree/scanVault/refreshNote/relocate/trash/restore/emptyTrash/listTrash/listVaultFiles/importImageBuffer/importAttachment/listTemplates/createTemplate/installPresetTemplates 均走 RepoFs）
   - [x] 1.3 RepoFs 收口 features/sync（SyncEngine / WebDavProvider / ConflictResolver）
-  - [~] 2.1 VaultInfo 增 locationType/rootUri，VaultDao 迁移，PublicVaultCreator 增 CUSTOM 选目录 + persist/activate/revoke ——进行中：VaultInfo 字段 + DbHelper v9 迁移（vault 增 location_type/root_uri，旧库回填 sandbox）+ VaultDao insert/list 读写新列 已完成并通过 build；**待办**：①VaultManager 增 uri 建库/纳管 API + listVaults/listMissingVaults 改用 `repo.rootAvailable()` 兼容 userDir；②PublicVaultCreator CUSTOM 流程（DocumentViewPicker FOLDER→fileshare.persistPermission→建库；启动 activatePermission；删/换 revoke）；③UI 第三个位置选项——**DesignIndex 已满载 4755/4756 棘轮，必须抽子组件承载，禁止直接内联**；均需 2in1/平板真机验证 picker。
-  - [ ] 2.2 UriRepoFs 实现 + 索引重建 + 仓库不可用降级 + 健康检查
-  - [ ] 构建 + 单测 + 三端/真机冒烟 + DEVELOPMENT.md 补记
+  - [x] 2.1 VaultInfo locationType/rootUri + VaultDao 迁移 + PublicVaultCreator CUSTOM（picker/persist/activate/revoke）
+  - [x] 2.2 全量收口 rootPath 消费点：BookmarkStorage/TemplateStorage/FileHistory/SyncViewModel 冲突路径均改走 RepoFs；listVaults/listMissingVaults 用 `repo.rootAvailable()`；export/backup 对 userDir 降级（rootPath 为空天然跳过，export 显式抛错）
+  - [x] 2.3 uri 建库（createVaultFromFolderUri/attachVaultFromFolderUri）+ DocumentViewPicker FOLDER + fileShare.persistPermission/activatePermission/revokePermission + FILE_ACCESS_PERSIST 权限 + 三 locale 文案 + DialogHost CUSTOM chip + DesignIndex 分支泛化（4754/4756 棘轮内）
+  - [ ] 构建 + 单测 + 三端/真机冒烟 + DEVELOPMENT.md 补记 ——build/audit 绿；2in1 5555 安装启动 + v9 迁移 + 收藏读取（收藏 5）通过；**CUSTOM picker 端到端待手动真机验证**
 - 风险与回滚：RepoFs 收口是高风险重构，逐文件替换每步 `devecocli build` 验证；`renameSync` 原子写入语义须在接口保留，uri 不支持时降级 copy+delete 并记录。回滚点 = 本次开工前 HEAD `c0e3794`。
-- 最新进度：2026-12-22 二期 1.3 完成并提交（两提交：multiselect / repo-fs）。续作 2.1 数据层：VaultInfo 增 locationType/rootUri；DbHelper CURRENT_VERSION 8→9，vault 表增 location_type/root_uri（旧库 ALTER 回填 sandbox/''）；VaultDao insert/list 读写新列；build SUCCESSFUL。**待办（需真机）**：uri 建库 API + CUSTOM picker/权限链 + UI 选项（DesignIndex 满载棘轮须抽子组件）。
+- 最新进度：2026-12-23 二期 2.1/2.2/2.3 全部落地：rootPath 消费点（收藏/模板/历史/同步冲突）全量收口 RepoFs；DbHelper v9；新增 uri 建库 + CUSTOM picker/权限链 + FILE_ACCESS_PERSIST + UI chip。`devecocli build` BUILD SUCCESSFUL；`audit-guard` FAIL=0；2in1 5555 装机启动、旧库 v9 迁移、收藏经 RepoFs 读取（收藏 5）均正常、无崩溃。**剩余**：CUSTOM 选择目录端到端（系统 picker 需手动操作）与三端布局冒烟。
 
 ### [2026-12-21] v1.6.6 小版本发布（GitHub Release 未签名 hap + AGC 发布签名 .app）
 - 状态：已完成

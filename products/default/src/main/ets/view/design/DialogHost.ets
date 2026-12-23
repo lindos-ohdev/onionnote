@@ -318,7 +318,7 @@ export struct DialogHost {
   createVaultContent() {
     Scroll() {
       Column() {
-        if (PublicVaultCreator.isSupported()) {
+        if (PublicVaultCreator.isSupported() || PublicVaultCreator.isCustomSupported()) {
           Text($r('app.string.vault_location_label'))
             .fontSize(13)
             .fontColor($r('app.color.design_text_secondary'))
@@ -326,7 +326,12 @@ export struct DialogHost {
             .margin({ bottom: 6 })
           Row({ space: 8 }) {
             this.locationChip($r('app.string.vault_location_sandbox'), VaultLocationKind.SANDBOX)
-            this.locationChip($r('app.string.vault_location_documents'), VaultLocationKind.DOCUMENTS)
+            if (PublicVaultCreator.isSupported()) {
+              this.locationChip($r('app.string.vault_location_documents'), VaultLocationKind.DOCUMENTS)
+            }
+            if (PublicVaultCreator.isCustomSupported()) {
+              this.locationChip($r('app.string.vault_location_custom'), VaultLocationKind.CUSTOM)
+            }
           }
           .width('100%')
           .margin({ bottom: 6 })

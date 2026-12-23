@@ -4,7 +4,7 @@ import { preferences } from '@kit.ArkData';
 import { SyncConflict, SyncConfig, SyncPlanSummary, SyncSafetyReason, SyncState, SyncStatus,
   VaultInfo } from '@ohos/domain';
 import { Logger, SecretStore } from '@ohos/common';
-import { DiffLine, FileHistory, SyncStateDao } from '@ohos/vault';
+import { DiffLine, FileHistory, RepoFs, RepoFsFactory, SyncStateDao } from '@ohos/vault';
 import { SyncEngine } from '@ohos/sync';
 import { SyncHandoffHelper, SyncHandoffHint } from './SyncHandoffHelper';
 
@@ -290,7 +290,7 @@ export class SyncViewModel {
    * 计划自动同步（防抖合并：连续保存/编辑仅同步一次；若正在同步则排入同仓库队列）。
    */
   public scheduleAutoSync(vault: VaultInfo, delayMs: number = SyncViewModel.EDIT_DEBOUNCE_MS): void {
-    if (vault.id <= 0 || vault.rootPath.length === 0 ||
+    if (vault.id <= 0 || !SyncViewModel.hasLocation(vault) ||
       vault.id !== this.activeVaultId || !this.activeConfigLoaded ||
       !this.autoSync || this.serverUrl.trim().length === 0) {
       return;
@@ -314,7 +314,7 @@ export class SyncViewModel {
    * 启动、切仓或切回前台时触发轻量无感同步（带冷却节流，仅作用于当前已配置自动同步的仓库）。
    */
   public requestPassiveSync(vault: VaultInfo): void {
-    if (vault.id <= 0 || vault.rootPath.length === 0 ||
+    if (vault.id <= 0 || !SyncViewModel.hasLocation(vault) ||
       vault.id !== this.activeVaultId || !this.activeConfigLoaded ||
       !this.autoSync || this.serverUrl.trim().length === 0) {
       return;
@@ -368,7 +368,7 @@ export class SyncViewModel {
   public async runSync(vault: VaultInfo, confirmed: boolean = false,
     userInitiated: boolean = false): Promise<void> {
     const context: common.Context | null = this.context;
-    if (context === null || vault.id <= 0 || vault.rootPath.length === 0) {
+    if (context === null || vault.id <= 0 || !SyncViewModel.hasLocation(vault)) {
       return;
     }
     const session: VaultSyncSession = this.sessionOf(vault.id);
@@ -686,14 +686,14 @@ export class SyncViewModel {
 
   /** 计算冲突文件与本地版本的行级差异（本地 → 远端冲突副本；二进制图片返回空）。 */
   public diffConflict(vault: VaultInfo, conflict: SyncConflict): DiffLine[] {
-    if (vault.rootPath.length === 0 || conflict.isBinary) {
+    if (!SyncViewModel.hasLocation(vault) || conflict.isBinary) {
       return [];
     }
     try {
-      const localAbs: string = `${vault.rootPath}/${conflict.path}`;
-      const remoteAbs: string = `${vault.rootPath}/${conflict.conflictPath}`;
-      const localText: string = fileIo.accessSync(localAbs) ? fileIo.readTextSync(localAbs) : '';
-      const remoteText: string = fileIo.accessSync(remoteAbs) ? fileIo.readTextSync(remoteAbs) : '';
+      const repo: RepoFs = SyncViewModel.repoOf(vault);
+      const localText: string = repo.exists(conflict.path) ? repo.readText(conflict.path) : '';
+      const remoteText: string = repo.exists(conflict.conflictPath)
+        ? repo.readText(conflict.conflictPath) : '';
       return FileHistory.diff(localText, remoteText);
     } catch (error) {
       LOG.warn('diff conflict failed');
@@ -705,7 +705,7 @@ export class SyncViewModel {
   public async resolveConflictKeepLocal(vault: VaultInfo,
     conflict: SyncConflict): Promise<boolean> {
     const context: common.Context | null = this.context;
-    if (context === null || vault.id <= 0 || vault.rootPath.length === 0 ||
+    if (context === null || vault.id <= 0 || !SyncViewModel.hasLocation(vault) ||
       vault.id !== this.activeVaultId || !this.activeConfigLoaded) {
       return false;
     }
@@ -719,9 +719,9 @@ export class SyncViewModel {
     this.syncUiFromSession(vault.id);
     try {
       await session.engine.pushConflictKeepLocal(vault, config, conflict, context);
-      const remoteAbs: string = `${vault.rootPath}/${conflict.conflictPath}`;
-      if (fileIo.accessSync(remoteAbs)) {
-        fileIo.unlinkSync(remoteAbs);
+      const repo: RepoFs = SyncViewModel.repoOf(vault);
+      if (repo.exists(conflict.conflictPath)) {
+        repo.remove(conflict.conflictPath);
       }
       this.removeConflictItem(session, conflict);
       this.syncUiFromSession(vault.id);
@@ -739,7 +739,7 @@ export class SyncViewModel {
   public async resolveConflictUseRemote(vault: VaultInfo,
     conflict: SyncConflict): Promise<boolean> {
     const context: common.Context | null = this.context;
-    if (context === null || vault.id <= 0 || vault.rootPath.length === 0 ||
+    if (context === null || vault.id <= 0 || !SyncViewModel.hasLocation(vault) ||
       vault.id !== this.activeVaultId || !this.activeConfigLoaded) {
       return false;
     }
@@ -752,28 +752,20 @@ export class SyncViewModel {
     session.syncing = true;
     this.syncUiFromSession(vault.id);
     try {
-      const localAbs: string = `${vault.rootPath}/${conflict.path}`;
-      const remoteAbs: string = `${vault.rootPath}/${conflict.conflictPath}`;
-      if (!fileIo.accessSync(remoteAbs)) {
+      const repo: RepoFs = SyncViewModel.repoOf(vault);
+      if (!repo.exists(conflict.conflictPath)) {
         return false;
       }
       if (conflict.isBinary) {
-        SyncViewModel.copyBinaryFile(remoteAbs, localAbs);
+        repo.copy(conflict.conflictPath, conflict.path);
       } else {
-        const remoteText: string = fileIo.readTextSync(remoteAbs);
-        if (fileIo.accessSync(localAbs)) {
+        const remoteText: string = repo.readText(conflict.conflictPath);
+        if (repo.exists(conflict.path)) {
           await FileHistory.snapshot(context, vault, conflict.path);
         }
-        const file = fileIo.openSync(localAbs,
-          fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
-        try {
-          fileIo.writeSync(file.fd, remoteText);
-          fileIo.fsyncSync(file.fd);
-        } finally {
-          fileIo.closeSync(file);
-        }
+        await repo.writeText(conflict.path, remoteText);
       }
-      fileIo.unlinkSync(remoteAbs);
+      repo.remove(conflict.conflictPath);
       await SyncEngine.markConflictUseRemoteResolved(vault, config, conflict, context);
       this.removeConflictItem(session, conflict);
       this.syncUiFromSession(vault.id);
@@ -790,23 +782,12 @@ export class SyncViewModel {
     }
   }
 
-  private static copyBinaryFile(srcAbs: string, destAbs: string): void {
-    const stat = fileIo.statSync(srcAbs);
-    const buffer: ArrayBuffer = new ArrayBuffer(stat.size);
-    const src = fileIo.openSync(srcAbs, fileIo.OpenMode.READ_ONLY);
-    try {
-      fileIo.readSync(src.fd, buffer);
-    } finally {
-      fileIo.closeSync(src);
-    }
-    const dest = fileIo.openSync(destAbs,
-      fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
-    try {
-      fileIo.writeSync(dest.fd, buffer);
-      fileIo.fsyncSync(dest.fd);
-    } finally {
-      fileIo.closeSync(dest);
-    }
+  private static hasLocation(vault: VaultInfo): boolean {
+    return vault.rootPath.length > 0 || vault.rootUri.length > 0;
+  }
+
+  private static repoOf(vault: VaultInfo): RepoFs {
+    return RepoFsFactory.forVault(vault.rootPath, vault.locationType, vault.rootUri);
   }
 
   private removeConflictItem(session: VaultSyncSession, target: SyncConflict): void {

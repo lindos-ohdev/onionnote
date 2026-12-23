@@ -992,8 +992,8 @@ export class VaultViewModel {
       return false;
     }
     // 切换前与磁盘最新收藏合并一次，避免后台刚同步完 .onionnote/bookmarks.json 时内存态覆盖新数据。
-    if (this.currentVault.rootPath.length > 0) {
-      const diskDoc: BookmarkDocument | null = BookmarkStorage.read(this.currentVault.rootPath);
+    if (this.currentVault.rootPath.length > 0 || this.currentVault.rootUri.length > 0) {
+      const diskDoc: BookmarkDocument | null = BookmarkStorage.read(this.currentVault);
       if (diskDoc !== null) {
         this.bookmarkDoc = BookmarkCodec.merge(this.bookmarkDoc, diskDoc).merged;
       }
@@ -1012,24 +1012,24 @@ export class VaultViewModel {
    */
   private async loadBookmarks(): Promise<void> {
     const context: common.Context | null = this.context;
-    if (context === null || this.currentVault.id < 0 || this.currentVault.rootPath.length === 0) {
+    if (context === null || this.currentVault.id < 0 || (this.currentVault.rootPath.length === 0 && this.currentVault.rootUri.length === 0)) {
       this.bookmarkDoc = new BookmarkDocument();
       this.bookmarks = [];
       return;
     }
-    let doc: BookmarkDocument | null = BookmarkStorage.read(this.currentVault.rootPath);
+    let doc: BookmarkDocument | null = BookmarkStorage.read(this.currentVault);
     if (doc === null) {
       const legacyPaths: string[] = await this.readLegacyBookmarkPref(context, this.currentVault.id);
       if (legacyPaths.length > 0) {
         doc = BookmarkCodec.fromPathList(legacyPaths, Date.now());
-        BookmarkStorage.write(this.currentVault.rootPath, doc);
+        await BookmarkStorage.write(this.currentVault, doc);
         LOG.info(`migrated ${legacyPaths.length} legacy bookmark(s) to .onionnote/bookmarks.json`);
       } else {
         const obsidianDoc: BookmarkDocument | null =
-          BookmarkStorage.readObsidianFallback(this.currentVault.rootPath);
+          BookmarkStorage.readObsidianFallback(this.currentVault);
         if (obsidianDoc !== null && obsidianDoc.items.length > 0) {
           doc = obsidianDoc;
-          BookmarkStorage.write(this.currentVault.rootPath, doc);
+          await BookmarkStorage.write(this.currentVault, doc);
           LOG.info(`imported ${obsidianDoc.items.length} bookmark(s) from .obsidian/bookmarks.json`);
         } else {
           doc = new BookmarkDocument();
@@ -1044,21 +1044,21 @@ export class VaultViewModel {
   /** 导出或备份指定仓库前，确保历史偏好中的收藏已物化到 `.onionnote/bookmarks.json`。 */
   private async ensureBookmarksMaterialized(vault: VaultInfo): Promise<void> {
     const context: common.Context | null = this.context;
-    if (context === null || vault.id < 0 || vault.rootPath.length === 0) {
+    if (context === null || vault.id < 0 || (vault.rootPath.length === 0 && vault.rootUri.length === 0)) {
       return;
     }
-    if (BookmarkStorage.read(vault.rootPath) !== null) {
+    if (BookmarkStorage.read(vault) !== null) {
       return;
     }
     const legacyPaths: string[] = await this.readLegacyBookmarkPref(context, vault.id);
     if (legacyPaths.length > 0) {
       const doc: BookmarkDocument = BookmarkCodec.fromPathList(legacyPaths, Date.now());
-      BookmarkStorage.write(vault.rootPath, doc);
+      await BookmarkStorage.write(vault, doc);
       return;
     }
-    const obsidianDoc: BookmarkDocument | null = BookmarkStorage.readObsidianFallback(vault.rootPath);
+    const obsidianDoc: BookmarkDocument | null = BookmarkStorage.readObsidianFallback(vault);
     if (obsidianDoc !== null && obsidianDoc.items.length > 0) {
-      BookmarkStorage.write(vault.rootPath, obsidianDoc);
+      await BookmarkStorage.write(vault, obsidianDoc);
     }
   }
 
@@ -1096,8 +1096,8 @@ export class VaultViewModel {
   }
 
   private async persistBookmarks(notifySync: boolean): Promise<void> {
-    if (this.currentVault.rootPath.length > 0) {
-      BookmarkStorage.write(this.currentVault.rootPath, this.bookmarkDoc);
+    if (this.currentVault.rootPath.length > 0 || this.currentVault.rootUri.length > 0) {
+      await BookmarkStorage.write(this.currentVault, this.bookmarkDoc);
     }
     this.bookmarks = this.filterActiveBookmarks(this.bookmarkDoc);
     if (this.currentVault.id >= 0) {
@@ -2614,13 +2614,13 @@ export class VaultViewModel {
 
   /** 加载当前仓库的模板目录与格式设置。 */
   public loadTemplateSettings(vault: VaultInfo): void {
-    if (vault.rootPath.length === 0) {
+    if (vault.rootPath.length === 0 && vault.rootUri.length === 0) {
       this.templateFolder = TemplateEngine.TEMPLATES_DIR;
       this.templateDateFormat = TemplateEngine.DEFAULT_DATE_FORMAT;
       this.templateTimeFormat = TemplateEngine.DEFAULT_TIME_FORMAT;
       return;
     }
-    const settings: TemplateSettings = TemplateStorage.resolve(vault.rootPath);
+    const settings: TemplateSettings = TemplateStorage.resolve(vault);
     this.templateFolder = settings.folder;
     this.templateDateFormat = settings.dateFormat;
     this.templateTimeFormat = settings.timeFormat;
@@ -2629,14 +2629,14 @@ export class VaultViewModel {
   /** 更新当前仓库模板目录与默认日期/时间格式。 */
   public async updateTemplateSettings(folder: string, dateFormat: string,
     timeFormat: string): Promise<boolean> {
-    if (this.currentVault.rootPath.length === 0) {
+    if (this.currentVault.rootPath.length === 0 && this.currentVault.rootUri.length === 0) {
       return false;
     }
     const next: TemplateSettings = new TemplateSettings();
     next.folder = TemplateStorage.sanitizeFolder(folder);
     next.dateFormat = TemplateStorage.sanitizeFormat(dateFormat, TemplateEngine.DEFAULT_DATE_FORMAT);
     next.timeFormat = TemplateStorage.sanitizeFormat(timeFormat, TemplateEngine.DEFAULT_TIME_FORMAT);
-    const ok: boolean = TemplateStorage.write(this.currentVault.rootPath, next);
+    const ok: boolean = await TemplateStorage.write(this.currentVault, next);
     if (ok) {
       this.templateFolder = next.folder;
       this.templateDateFormat = next.dateFormat;

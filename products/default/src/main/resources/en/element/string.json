@@ -461,6 +461,10 @@
       "value": "Documents"
     },
     {
+      "name": "vault_location_custom",
+      "value": "Choose folder"
+    },
+    {
       "name": "vault_location_desc",
       "value": "Storing in Documents lets file managers, Git, and other editors access your notes directly"
     },
