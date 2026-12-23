@@ -13,8 +13,12 @@ export enum LinkKind {
 export class VaultInfo {
   id: number = 0;
   name: string = '';
-  /** 仓库根目录绝对路径 */
+  /** 仓库根目录绝对路径（沙箱或公共目录绝对路径） */
   rootPath: string = '';
+  /** 仓库根位置类型：sandbox | userDir（用户自选任意目录） */
+  locationType: string = 'sandbox';
+  /** 用户自选目录的持久化 URI（仅 locationType=userDir 时有效） */
+  rootUri: string = '';
   createdAt: number = 0;
   updatedAt: number = 0;
 }

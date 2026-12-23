@@ -13,6 +13,8 @@ devecocli run --skip-build               # 装机运行（必须先 build 成功
 - `devecocli check arkts` 对 `"app.string.xxx"` 资源引用会报 "Unknown resource name" —— **已知误报**，以 `devecocli build` 为权威。
 - 若 `C:\Users\song\.local\bin\deveco.exe` 被 Device Guard / WDAC 拦截（报 "blocked by your organization's Device Guard policy"），复制到 `C:\Users\song\AppData\Local\Temp\deveco\` 再以 `deveco2.exe __devecocli-proxy -- build` 调用。
 - 单元测试位于 `features/markdown/src/test/LocalUnit.test.ets`（等）。CLI 可直接跑（无需 DevEco Studio GUI）：`$env:DEVECO_SDK_HOME="C:\Program Files\Huawei\DevEco Studio\sdk"; & "C:\Program Files\Huawei\DevEco Studio\tools\node\node.exe" "C:\Program Files\Huawei\DevEco Studio\tools\hvigor\bin\hvigorw.js" --mode module -p module=markdown@default test --no-daemon`；结果文本在 `features/markdown/.test/default/intermediates/test/coverage_data/test_result.txt`（75 用例约 16s；DEVECO_SDK_HOME 未设时报 00303217 配置错误）。
+- 移动/重命名文件或调整 import（含按棘轮规则提取子文件）后，必须对受影响文件重跑 `devecocli check arkts` 与 `devecocli build`。
+- 修复 Bug 或改动业务逻辑时，默认补充或更新对应单元测试（即使未显式要求）；聚焦验证可按目标模块单独运行单测。
 
 ### 签名配置与敏感材料（严禁入库）
 

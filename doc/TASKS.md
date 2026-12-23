@@ -33,6 +33,21 @@
 - 风险与回滚：保持 `WysiwygEditorEngine.ets` 行数 ≤ 3748；回滚点 = 仅还原上述三个文件改动。
 - 最新进度：2026-12-23 已完成。`devecocli check arkts` 3 文件 0 错误；`markdown` 单测 **108/108** 通过；`devecocli build` **BUILD SUCCESSFUL**（15.6s）；`audit-guard` 中 `WysiwygEditorEngine.ets` 3730/3748 PASS（另 3 项 FAIL 均来自工作区并行的另一未提交任务）。建议后续真机输入 `#标签 ` 验证零崩溃。
 
+### [2026-12-22] 多选笔记增强 + 任意目录（两期）
+- 状态：进行中
+- 目标：在一期补齐笔记多选（全选 + 批量移动），并把仓库根抽象为 RepoFs；二期统一支持 2in1/手机端「用户自选任意目录」（DocumentViewPicker FOLDER + persistPermission）且重启后可恢复。
+- 范围：`products/default`（DesignIndex / SearchResultHeader / SelectionUtil / DialogHost / PublicVaultCreator）、`features/vault`（VaultManager / VaultDao / 新增 RepoFs）、`features/domain`（VaultInfo）、`features/sync`（SyncEngine / WebDavProvider / ConflictResolver 收口到 RepoFs）。**不做**：多选批量收藏、批量重命名；不改持有 `readonly` 的签名配置。
+- 方案要点：一期先落地「多选全选/批量移动」，复用系统 `openCustomDialog` 的 MOVE 场景（`DialogHostParams.targetPaths`）。二期核心是把仓库根抽象为 `RepoFs`（`SandboxRepoFs` 包现有 `fileIo` 路径逻辑，`UriRepoFs` 走 open→fd→list/fstat→close + 统一 `joinUri`），sync 引擎只依赖接口；uri 不进跨设备同步，`sync_index` 增 `repoUri` 触发换仓库全量重建；授权 select→立即 persist→启动 activate→换目录 revoke 旧的，失效进「仓库不可用」态不清索引。参考 `devecocli docs`：`@ohos.fileshare` persistPermission/activatePermission（API12+）、`@ohos.file.picker` DocumentSelectMode.FOLDER。
+- 分步清单：
+  - [x] 1.1 SelectionUtil 增 `selectAll`；SearchResultHeader 增「全选 / 移动」；DialogHost MOVE 支持批量；DesignIndex 列表 & 搜索页接线
+  - [ ] 1.2 RepoFs 接口 + SandboxRepoFs，收口 features/vault 文件 IO（逐文件 build）—进行中：VaultManager 已全量收口（buildTree/scanVault/refreshNote/relocate/trash/restore/emptyTrash/listTrash/listVaultFiles/importImageBuffer/importAttachment/listTemplates/createTemplate/installPresetTemplates 均走 RepoFs；import/export/backup/restore 保留沙箱绝对路径、userDir 待 UI 门禁）
+  - [x] 1.3 RepoFs 收口 features/sync（SyncEngine / WebDavProvider / ConflictResolver）
+  - [ ] 2.1 VaultInfo 增 locationType/rootUri，VaultDao 迁移，PublicVaultCreator 增 CUSTOM 选目录 + persist/activate/revoke
+  - [ ] 2.2 UriRepoFs 实现 + 索引重建 + 仓库不可用降级 + 健康检查
+  - [ ] 构建 + 单测 + 三端/真机冒烟 + DEVELOPMENT.md 补记
+- 风险与回滚：RepoFs 收口是高风险重构，逐文件替换每步 `devecocli build` 验证；`renameSync` 原子写入语义须在接口保留，uri 不支持时降级 copy+delete 并记录。回滚点 = 本次开工前 HEAD `c0e3794`。
+- 最新进度：2026-12-22 二期 1.3 完成 + 棘轮修复——SyncEngine/ConflictResolver 仓库文件访问全量收口到 RepoFs（collectFiles 改吃 `repo.list` 的 `FsMeta`、push/pull/冲突/基线 stat+hash 均走 `repo.stat/locate/readText/writeBytes/utimes/mkdir`；pull 落盘改为「下载到 cacheDir 临时文件→readFileBytes→repo.writeBytes→repo.utimes 回写远端 mtime」，去掉临时文件 rename 到仓库的跨 uri 假设；syncBookmarks 对 userDir 仓库暂跳过；persistPartialCheckpoint 补 repo 声明）。RepoFs.utimes 由不存在的 `utimesSync` 修正为 `fileIo.utimes(path,mtime)`。为压住棘轮：新增 `SyncTempFile`（readFileBytes/removeSafe）与 `SyncErrorPolicy`（isFatalSyncError）两子文件供 SyncEngine/ConflictResolver 共用，SyncEngine 1448→1527 行（≤1531 基线）；DesignIndex 多选逻辑抽 `MultiSelectActions`（路径收集/全选切换）+ `BatchMoveDialog`（批量移动 openCustomDialog 封装），4802→4755 行（≤4756 基线），并删除孤儿串 `search_selected_count`（三 locale 同步）。`devecocli build` BUILD SUCCESSFUL；`audit-guard` FAIL=0（仅剩 large-file 信息 WARN）。下一步：2.1 VaultInfo/VaultDao 持久化 locationType/rootUri + PublicVaultCreator 选目录授权链。
+
 ### [2026-12-21] v1.6.6 小版本发布（GitHub Release 未签名 hap + AGC 发布签名 .app）
 - 状态：已完成
 - 目标：将 `v1.6.5` 后累积的 Issue #11/#10/#9 修复、代码审查加固、视觉检查修正及三项边角 Bug 根治以 `v1.6.6`（`versionCode: 1000808`、`buildVersion: "21"`）打包发布至 GitHub Release（仅未签名 `.hap`）并产出于 AGC 发布签名 `.app`。

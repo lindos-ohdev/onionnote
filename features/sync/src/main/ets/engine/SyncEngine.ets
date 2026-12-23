@@ -1,12 +1,14 @@
-import { fileIo, hash } from '@kit.CoreFileKit';
+import { hash } from '@kit.CoreFileKit';
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { BookmarkCodec, BookmarkDocument, BookmarkMergeResult, RemoteEntry, RemoteTrashStatus, SyncConfig,
   SyncConflict, SyncFileFilter, SyncPathGuard, SyncPlanSummary, SyncProvider, SyncSafetyReason, SyncState,
   SyncStatus, VaultInfo } from '@ohos/domain';
 import { Logger } from '@ohos/common';
-import { BookmarkStorage, FileHistory, SyncBaseline, SyncBaselineRow, SyncStateDao, VaultManager } from '@ohos/vault';
+import { BookmarkStorage, FileHistory, FsMeta, RepoFs, RepoFsFactory, SyncBaseline, SyncBaselineRow, SyncStateDao, VaultManager, VaultPath } from '@ohos/vault';
 import { ConflictResolver } from './ConflictResolver';
+import { SyncTempFile } from './SyncTempFile';
+import { isFatalSyncError } from './SyncErrorPolicy';
 import { WebDavProvider } from '../provider/WebDavProvider';
 import { MAX_SYNC_FILE_BYTES, SyncOversizedError } from '../SyncLimits';
 
@@ -181,7 +183,7 @@ export class SyncEngine {
 
       await this.executeUploads(provider, vault, plan.uploads, plan.serverTagMap, progress, shouldCancel);
       if (progress.fatalError.length === 0 && !SyncEngine.isCancelled(shouldCancel)) {
-        await this.executeConflicts(provider, vault, plan.conflicts, progress, shouldCancel);
+        await this.executeConflicts(provider, vault, plan.conflicts, context, progress, shouldCancel);
       }
       if (progress.fatalError.length === 0 && !SyncEngine.isCancelled(shouldCancel)) {
         await this.executeRemoteTrashes(provider, plan.trashes, plan.keptLocalDeleted, progress, shouldCancel);
@@ -244,7 +246,7 @@ export class SyncEngine {
         // 计划构建中途抛异常：plan 尚未成形，已预载的冲突临时文件
         // 不在任何 plan.conflicts 里，须按引擎侧记录逐一清理，防止泄漏。
         for (const tempPath of this.preloadedTempPaths) {
-          SyncEngine.removeTempFileSafe(tempPath);
+          SyncTempFile.removeSafe(tempPath, 'sync preload');
         }
       }
       this.preloadedTempPaths = [];
@@ -270,10 +272,15 @@ export class SyncEngine {
 
   private static vaultRootExists(vault: VaultInfo): boolean {
     try {
-      return vault.rootPath.length > 0 && fileIo.accessSync(vault.rootPath);
+      return RepoFsFactory.forVault(vault.rootPath, vault.locationType, vault.rootUri).rootAvailable();
     } catch (_error) {
       return false;
     }
+  }
+
+  /** 按仓库位置类型构造 RepoFs（沙箱走绝对路径，userDir 走 uri）。 */
+  private static repoOf(vault: VaultInfo): RepoFs {
+    return RepoFsFactory.forVault(vault.rootPath, vault.locationType, vault.rootUri);
   }
 
   private markCancelled(): SyncStatus {
@@ -290,7 +297,9 @@ export class SyncEngine {
    * 仅在安全闸门通过且无致命传输错误时执行；失败只记 warn 不阻断笔记同步。
    */
   private async syncBookmarks(provider: SyncProvider, vault: VaultInfo): Promise<void> {
-    if (vault.rootPath.length === 0) {
+    if (vault.rootPath.length === 0 || vault.locationType === 'userDir') {
+      // 收藏元数据目前仅沙箱仓库双向同步（BookmarkStorage 走 fileIo 绝对路径）；
+      // userDir 仓库暂不同步收藏，避免 uri 落盘失败。
       return;
     }
     try {
@@ -333,16 +342,16 @@ export class SyncEngine {
     if (!SyncPathGuard.isSafeSyncPath(conflict.path)) {
       throw new Error(`受保护或非同步路径不可推送: ${conflict.path}`);
     }
-    const localAbs: string = `${vault.rootPath}/${conflict.path}`;
-    if (!fileIo.accessSync(localAbs)) {
+    const repo: RepoFs = SyncEngine.repoOf(vault);
+    const meta = repo.stat(conflict.path);
+    if (meta === null) {
       throw new Error(`本地文件不存在: ${conflict.path}`);
     }
-    const stat = fileIo.statSync(localAbs);
     const localEntry: RemoteEntry = new RemoteEntry();
     localEntry.path = conflict.path;
-    localEntry.size = stat.size;
-    localEntry.mtime = stat.mtime;
-    localEntry.etag = await hash.hash(localAbs, 'sha256');
+    localEntry.size = meta.size;
+    localEntry.mtime = meta.mtime;
+    localEntry.etag = await hash.hash(repo.locate(conflict.path), 'sha256');
     localEntry.isDir = false;
 
     const provider: SyncProvider = new WebDavProvider();
@@ -380,17 +389,17 @@ export class SyncEngine {
   /** 将「采用远端」手动解决后的路径基线立即收敛为 synced。 */
   public static async markConflictUseRemoteResolved(vault: VaultInfo, config: SyncConfig,
     conflict: SyncConflict, context: common.Context): Promise<void> {
-    const localAbs: string = `${vault.rootPath}/${conflict.path}`;
-    if (!fileIo.accessSync(localAbs)) {
+    const repo: RepoFs = SyncEngine.repoOf(vault);
+    const meta = repo.stat(conflict.path);
+    if (meta === null) {
       return;
     }
-    const stat = fileIo.statSync(localAbs);
-    const fileHash: string = await hash.hash(localAbs, 'sha256');
+    const fileHash: string = await hash.hash(repo.locate(conflict.path), 'sha256');
     const row: SyncBaselineRow = new SyncBaselineRow();
     row.path = conflict.path;
     row.fileHash = fileHash;
-    row.mtime = stat.mtime;
-    row.size = stat.size;
+    row.mtime = meta.mtime;
+    row.size = meta.size;
     row.etag = fileHash;
     row.serverTag = conflict.remoteServerTag;
     row.state = 'synced';
@@ -403,11 +412,12 @@ export class SyncEngine {
     config: SyncConfig, context: common.Context, confirmed: boolean,
     shouldCancel?: () => boolean): Promise<SyncExecutionPlan> {
     const plan: SyncExecutionPlan = new SyncExecutionPlan();
+    const repo: RepoFs = SyncEngine.repoOf(vault);
     plan.targetKey = SyncEngine.buildTargetKey(config.serverUrl, config.remoteRoot);
     plan.rawBaselines = await SyncStateDao.baselines(context, vault.id);
     plan.targetChanged = !SyncEngine.isBaselineTargetCompatible(plan.rawBaselines, plan.targetKey);
     plan.baselines = plan.targetChanged ? new Map<string, SyncBaseline>() : plan.rawBaselines;
-    plan.ignoreRules = SyncEngine.loadIgnoreRules(vault.rootPath);
+    plan.ignoreRules = SyncEngine.loadIgnoreRules(repo);
 
     const remoteEntries: RemoteEntry[] = await provider.list('');
     if (SyncEngine.isCancelled(shouldCancel)) {
@@ -496,8 +506,7 @@ export class SyncEngine {
       if (decision === SyncDecision.CHECK_CONTENT && remote !== undefined) {
         try {
           const remoteText: string = await provider.readRemote(local.path);
-          const localAbs: string = `${vault.rootPath}/${local.path}`;
-          const localText: string = fileIo.readTextSync(localAbs);
+          const localText: string = repo.readText(local.path);
           if (remoteText === localText) {
             plan.verifiedEqualEntries.push(local);
             continue;
@@ -530,7 +539,7 @@ export class SyncEngine {
           let preloadedTemp: string | null = null;
           try {
             preloadedTemp = await this.checkBinaryEqualOrTemp(
-              provider, vault, local, remote);
+              provider, vault, local, remote, context.cacheDir);
           } catch (error) {
             if (error instanceof SyncOversizedError) {
               // 冲突预载期体积熔断：跳过该文件本轮决策（基线不变，两端
@@ -659,7 +668,7 @@ export class SyncEngine {
       } catch (error) {
         const msg: string = SyncEngine.errorMessageOf(error);
         LOG.warn(`sync upload failed (${local.path}): ${msg}`);
-        if (SyncEngine.isFatalSyncError(msg)) {
+        if (isFatalSyncError(msg)) {
           progress.fatalError = msg;
           return;
         }
@@ -669,23 +678,23 @@ export class SyncEngine {
   }
 
   private async executeConflicts(provider: SyncProvider, vault: VaultInfo,
-    conflicts: PlannedConflictItem[], progress: SyncExecutionProgress,
-    shouldCancel?: () => boolean): Promise<void> {
+    conflicts: PlannedConflictItem[], context: common.Context,
+    progress: SyncExecutionProgress, shouldCancel?: () => boolean): Promise<void> {
     for (const item of conflicts) {
       if (progress.fatalError.length > 0 || SyncEngine.isCancelled(shouldCancel)) {
-        SyncEngine.removeTempFileSafe(item.preloadedBinaryTempPath);
+        SyncTempFile.removeSafe(item.preloadedBinaryTempPath, 'sync conflict');
         item.preloadedBinaryTempPath = '';
         continue;
       }
       try {
         LOG.info(`sync conflict (remote preserved): ${item.local.path}`);
         await this.resolveConflictRemoteFirst(
-          provider, vault, item.local, item.remote,
+          provider, vault, item.local, item.remote, context,
           item.preloadedRemoteText, item.preloadedBinaryTempPath);
         item.preloadedBinaryTempPath = '';
         progress.resolvedConflicts.add(item.local.path);
       } catch (error) {
-        SyncEngine.removeTempFileSafe(item.preloadedBinaryTempPath);
+        SyncTempFile.removeSafe(item.preloadedBinaryTempPath, 'sync conflict');
         item.preloadedBinaryTempPath = '';
         if (error instanceof SyncOversizedError) {
           // 冲突副本保存期体积熔断：持续性状态，跳过该冲突（两端各自
@@ -695,7 +704,7 @@ export class SyncEngine {
         }
         const msg: string = SyncEngine.errorMessageOf(error);
         LOG.warn(`sync conflict backup failed (${item.local.path}): ${msg}`);
-        if (SyncEngine.isFatalSyncError(msg)) {
+        if (isFatalSyncError(msg)) {
           // 不立即 return：让循环继续走到顶部 fatalError 分支，
           // 逐项清理剩余条目预载的冲突临时文件，避免遗留 conflicts/.tmp_*。
           progress.fatalError = msg;
@@ -732,7 +741,7 @@ export class SyncEngine {
       } catch (error) {
         const msg: string = SyncEngine.errorMessageOf(error);
         LOG.warn(`sync trash failed (${deleted.path}): ${msg}`);
-        if (SyncEngine.isFatalSyncError(msg)) {
+        if (isFatalSyncError(msg)) {
           progress.fatalError = msg;
           return;
         }
@@ -774,7 +783,7 @@ export class SyncEngine {
       } catch (error) {
         const msg: string = SyncEngine.errorMessageOf(error);
         LOG.warn(`sync local trash failed (${entry.path}): ${msg}`);
-        if (SyncEngine.isFatalSyncError(msg)) {
+        if (isFatalSyncError(msg)) {
           progress.fatalError = msg;
           return;
         }
@@ -827,7 +836,7 @@ export class SyncEngine {
           continue;
         }
         LOG.warn(`sync pull failed (${remoteItem.path}): ${outcome.error}`);
-        if (SyncEngine.isFatalSyncError(outcome.error)) {
+        if (isFatalSyncError(outcome.error)) {
           progress.fatalError = outcome.error;
           return;
         }
@@ -839,6 +848,7 @@ export class SyncEngine {
   private async persistSyncState(provider: SyncProvider, vault: VaultInfo,
     context: common.Context, plan: SyncExecutionPlan,
     progress: SyncExecutionProgress): Promise<void> {
+    const repo: RepoFs = SyncEngine.repoOf(vault);
     const conflictRemoteMap: Map<string, RemoteEntry> = new Map<string, RemoteEntry>();
     for (const item of plan.conflicts) {
       conflictRemoteMap.set(item.local.path, item.remote);
@@ -855,14 +865,13 @@ export class SyncEngine {
         continue;
       }
       if (progress.succeededPulls.has(entry.path)) {
-        const pulledAbs: string = `${vault.rootPath}/${entry.path}`;
-        if (fileIo.accessSync(pulledAbs)) {
-          const pulledStat = fileIo.statSync(pulledAbs);
+        const pulledStat = repo.stat(entry.path);
+        if (pulledStat !== null) {
           const pulledItem: RemoteEntry = new RemoteEntry();
           pulledItem.path = entry.path;
           pulledItem.size = pulledStat.size;
           pulledItem.mtime = pulledStat.mtime;
-          pulledItem.etag = await hash.hash(pulledAbs, 'sha256');
+          pulledItem.etag = await hash.hash(repo.locate(entry.path), 'sha256');
           pulledItem.isDir = false;
           finalEntries.push(pulledItem);
         }
@@ -881,16 +890,15 @@ export class SyncEngine {
       if (!progress.succeededPulls.has(remote.path) || snapshotPaths.has(remote.path)) {
         continue;
       }
-      const pulledAbs: string = `${vault.rootPath}/${remote.path}`;
-      if (!fileIo.accessSync(pulledAbs)) {
+      const pulledStat = repo.stat(remote.path);
+      if (pulledStat === null) {
         continue;
       }
-      const pulledStat = fileIo.statSync(pulledAbs);
       const pulledItem: RemoteEntry = new RemoteEntry();
       pulledItem.path = remote.path;
       pulledItem.size = pulledStat.size;
       pulledItem.mtime = pulledStat.mtime;
-      pulledItem.etag = await hash.hash(pulledAbs, 'sha256');
+      pulledItem.etag = await hash.hash(repo.locate(remote.path), 'sha256');
       pulledItem.isDir = false;
       finalEntries.push(pulledItem);
     }
@@ -970,6 +978,7 @@ export class SyncEngine {
    */
   private async persistPartialCheckpoint(provider: SyncProvider, vault: VaultInfo,
     context: common.Context, plan: SyncExecutionPlan, progress: SyncExecutionProgress): Promise<void> {
+    const repo: RepoFs = SyncEngine.repoOf(vault);
     try {
       const rowMap: Map<string, SyncBaselineRow> = new Map<string, SyncBaselineRow>();
       plan.baselines.forEach((baseline: SyncBaseline, path: string): void => {
@@ -1008,14 +1017,13 @@ export class SyncEngine {
         if (!progress.succeededPulls.has(remote.path)) {
           continue;
         }
-        const abs: string = `${vault.rootPath}/${remote.path}`;
-        if (!fileIo.accessSync(abs)) {
+        const pulledMeta = repo.stat(remote.path);
+        if (pulledMeta === null) {
           continue;
         }
-        const stat = fileIo.statSync(abs);
-        const fileHash: string = await hash.hash(abs, 'sha256');
+        const fileHash: string = await hash.hash(repo.locate(remote.path), 'sha256');
         rowMap.set(remote.path, SyncEngine.buildSyncedBaselineRow(
-          remote.path, fileHash, stat.mtime, stat.size,
+          remote.path, fileHash, pulledMeta.mtime, pulledMeta.size,
           plan.serverTagMap.get(remote.path) ?? remote.serverTag, plan.targetKey));
       }
 
@@ -1181,13 +1189,12 @@ export class SyncEngine {
     return `.trash/${stamp}_${seqPart}${baseName}`;
   }
 
-  private static loadIgnoreRules(vaultRoot: string): string[] {
+  private static loadIgnoreRules(repo: RepoFs): string[] {
     const candidates: string[] = [SyncEngine.IGNORE_FILE, SyncEngine.LEGACY_IGNORE_FILE];
     for (const name of candidates) {
-      const ignorePath: string = `${vaultRoot}/${name}`;
       try {
-        if (fileIo.accessSync(ignorePath)) {
-          const content: string = fileIo.readTextSync(ignorePath);
+        if (repo.exists(name)) {
+          const content: string = repo.readText(name);
           return SyncPathGuard.parseIgnoreRules(content);
         }
       } catch (error) {
@@ -1209,29 +1216,32 @@ export class SyncEngine {
     baselines: Map<string, SyncBaseline> = new Map<string, SyncBaseline>(),
     ignoreRules: string[] = []): Promise<LocalCollectResult> {
     const result: LocalCollectResult = new LocalCollectResult();
+    const repo: RepoFs = SyncEngine.repoOf(vault);
     const entries: RemoteEntry[] = [];
-    this.collectFiles(vault.rootPath, '', entries, ignoreRules);
+    this.collectFiles(repo, '', entries, ignoreRules);
     for (const entry of entries) {
-      const absolute: string = `${vault.rootPath}/${entry.path}`;
-      const stat = fileIo.statSync(absolute);
-      if (stat.size > MAX_SYNC_FILE_BYTES) {
-        LOG.warn(`skip oversized file (${stat.size} bytes): ${entry.path}`);
+      const meta = repo.stat(entry.path);
+      if (meta === null) {
+        continue;
+      }
+      if (meta.size > MAX_SYNC_FILE_BYTES) {
+        LOG.warn(`skip oversized file (${meta.size} bytes): ${entry.path}`);
         result.oversizedPaths.add(entry.path);
         continue;
       }
       const item: RemoteEntry = new RemoteEntry();
       item.path = entry.path;
-      item.size = stat.size;
-      item.mtime = stat.mtime;
+      item.size = meta.size;
+      item.mtime = meta.mtime;
       const cached: SyncBaseline | undefined = baselines.get(entry.path);
       if (cached !== undefined && cached.state === 'synced' &&
-        SyncEngine.isHashReusable(cached, stat.mtime, stat.size)) {
+        SyncEngine.isHashReusable(cached, meta.mtime, meta.size)) {
         item.etag = cached.fileHash;
         item.isDir = false;
         result.entries.push(item);
         continue;
       }
-      item.etag = await hash.hash(absolute, 'sha256');
+      item.etag = await hash.hash(repo.locate(entry.path), 'sha256');
       item.isDir = false;
       result.entries.push(item);
     }
@@ -1322,18 +1332,18 @@ export class SyncEngine {
     return SyncDecision.TRASH_REMOTE;
   }
 
-  private collectFiles(fullPath: string, relativePath: string, output: RemoteEntry[],
+  private collectFiles(repo: RepoFs, relativePath: string, output: RemoteEntry[],
     ignoreRules: string[]): void {
-    const names: string[] = fileIo.listFileSync(fullPath);
-    for (const name of names) {
-      const childFull: string = `${fullPath}/${name}`;
-      const childRelative: string = relativePath.length === 0 ? name : `${relativePath}/${name}`;
-      if (fileIo.statSync(childFull).isDirectory()) {
+    const metas: FsMeta[] = repo.list(relativePath);
+    for (const meta of metas) {
+      const name: string = meta.name;
+      const childRelative: string = meta.relPath;
+      if (meta.isDir) {
         if (SyncPathGuard.isIgnoredDirName(name) ||
           SyncPathGuard.isIgnoredByRules(childRelative, ignoreRules)) {
-          continue;
+        continue;
         }
-        this.collectFiles(childFull, childRelative, output, ignoreRules);
+        this.collectFiles(repo, childRelative, output, ignoreRules);
         continue;
       }
       if (!SyncPathGuard.isSafeSyncPath(childRelative) ||
@@ -1349,12 +1359,12 @@ export class SyncEngine {
   /** 推送单个文件，并用 PUT 返回的 ETag 更新服务器版本基线；未返回 ETag 时清除旧 tag 防下轮回流拉取。 */
   private async pushEntry(provider: SyncProvider, vault: VaultInfo, entry: RemoteEntry,
     serverTagMap: Map<string, string>): Promise<void> {
-    const absolute: string = `${vault.rootPath}/${entry.path}`;
+    const locate: string = SyncEngine.repoOf(vault).locate(entry.path);
     let tag: string = '';
     if (SyncFileFilter.isMarkdown(entry.path)) {
-      tag = await provider.push(absolute, entry);
+      tag = await provider.push(locate, entry);
     } else {
-      tag = await provider.pushBinary(absolute, entry);
+      tag = await provider.pushBinary(locate, entry);
     }
     if (tag.length > 0) {
       serverTagMap.set(entry.path, tag);
@@ -1365,18 +1375,18 @@ export class SyncEngine {
 
   /** 对无清单哈希的二进制图片下载到临时文件做 sha256 比对：完全一致返回 null，否则返回临时路径供复用。 */
   private async checkBinaryEqualOrTemp(provider: SyncProvider, vault: VaultInfo,
-    local: RemoteEntry, remote: RemoteEntry): Promise<string | null> {
-    const tempAbs: string = ConflictResolver.prepareBinaryTempPath(vault, local.path);
+    local: RemoteEntry, remote: RemoteEntry, tempDir: string): Promise<string | null> {
+    const tempAbs: string = ConflictResolver.prepareBinaryTempPath(vault, local.path, tempDir);
     try {
       await provider.pullBinary(remote, tempAbs);
       const remoteHash: string = await hash.hash(tempAbs, 'sha256');
       if (remoteHash === local.etag) {
-        SyncEngine.removeTempFileSafe(tempAbs);
+          SyncTempFile.removeSafe(tempAbs, 'sync conflict binary');
         return null;
       }
       return tempAbs;
     } catch (error) {
-      SyncEngine.removeTempFileSafe(tempAbs);
+      SyncTempFile.removeSafe(tempAbs, 'sync conflict binary');
       throw error as Error;
     }
   }
@@ -1411,18 +1421,27 @@ export class SyncEngine {
 
   private async pullEntry(provider: SyncProvider, vault: VaultInfo, entry: RemoteEntry,
     context: common.Context): Promise<void> {
-    const absolute: string = `${vault.rootPath}/${entry.path}`;
-    const folder: string = absolute.substring(0, absolute.lastIndexOf('/'));
-    if (!fileIo.accessSync(folder)) {
-      fileIo.mkdirSync(folder, true);
+    const repo: RepoFs = SyncEngine.repoOf(vault);
+    const dir: string = VaultPath.dirname(entry.path);
+    if (dir.length > 0 && !repo.exists(dir)) {
+      repo.mkdir(dir, true);
     }
-    if (SyncFileFilter.isMarkdown(entry.path) && fileIo.accessSync(absolute)) {
+    if (SyncFileFilter.isMarkdown(entry.path) && repo.exists(entry.path) &&
+      vault.locationType !== 'userDir') {
       await FileHistory.snapshot(context, vault, entry.path);
     }
-    if (SyncFileFilter.isMarkdown(entry.path)) {
-      await provider.pull(entry, absolute);
-    } else {
-      await provider.pullBinary(entry, absolute);
+    const tmp: string =
+      `${context.cacheDir}/sync_pull_${Date.now()}_${Math.floor(Math.random() * 100000)}`;
+    try {
+      if (SyncFileFilter.isMarkdown(entry.path)) {
+        await provider.pull(entry, tmp);
+      } else {
+        await provider.pullBinary(entry, tmp);
+      }
+      const bytes: ArrayBuffer = SyncTempFile.readFileBytes(tmp);
+      await repo.writeBytes(entry.path, bytes);
+    } finally {
+      SyncTempFile.removeSafe(tmp, 'sync pull');
     }
     // 落盘后回写远端原始 mtime：临时文件 rename 的落盘时间是拉取时刻，
     // 不回写会让「最近修改」排序与 mtime 变化检测丢失远端的历史状态。
@@ -1430,11 +1449,7 @@ export class SyncEngine {
     // PROPFIND 不可用服务器的清单回退路径 mtime 为秒（stat.mtime），
     // 直接当毫秒会把时间错设到 1970 年附近，宁可不回写。
     if (entry.mtime > 100000000000) {
-      try {
-        fileIo.utimes(absolute, entry.mtime);
-      } catch (error) {
-        LOG.warn(`sync pull utime failed: ${entry.path}`);
-      }
+      repo.utimes(entry.path, entry.mtime);
     }
   }
 
@@ -1443,7 +1458,8 @@ export class SyncEngine {
    * 等待用户在同步设置中手动对比并明确选择「保留本地并覆盖远端」或「采用远端」。
    */
   private async resolveConflictRemoteFirst(provider: SyncProvider, vault: VaultInfo,
-    local: RemoteEntry, remote: RemoteEntry, preloadedRemoteText: string | null,
+    local: RemoteEntry, remote: RemoteEntry, context: common.Context,
+    preloadedRemoteText: string | null,
     preloadedBinaryTempPath: string = ''): Promise<void> {
     const conflict: SyncConflict = new SyncConflict();
     conflict.path = local.path;
@@ -1454,7 +1470,8 @@ export class SyncEngine {
     if (!SyncFileFilter.isMarkdown(local.path)) {
       conflict.isBinary = true;
       const tempAbs: string = preloadedBinaryTempPath.length > 0
-        ? preloadedBinaryTempPath : ConflictResolver.prepareBinaryTempPath(vault, local.path);
+        ? preloadedBinaryTempPath
+        : ConflictResolver.prepareBinaryTempPath(vault, local.path, context.cacheDir);
       if (preloadedBinaryTempPath.length === 0) {
         await provider.pullBinary(remote, tempAbs);
       }
@@ -1473,31 +1490,10 @@ export class SyncEngine {
   private static cleanupTempBinaryPaths(conflicts: PlannedConflictItem[]): void {
     for (const item of conflicts) {
       if (item.preloadedBinaryTempPath.length > 0) {
-        SyncEngine.removeTempFileSafe(item.preloadedBinaryTempPath);
+        SyncTempFile.removeSafe(item.preloadedBinaryTempPath, 'sync conflict');
         item.preloadedBinaryTempPath = '';
       }
     }
-  }
-
-  private static removeTempFileSafe(path: string): void {
-    if (path.length === 0) {
-      return;
-    }
-    try {
-      if (fileIo.accessSync(path)) {
-        fileIo.unlinkSync(path);
-      }
-    } catch (error) {
-      LOG.warn(`cleanup temp file failed: ${path}`);
-    }
-  }
-
-  private static isFatalSyncError(message: string): boolean {
-    // 400 只可能出现在文件级请求（PROPFIND 已成功才会走到执行阶段），
-    // 属单项失败而非配置/认证错误，不应中止整轮同步。
-    return message.includes('(401)') || message.includes('(403)') ||
-      message.includes('服务器地址') ||
-      message.includes('认证失败') || message.includes('无权限');
   }
 
   private static errorMessageOf(error: Object): string {

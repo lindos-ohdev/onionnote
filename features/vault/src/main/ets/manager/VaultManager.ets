@@ -9,6 +9,7 @@ import { NoteDao } from '../db/NoteDao';
 import { VaultDao } from '../db/VaultDao';
 import { SyncStateDao } from '../db/SyncStateDao';
 import { VaultPath } from './VaultPath';
+import { FsMeta, RepoFs, RepoFsFactory } from './RepoFs';
 import { ZipTransfer } from './ZipTransfer';
 import { DemoNote, DemoVaultContent } from './DemoVaultContent';
 import { FileHistory } from './FileHistory';
@@ -32,6 +33,11 @@ export class VaultManager {
   private constructor(context: common.Context) {
     this.context = context;
     this.vaultsRoot = `${context.filesDir}/vaults`;
+  }
+
+  /** 按仓库位置类型解析其文件系统抽象（沙箱 / 用户自选目录）。 */
+  private repo(vault: VaultInfo): RepoFs {
+    return RepoFsFactory.forVault(vault.rootPath, vault.locationType, vault.rootUri);
   }
 
   /** 创建管理器并初始化数据库与仓库根目录。 */
@@ -359,58 +365,22 @@ export class VaultManager {
 
   /** 构建仓库文件树。 */
   public async buildTree(vault: VaultInfo): Promise<FileNode[]> {
-    return this.buildChildren(vault.rootPath, '');
+    return this.buildChildrenRepo(this.repo(vault), '');
   }
 
   /** 读取笔记内容。 */
   public async readNote(vault: VaultInfo, relativePath: string): Promise<string> {
-    const absolute: string = VaultPath.absolute(vault.rootPath, relativePath);
-    if (!fileIo.accessSync(absolute)) {
-      return '';
-    }
-    return fileIo.readTextSync(absolute);
+    return this.repo(vault).readText(relativePath);
   }
 
   /** 原子写入笔记内容。 */
   public async writeNote(vault: VaultInfo, relativePath: string, content: string): Promise<void> {
-    const absolute: string = VaultPath.absolute(vault.rootPath, relativePath);
-    // 覆盖前保留历史快照（本地文件历史）。
-    if (fileIo.accessSync(absolute)) {
+    const repo: RepoFs = this.repo(vault);
+    // 覆盖前保留历史快照（本地文件历史；仅沙箱仓库支持）。
+    if (vault.locationType !== 'userDir' && repo.exists(relativePath)) {
       await FileHistory.snapshot(this.context, vault, relativePath);
     }
-    const dir: string = VaultPath.dirname(absolute);
-    if (dir.length > 0 && !fileIo.accessSync(dir)) {
-      fileIo.mkdirSync(dir, true);
-    }
-    // 原子写契约：open→write→fsync→rename 全为同步调用且段内无 await，
-    // 在 ArkTS 单线程事件循环上不可分割——固定名 .tmp 不存在并发互踩窗口；
-    // 崩溃残留至多一份且被下次写自愈（TRUNC 复用）。若未来把文件 IO 移出
-    // 主线程（taskpool/worker）或在此段插入 await，必须改唯一临时名 + 孤儿清扫。
-    const tempPath: string = `${absolute}.tmp`;
-    const file = fileIo.openSync(tempPath,
-      fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
-    try {
-      try {
-        fileIo.writeSync(file.fd, content);
-        fileIo.fsyncSync(file.fd);
-      } finally {
-        fileIo.closeSync(file);
-      }
-    } catch (error) {
-      if (fileIo.accessSync(tempPath)) {
-        fileIo.unlinkSync(tempPath);
-      }
-      throw error as Error;
-    }
-    try {
-      fileIo.renameSync(tempPath, absolute);
-    } catch (error) {
-      // rename 失败清掉临时文件，避免 .tmp 残留；异常照常上抛由调用方处理。
-      if (fileIo.accessSync(tempPath)) {
-        fileIo.unlinkSync(tempPath);
-      }
-      throw error as Error;
-    }
+    await repo.writeText(relativePath, content);
     await VaultDao.touch(this.context, vault.id);
   }
 
@@ -435,11 +405,11 @@ export class VaultManager {
     if (trimmed.length === 0) {
       return false;
     }
-    const absolute: string = VaultPath.absolute(vault.rootPath, trimmed);
-    if (fileIo.accessSync(absolute)) {
+    const repo: RepoFs = this.repo(vault);
+    if (repo.exists(trimmed)) {
       return false;
     }
-    fileIo.mkdirSync(absolute, true);
+    repo.mkdir(trimmed, true);
     await VaultDao.touch(this.context, vault.id);
     return true;
   }
@@ -449,11 +419,11 @@ export class VaultManager {
    * 文件名加时间戳前缀，避免同名笔记互相覆盖；返回回收站内相对路径。
    */
   public async trashNote(vault: VaultInfo, relativePath: string): Promise<string> {
-    const absolute: string = VaultPath.absolute(vault.rootPath, relativePath);
-    if (!fileIo.accessSync(absolute)) {
+    const repo: RepoFs = this.repo(vault);
+    if (!repo.exists(relativePath)) {
       return '';
     }
-    const trashRel: string = this.moveFileToTrashDir(vault, absolute, VaultPath.basename(relativePath));
+    const trashRel: string = this.moveFileToTrashDir(repo, relativePath, VaultPath.basename(relativePath));
     await NoteDao.removeByPath(this.context, vault.id, relativePath);
     await VaultDao.touch(this.context, vault.id);
     return trashRel;
@@ -470,16 +440,15 @@ export class VaultManager {
       trimmed.startsWith(`${VaultManager.TRASH_DIR}/`) || trimmed.split('/').includes('..')) {
       return result;
     }
-    const absDir: string = VaultPath.absolute(vault.rootPath, trimmed);
-    if (!fileIo.accessSync(absDir) || !fileIo.statSync(absDir).isDirectory()) {
+    const repo: RepoFs = this.repo(vault);
+    const meta = repo.stat(trimmed);
+    if (meta === null || !meta.isDir) {
       return result;
     }
-    const files: string[] = [];
-    this.collectFiles(absDir, trimmed, files);
+    const files: string[] = repo.listFilesRecursive(trimmed, 64);
     for (const file of files) {
-      const absFile: string = VaultPath.absolute(vault.rootPath, file);
-      if (fileIo.accessSync(absFile)) {
-        const trashRel: string = this.moveFileToTrashDir(vault, absFile, VaultPath.basename(file));
+      if (repo.exists(file)) {
+        const trashRel: string = this.moveFileToTrashDir(repo, file, VaultPath.basename(file));
         const record: TrashMoveRecord = new TrashMoveRecord();
         record.trashPath = trashRel;
         record.originalPath = file;
@@ -487,40 +456,53 @@ export class VaultManager {
       }
       await NoteDao.removeByPath(this.context, vault.id, file);
     }
-    this.removeDirectory(absDir);
+    this.removeRepoDirRecursive(repo, trimmed);
     await VaultDao.touch(this.context, vault.id);
     result.ok = true;
     result.files = files;
     return result;
   }
 
-  /** 把单个绝对路径文件改名移入 .trash 回收站，返回回收站相对路径。 */
-  private moveFileToTrashDir(vault: VaultInfo, absolutePath: string, basename: string): string {
-    const trashDir: string = VaultPath.absolute(vault.rootPath, VaultManager.TRASH_DIR);
-    if (!fileIo.accessSync(trashDir)) {
-      fileIo.mkdirSync(trashDir, true);
+  /** 递归删除仓库内目录（先清空后删目录）。 */
+  private removeRepoDirRecursive(repo: RepoFs, rel: string): void {
+    const entries: FsMeta[] = repo.list(rel);
+    for (const entry of entries) {
+      if (entry.isDir) {
+        this.removeRepoDirRecursive(repo, entry.relPath);
+      } else {
+        repo.remove(entry.relPath);
+      }
+    }
+    repo.removeDir(rel);
+  }
+
+  /** 把单个相对路径文件改名移入 .trash 回收站，返回回收站相对路径。 */
+  private moveFileToTrashDir(repo: RepoFs, relativePath: string, basename: string): string {
+    const trashDir: string = VaultManager.TRASH_DIR;
+    if (!repo.exists(trashDir)) {
+      repo.mkdir(trashDir, true);
     }
     // 时间戳前缀防同名覆盖；同一毫秒内连续删除同名文件（批量删除）时
-    // 追加序号，避免 renameSync 静默覆盖先删的那份。
+    // 追加序号，避免 rename 静默覆盖先删的那份。
     let name: string = `${Date.now()}_${basename}`;
     let suffix: number = 1;
-    while (fileIo.accessSync(`${trashDir}/${name}`)) {
+    while (repo.exists(`${trashDir}/${name}`)) {
       name = `${Date.now()}_${suffix}_${basename}`;
       suffix++;
     }
-    fileIo.renameSync(absolutePath, `${trashDir}/${name}`);
-    return `${VaultManager.TRASH_DIR}/${name}`;
+    repo.rename(relativePath, `${trashDir}/${name}`);
+    return `${trashDir}/${name}`;
   }
 
   /** 从回收站恢复笔记到仓库根目录，返回恢复后的相对路径。 */
   public async restoreNote(vault: VaultInfo, trashRelativePath: string): Promise<string> {
-    const absolute: string = VaultPath.absolute(vault.rootPath, trashRelativePath);
-    if (!fileIo.accessSync(absolute)) {
+    const repo: RepoFs = this.repo(vault);
+    if (!repo.exists(trashRelativePath)) {
       return '';
     }
-    const restored: string = VaultManager.uniqueRestoredName(vault.rootPath,
+    const restored: string = VaultManager.uniqueRestoredName(repo,
       VaultManager.stripTrashStamp(VaultPath.basename(trashRelativePath)));
-    fileIo.renameSync(absolute, VaultPath.absolute(vault.rootPath, restored));
+    repo.rename(trashRelativePath, restored);
     await this.refreshNote(vault, restored);
     await VaultDao.touch(this.context, vault.id);
     return restored;
@@ -532,8 +514,8 @@ export class VaultManager {
    */
   public async restoreNoteTo(vault: VaultInfo, trashRelativePath: string,
     originalRelativePath: string): Promise<string> {
-    const trashAbs: string = VaultPath.absolute(vault.rootPath, trashRelativePath);
-    if (!fileIo.accessSync(trashAbs)) {
+    const repo: RepoFs = this.repo(vault);
+    if (!repo.exists(trashRelativePath)) {
       return '';
     }
     const normalized: string = VaultPath.normalize(originalRelativePath);
@@ -543,13 +525,13 @@ export class VaultManager {
     }
     const lastSlash: number = normalized.lastIndexOf('/');
     if (lastSlash > 0) {
-      const parentAbs: string = VaultPath.absolute(vault.rootPath, normalized.substring(0, lastSlash));
-      if (!fileIo.accessSync(parentAbs)) {
-        fileIo.mkdirSync(parentAbs, true);
+      const parentRel: string = normalized.substring(0, lastSlash);
+      if (!repo.exists(parentRel)) {
+        repo.mkdir(parentRel, true);
       }
     }
-    const target: string = VaultManager.uniqueRestoredName(vault.rootPath, normalized);
-    fileIo.renameSync(trashAbs, VaultPath.absolute(vault.rootPath, target));
+    const target: string = VaultManager.uniqueRestoredName(repo, normalized);
+    repo.rename(trashRelativePath, target);
     await this.refreshNote(vault, target);
     await VaultDao.touch(this.context, vault.id);
     return target;
@@ -557,18 +539,17 @@ export class VaultManager {
 
   /** 清空回收站：删除 .trash 下所有内容，返回删除的文件数。 */
   public async emptyTrash(vault: VaultInfo): Promise<number> {
-    const trashDir: string = VaultPath.absolute(vault.rootPath, VaultManager.TRASH_DIR);
-    if (!fileIo.accessSync(trashDir)) {
+    const repo: RepoFs = this.repo(vault);
+    if (!repo.exists(VaultManager.TRASH_DIR)) {
       return 0;
     }
-    const names: string[] = fileIo.listFileSync(trashDir);
+    const metas: FsMeta[] = repo.list(VaultManager.TRASH_DIR);
     let removed: number = 0;
-    for (const name of names) {
-      const full: string = `${trashDir}/${name}`;
-      if (fileIo.statSync(full).isDirectory()) {
-        this.removeDirectory(full);
+    for (const meta of metas) {
+      if (meta.isDir) {
+        this.removeRepoDirRecursive(repo, meta.relPath);
       } else {
-        fileIo.unlinkSync(full);
+        repo.remove(meta.relPath);
       }
       removed++;
     }
@@ -578,14 +559,14 @@ export class VaultManager {
 
   /** 列出回收站内的文件相对路径。 */
   public async listTrash(vault: VaultInfo): Promise<string[]> {
-    const trashDir: string = VaultPath.absolute(vault.rootPath, VaultManager.TRASH_DIR);
+    const repo: RepoFs = this.repo(vault);
     const items: string[] = [];
-    if (!fileIo.accessSync(trashDir)) {
+    if (!repo.exists(VaultManager.TRASH_DIR)) {
       return items;
     }
-    const names: string[] = fileIo.listFileSync(trashDir);
-    for (const name of names) {
-      items.push(`${VaultManager.TRASH_DIR}/${name}`);
+    const metas: FsMeta[] = repo.list(VaultManager.TRASH_DIR);
+    for (const meta of metas) {
+      items.push(meta.relPath);
     }
     return items;
   }
@@ -624,10 +605,10 @@ export class VaultManager {
   /** 把图片二进制写入仓库附件目录，返回相对路径。 */
   public async importImageBuffer(vault: VaultInfo, data: ArrayBuffer,
     extension: string): Promise<string> {
-    const attachDir: string = VaultManager.resolveAttachmentDir(vault.rootPath);
-    const dir: string = VaultPath.absolute(vault.rootPath, attachDir);
-    if (!fileIo.accessSync(dir)) {
-      fileIo.mkdirSync(dir, true);
+    const repo: RepoFs = this.repo(vault);
+    const attachDir: string = VaultManager.ATTACHMENT_DIR;
+    if (!repo.exists(attachDir)) {
+      repo.mkdir(attachDir, true);
     }
     let ext: string = extension.trim().toLowerCase();
     if (ext.startsWith('.')) {
@@ -635,26 +616,39 @@ export class VaultManager {
     }
     const suffix: string = ext.length > 0 ? `.${ext}` : '.png';
     const name: string = `${Date.now()}_${Math.floor(Math.random() * 100000)}${suffix}`;
-    const target: string = `${dir}/${name}`;
-    const file = fileIo.openSync(target,
-      fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+    await repo.writeBytes(`${attachDir}/${name}`, data);
+    await VaultDao.touch(this.context, vault.id);
+    return `${attachDir}/${name}`;
+  }
+
+  /** 从 uri 读取全部二进制（供附件/图片导入落到用户目录仓库）。 */
+  private readUriBytes(uri: string): ArrayBuffer {
+    const file = fileIo.openSync(uri, fileIo.OpenMode.READ_ONLY);
     try {
-      fileIo.writeSync(file.fd, data);
-      fileIo.fsyncSync(file.fd);
+      const s: fileIo.Stat = fileIo.statSync(file.fd);
+      const size: number = s.size > 0 ? s.size : 0;
+      const buf: ArrayBuffer = new ArrayBuffer(size);
+      let offset: number = 0;
+      while (offset < size) {
+        const read: number = fileIo.readSync(file.fd, buf, { offset: offset, length: size - offset });
+        if (read <= 0) {
+          break;
+        }
+        offset += read;
+      }
+      return buf;
     } finally {
       fileIo.closeSync(file);
     }
-    await VaultDao.touch(this.context, vault.id);
-    return `${attachDir}/${name}`;
   }
 
   /** 导入附件（图片 / PDF / DOCX 等）到附件目录，返回仓库相对路径。 */
   public async importAttachment(vault: VaultInfo, sourceUri: string,
     extension: string, preferredName: string = ''): Promise<string> {
-    const attachDir: string = VaultManager.resolveAttachmentDir(vault.rootPath);
-    const dir: string = VaultPath.absolute(vault.rootPath, attachDir);
-    if (!fileIo.accessSync(dir)) {
-      fileIo.mkdirSync(dir, true);
+    const repo: RepoFs = this.repo(vault);
+    const attachDir: string = VaultManager.ATTACHMENT_DIR;
+    if (!repo.exists(attachDir)) {
+      repo.mkdir(attachDir, true);
     }
     let ext: string = extension.trim().toLowerCase();
     if (ext.startsWith('.')) {
@@ -665,11 +659,11 @@ export class VaultManager {
     let relTarget: string = `${attachDir}/${Date.now()}_${Math.floor(Math.random() * 100000)}${suffix}`;
     if (cleanedPref.length > 0 && cleanedPref !== '.' && cleanedPref !== '..') {
       const candidateName: string = cleanedPref.includes('.') ? cleanedPref : `${cleanedPref}${suffix}`;
-      relTarget = VaultManager.uniqueRestoredName(vault.rootPath, `${attachDir}/${candidateName}`);
+      relTarget = VaultManager.uniqueRestoredName(repo, `${attachDir}/${candidateName}`);
     }
-    const target: string = VaultPath.absolute(vault.rootPath, relTarget);
     try {
-      ZipTransfer.copyUriToFile(sourceUri, target);
+      const bytes: ArrayBuffer = this.readUriBytes(sourceUri);
+      await repo.writeBytes(relTarget, bytes);
     } catch (error) {
       const err = error as BusinessError;
       LOG.error(`import attachment failed, code=${err.code}, message=${err.message}`);
@@ -681,42 +675,32 @@ export class VaultManager {
 
   /** 列出仓库内全部文件的相对路径（附件解析用）。 */
   public async listVaultFiles(vault: VaultInfo): Promise<string[]> {
-    const files: string[] = [];
-    this.collectFiles(vault.rootPath, '', files);
-    return files;
+    return this.repo(vault).listFilesRecursive('', 64);
   }
 
   /** 读取文件的修改时间与大小（检测外部改动）。 */
   public statFile(vault: VaultInfo, relativePath: string): FileStatInfo | null {
-    const absolute: string = VaultPath.absolute(vault.rootPath, relativePath);
-    if (!fileIo.accessSync(absolute)) {
+    const meta = this.repo(vault).stat(relativePath);
+    if (meta === null) {
       return null;
     }
-    try {
-      const stat: fileIo.Stat = fileIo.statSync(absolute);
-      const info: FileStatInfo = new FileStatInfo();
-      info.mtime = stat.mtime;
-      info.size = stat.size;
-      return info;
-    } catch (error) {
-      return null;
-    }
+    const info: FileStatInfo = new FileStatInfo();
+    info.mtime = meta.mtime;
+    info.size = meta.size;
+    return info;
   }
 
   /** 列出模板文件（支持配置目录或 Obsidian 自动探测，递归扫描 Markdown 文件）。 */
   public async listTemplates(vault: VaultInfo, folder?: string): Promise<string[]> {
-    if (vault.rootPath.length === 0) {
-      return [];
-    }
+    const repo: RepoFs = this.repo(vault);
     const effectiveFolder: string = folder !== undefined && folder.trim().length > 0
       ? TemplateStorage.sanitizeFolder(folder)
       : TemplateStorage.resolve(vault.rootPath).folder;
-    const dir: string = VaultPath.absolute(vault.rootPath, effectiveFolder);
-    if (!fileIo.accessSync(dir) || !fileIo.statSync(dir).isDirectory()) {
+    const meta = repo.stat(effectiveFolder);
+    if (meta === null || !meta.isDir) {
       return [];
     }
-    const allFiles: string[] = [];
-    this.collectFiles(dir, effectiveFolder, allFiles);
+    const allFiles: string[] = repo.listFilesRecursive(effectiveFolder, 64);
     const templates: string[] = [];
     for (const path of allFiles) {
       if (VaultPath.isMarkdown(path)) {
@@ -730,9 +714,7 @@ export class VaultManager {
   /** 在模板目录内新建模板文件（不覆盖已有同名模板），返回新建的相对路径，失败或重名返回空串。 */
   public async createTemplate(vault: VaultInfo, name: string, content: string,
     folder?: string): Promise<string> {
-    if (vault.rootPath.length === 0) {
-      return '';
-    }
+    const repo: RepoFs = this.repo(vault);
     let cleaned: string = name.trim().replace(/[/\\:*?"<>|]/g, '_');
     if (cleaned.toLowerCase().endsWith('.md')) {
       cleaned = cleaned.substring(0, cleaned.length - 3).trim();
@@ -746,8 +728,7 @@ export class VaultManager {
       ? TemplateStorage.sanitizeFolder(folder)
       : TemplateStorage.resolve(vault.rootPath).folder;
     const relPath: string = `${effectiveFolder}/${cleaned}.md`;
-    const absPath: string = VaultPath.absolute(vault.rootPath, relPath);
-    if (fileIo.accessSync(absPath)) {
+    if (repo.exists(relPath)) {
       return '';
     }
     await this.writeNote(vault, relPath, content);
@@ -757,22 +738,18 @@ export class VaultManager {
 
   /** 向模板目录导入预置常用模板（跳过已存在文件，绝不覆盖用户模板），返回新导入数量。 */
   public async installPresetTemplates(vault: VaultInfo, folder?: string): Promise<number> {
-    if (vault.rootPath.length === 0) {
-      return 0;
-    }
+    const repo: RepoFs = this.repo(vault);
     const effectiveFolder: string = folder !== undefined && folder.trim().length > 0
       ? TemplateStorage.sanitizeFolder(folder)
       : TemplateStorage.resolve(vault.rootPath).folder;
-    const dirAbs: string = VaultPath.absolute(vault.rootPath, effectiveFolder);
-    if (!fileIo.accessSync(dirAbs)) {
-      fileIo.mkdirSync(dirAbs, true);
+    if (!repo.exists(effectiveFolder)) {
+      repo.mkdir(effectiveFolder, true);
     }
     const presets: TemplatePreset[] = TemplateEngine.presetTemplates();
     let installed: number = 0;
     for (const preset of presets) {
       const relPath: string = `${effectiveFolder}/${preset.fileName}`;
-      const absPath: string = VaultPath.absolute(vault.rootPath, relPath);
-      if (fileIo.accessSync(absPath)) {
+      if (repo.exists(relPath)) {
         continue;
       }
       await this.writeNote(vault, relPath, preset.content);
@@ -798,35 +775,32 @@ export class VaultManager {
     if (vault.rootPath.length === 0) {
       return relCandidate;
     }
-    return VaultManager.uniqueRestoredName(vault.rootPath, relCandidate);
+    return VaultManager.uniqueRestoredName(this.repo(vault), relCandidate);
   }
 
   /** 读取模板内容。 */
   public async readTemplate(vault: VaultInfo, relativePath: string): Promise<string> {
-    const absolute: string = VaultPath.absolute(vault.rootPath, relativePath);
-    if (!fileIo.accessSync(absolute)) {
-      return '';
-    }
-    return fileIo.readTextSync(absolute);
+    return this.repo(vault).readText(relativePath);
   }
 
   /** 移动 / 重命名笔记的公共实现：改文件 + 更新 note 表路径（主键不变）。 */
   private async relocateNote(vault: VaultInfo, relativePath: string,
     newRelativePath: string): Promise<boolean> {
-    const absolute: string = VaultPath.absolute(vault.rootPath, relativePath);
-    const target: string = VaultPath.absolute(vault.rootPath, newRelativePath);
-    if (!fileIo.accessSync(absolute) || absolute === target) {
+    const repo: RepoFs = this.repo(vault);
+    if (!repo.exists(relativePath) || relativePath === newRelativePath) {
       return false;
     }
-    if (fileIo.accessSync(target)) {
+    if (repo.exists(newRelativePath)) {
       return false;
     }
-    const dir: string = VaultPath.dirname(target);
-    if (dir.length > 0 && !fileIo.accessSync(dir)) {
-      fileIo.mkdirSync(dir, true);
+    const dir: string = VaultPath.dirname(newRelativePath);
+    if (dir.length > 0 && !repo.exists(dir)) {
+      repo.mkdir(dir, true);
     }
-    fileIo.renameSync(absolute, target);
-    this.removeStaleTempFile(absolute);
+    repo.rename(relativePath, newRelativePath);
+    if (vault.locationType !== 'userDir') {
+      this.removeStaleTempFile(VaultPath.absolute(vault.rootPath, relativePath));
+    }
     await NoteDao.updatePath(this.context, vault.id, relativePath, newRelativePath,
       VaultPath.basenameWithoutExt(newRelativePath));
     await this.refreshNote(vault, newRelativePath);
@@ -865,8 +839,8 @@ export class VaultManager {
   }
 
   /** 恢复时若目标同名已存在，追加序号避免覆盖。 */
-  private static uniqueRestoredName(root: string, name: string): string {
-    if (!fileIo.accessSync(VaultPath.absolute(root, name))) {
+  private static uniqueRestoredName(repo: RepoFs, name: string): string {
+    if (!repo.exists(name)) {
       return name;
     }
     const dot: number = name.lastIndexOf('.');
@@ -874,7 +848,7 @@ export class VaultManager {
     const ext: string = dot > 0 ? name.substring(dot) : '';
     for (let i = 1; i < 100; i++) {
       const candidate: string = `${stem}-${i}${ext}`;
-      if (!fileIo.accessSync(VaultPath.absolute(root, candidate))) {
+      if (!repo.exists(candidate)) {
         return candidate;
       }
     }
@@ -884,8 +858,8 @@ export class VaultManager {
   /** 扫描仓库并刷新笔记元数据索引，返回笔记数量。 */
   public async scanVault(vault: VaultInfo): Promise<number> {
     await NoteDao.removeByVault(this.context, vault.id);
-    const files: string[] = [];
-    this.collectFiles(vault.rootPath, '', files);
+    const repo: RepoFs = this.repo(vault);
+    const files: string[] = repo.listFilesRecursive('', 64);
     let count: number = 0;
     for (const relative of files) {
       if (!VaultPath.isMarkdown(relative)) {
@@ -897,16 +871,18 @@ export class VaultManager {
         continue;
       }
       try {
-        const absolute: string = VaultPath.absolute(vault.rootPath, relative);
-        const stat = fileIo.statSync(absolute);
+        const meta = repo.stat(relative);
+        if (meta === null) {
+          continue;
+        }
         const row: NoteRow = new NoteRow();
         row.vaultId = vault.id;
         row.path = relative;
         row.ext = VaultPath.extension(relative);
         row.title = VaultPath.basenameWithoutExt(relative);
-        row.mtime = stat.mtime;
-        row.size = stat.size;
-        row.hash = await this.hashFile(absolute);
+        row.mtime = meta.mtime;
+        row.size = meta.size;
+        row.hash = await this.hashFile(repo.locate(relative));
         await NoteDao.upsert(this.context, row);
         count++;
       } catch (error) {
@@ -921,19 +897,19 @@ export class VaultManager {
 
   /** 刷新单篇笔记的元数据（保存后调用）。 */
   public async refreshNote(vault: VaultInfo, relativePath: string): Promise<NoteRow | null> {
-    const absolute: string = VaultPath.absolute(vault.rootPath, relativePath);
-    if (!fileIo.accessSync(absolute)) {
+    const repo: RepoFs = this.repo(vault);
+    const meta = repo.stat(relativePath);
+    if (meta === null) {
       return null;
     }
-    const stat = fileIo.statSync(absolute);
     const row: NoteRow = new NoteRow();
     row.vaultId = vault.id;
     row.path = relativePath;
     row.ext = VaultPath.extension(relativePath);
     row.title = VaultPath.basenameWithoutExt(relativePath);
-    row.mtime = stat.mtime;
-    row.size = stat.size;
-    row.hash = await this.hashFile(absolute);
+    row.mtime = meta.mtime;
+    row.size = meta.size;
+    row.hash = await this.hashFile(repo.locate(relativePath));
     row.id = await NoteDao.upsert(this.context, row);
     return row;
   }
@@ -997,48 +973,27 @@ export class VaultManager {
     }
   }
 
-  private buildChildren(fullPath: string, relativePath: string): FileNode[] {
+  /** 基于 RepoFs 递归构建文件树（忽略隐藏条目）。 */
+  private buildChildrenRepo(repo: RepoFs, relativePath: string): FileNode[] {
     const nodes: FileNode[] = [];
-    if (!fileIo.accessSync(fullPath)) {
-      return nodes;
-    }
-    const names: string[] = fileIo.listFileSync(fullPath);
-    names.sort();
-    for (const name of names) {
-      if (name.startsWith('.')) {
+    const metas: FsMeta[] = repo.list(relativePath);
+    metas.sort((a: FsMeta, b: FsMeta): number => a.name < b.name ? -1 : (a.name > b.name ? 1 : 0));
+    for (const meta of metas) {
+      if (meta.name.startsWith('.')) {
         continue;
       }
-      const childFull: string = `${fullPath}/${name}`;
-      const childRelative: string = relativePath.length === 0 ? name : `${relativePath}/${name}`;
-      const stat = fileIo.statSync(childFull);
       const node: FileNode = new FileNode();
-      node.name = name;
-      node.path = childRelative;
-      node.isDir = stat.isDirectory();
-      node.size = stat.size;
-      node.mtime = stat.mtime;
-      if (node.isDir) {
-        node.children = this.buildChildren(childFull, childRelative);
+      node.name = meta.name;
+      node.path = meta.relPath;
+      node.isDir = meta.isDir;
+      node.size = meta.size;
+      node.mtime = meta.mtime;
+      if (meta.isDir) {
+        node.children = this.buildChildrenRepo(repo, meta.relPath);
       }
       nodes.push(node);
     }
     return nodes;
-  }
-
-  private collectFiles(fullPath: string, relativePath: string, output: string[]): void {
-    const names: string[] = fileIo.listFileSync(fullPath);
-    for (const name of names) {
-      if (name.startsWith('.')) {
-        continue;
-      }
-      const childFull: string = `${fullPath}/${name}`;
-      const childRelative: string = relativePath.length === 0 ? name : `${relativePath}/${name}`;
-      if (fileIo.statSync(childFull).isDirectory()) {
-        this.collectFiles(childFull, childRelative, output);
-      } else {
-        output.push(childRelative);
-      }
-    }
   }
 
   /** 外部 Markdown 文件只读上限（10 MB），防止超大非文本文件造成内存溢出。 */

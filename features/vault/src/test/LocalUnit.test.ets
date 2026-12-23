@@ -7,6 +7,7 @@ import { AttachmentResolver } from '../main/ets/manager/AttachmentResolver';
 import { TemplateEngine, TemplateRenderResult } from '../main/ets/manager/TemplateEngine';
 import { TemplateSettings, TemplateStorage } from '../main/ets/manager/TemplateStorage';
 import { VaultPath } from '../main/ets/manager/VaultPath';
+import { RepoFsFactory, RepoUri, UriRepoFs, SandboxRepoFs, RepoLocationType } from '../main/ets/manager/RepoFs';
 import { SearchDao } from '../main/ets/db/SearchDao';
 
 export default function vaultUtilTest() {
@@ -342,6 +343,23 @@ export default function vaultUtilTest() {
       expect(SearchDao.escapeLike('a_b')).assertEqual('a\\_b');
       expect(SearchDao.escapeLike('a\\b_%')).assertEqual('a\\\\b\\_\\%');
       expect(SearchDao.escapeLike('normal')).assertEqual('normal');
+    });
+
+    it('joinsRepoUriHandlingTrailingSlash', 0, () => {
+      expect(RepoUri.join('file://docs/a', 'b/c.md')).assertEqual('file://docs/a/b/c.md');
+      expect(RepoUri.join('file://docs/a/', 'b/c.md')).assertEqual('file://docs/a/b/c.md');
+      expect(RepoUri.join('file://docs/a/', '/b/c.md')).assertEqual('file://docs/a/b/c.md');
+      expect(RepoUri.join('file://docs/a', '')).assertEqual('file://docs/a');
+    });
+
+    it('selectsRepoFsByLocationType', 0, () => {
+      const uriFs = RepoFsFactory.forVault('/sandbox/x', RepoLocationType.USER_DIR, 'file://docs/a');
+      expect(uriFs instanceof UriRepoFs).assertTrue();
+      const sandboxFs = RepoFsFactory.forVault('/sandbox/x', RepoLocationType.SANDBOX, '');
+      expect(sandboxFs instanceof SandboxRepoFs).assertTrue();
+      // userDir 但 rootUri 为空时回退沙箱，避免空 uri 崩溃。
+      const fallback = RepoFsFactory.forVault('/sandbox/x', RepoLocationType.USER_DIR, '');
+      expect(fallback instanceof SandboxRepoFs).assertTrue();
     });
   });
 }

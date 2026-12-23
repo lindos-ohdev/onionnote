@@ -11,6 +11,8 @@ export { SyncStateDao, SyncBaseline, SyncBaselineRow } from './src/main/ets/db/S
 export { VaultManager, FileStatInfo, VaultBackupInfo, TrashFolderResult, TrashMoveRecord } from './src/main/ets/manager/VaultManager';
 export { BookmarkStorage } from './src/main/ets/manager/BookmarkStorage';
 export { VaultPath } from './src/main/ets/manager/VaultPath';
+export { RepoFs, SandboxRepoFs, UriRepoFs, RepoFsFactory, RepoLocationType, FsMeta, RepoUri }
+  from './src/main/ets/manager/RepoFs';
 export { ZipTransfer } from './src/main/ets/manager/ZipTransfer';
 export { NoteResolver } from './src/main/ets/manager/NoteResolver';
 export { LinkRewriter } from './src/main/ets/manager/LinkRewriter';
