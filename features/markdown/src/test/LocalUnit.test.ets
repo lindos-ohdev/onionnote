@@ -1050,5 +1050,59 @@ export default function markdownParserTest() {
       expect(serialized.includes('1\\.')).assertFalse();
       expect(serialized.includes('2\\)')).assertFalse();
     });
+
+    it('matchesInlineTriggersWithoutLoopingOnSimpleReplacement', 0, () => {
+      const samples: string[] = [
+        '**bold**',
+        '*italic*',
+        '~~strike~~',
+        '==highlight==',
+        '`code`',
+        '[[note]]',
+        '[title](https://example.com)'
+      ];
+      for (let i: number = 0; i < samples.length; i++) {
+        const s: string = samples[i];
+        const trig = WysiwygTriggers.matchInlineSyntax(s);
+        expect(trig !== null).assertTrue();
+        if (trig !== null) {
+          const replaced: string =
+            `${s.substring(0, trig.startOffset)}${trig.text}${trig.trailingChar}${s.substring(trig.endOffset)}`;
+          expect(WysiwygTriggers.matchInlineSyntax(replaced) === null).assertTrue();
+        }
+      }
+      // #tag + 空格是文本不动点（仅替换 Span 样式，纯文本仍为 "#tag "）：
+      // 这正是引擎必须用 programmaticDepth / runProgrammaticMutation 拦截同步重入的原因。
+      const tagSample: string = '#tag ';
+      const tagTrig = WysiwygTriggers.matchInlineSyntax(tagSample);
+      expect(tagTrig !== null).assertTrue();
+      if (tagTrig !== null) {
+        const replacedTag: string =
+          `${tagSample.substring(0, tagTrig.startOffset)}${tagTrig.text}${tagTrig.trailingChar}` +
+          `${tagSample.substring(tagTrig.endOffset)}`;
+        expect(replacedTag).assertEqual(tagSample);
+        expect(WysiwygTriggers.matchInlineSyntax(replacedTag) !== null).assertTrue();
+      }
+    });
+
+    it('terminatesRepeatedInlineTriggerMatchingOnNestedDelimiters', 0, () => {
+      const adversarial: string[] = ['**a****', '~~a~~~~', '==a====', '[[[[a]]]]', '***a***'];
+      for (let i: number = 0; i < adversarial.length; i++) {
+        let cur: string = adversarial[i];
+        let steps: number = 0;
+        while (steps < 16) {
+          const trig = WysiwygTriggers.matchInlineSyntax(cur);
+          if (trig === null) {
+            break;
+          }
+          const next: string =
+            `${cur.substring(0, trig.startOffset)}${trig.text}${trig.trailingChar}${cur.substring(trig.endOffset)}`;
+          expect(next.length < cur.length).assertTrue();
+          cur = next;
+          steps++;
+        }
+        expect(steps < 16).assertTrue();
+      }
+    });
   });
 }

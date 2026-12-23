@@ -280,10 +280,16 @@ export struct WysiwygEditor {
             this.engine.handleOnCut(event);
           })
           .onDidChange((rangeBefore: TextRange, rangeAfter: TextRange): void => {
+            if (this.engine.isInProgrammaticMutation()) {
+              return;
+            }
             const q: WysiwygCompletionQuery | null = this.engine.handleDidChange(rangeBefore, rangeAfter);
             this.dispatchCompletion(q);
           })
           .onSelectionChange((range: RichEditorRange): void => {
+            if (this.engine.isInProgrammaticMutation()) {
+              return;
+            }
             const q: WysiwygCompletionQuery | null = this.engine.handleSelectionChange(range);
             this.dispatchCompletion(q);
           })

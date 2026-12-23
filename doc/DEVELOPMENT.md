@@ -1,6 +1,6 @@
 # 开发状态与设计决策
 
-> 最后更新：2026-12-22。本文档记录各里程碑的功能实现、关键设计决策、验证状态与已知问题，供后续开发（含 AI 协作）快速接续。
+> 最后更新：2026-12-23。本文档记录各里程碑的功能实现、关键设计决策、验证状态与已知问题，供后续开发（含 AI 协作）快速接续。
 
 ## 里程碑历史（git 提交）
 
@@ -17,6 +17,15 @@
 | v0.5.0 | **安全、性能与生产力增强**：Asset Store 密码硬件级加密、DB v4 同步哈希缓存、冲突处理中心、FTS5 自愈 + BM25 排序、未链接提及 RDB 化、页内查找替换、文件树节点操作菜单、图片全屏缩放预览、应用内主题切换 |
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
+
+## 近期变更（2026-12-23，修复 WysiwygEditorEngine 同步重入栈溢出崩溃）
+
+- **根因（nova 12 Pro v1.6.7 两份 `jscrash` 日志，同 Fingerprint `da207526...11e0`，15s 内连续复现两次）**：`RichEditor` native 层（`libarkui_richeditor.z.so`）会在 `deleteSpans` / `addTextSpan` 内部**同步重入**回调 `onSelectionChange` / `onDidChange`。在 `applyInlineTrigger` 调用 `addTextSpan(trig.text, ...)` 瞬间，尾部字符 `trailingChar` 尚未插入且 `prevPlainText` 仍为改写前旧值，`handleDidChange` 拼出的 `newText !== expectedProgrammaticText`，于是清空护盾并继续执行 `tryLiveMarkdownTriggers`。同时 `#tag `（标签 + 空格）经 `matchTrailingTag` 替换后纯文本仍为 `#tag `（幂等文本不动点），导致 100% 必现的 `addTextSpan → onDidChange → handleDidChange → tryLiveMarkdownTriggers → applyInlineTrigger` 无限同步递归与 `RangeError: Stack overflow!`（栈顶恰好爆在 `dispatchCompletion → updateWysiwygCompletion` 的 `stateMgmt` 代理读取处）。
+- **修复**：
+  - [WysiwygEditorEngine.ets](products/default/src/main/ets/view/design/WysiwygEditorEngine.ets)（`3730/3748` 行）：引入引用计数事务守卫 `programmaticDepth`、`isInProgrammaticMutation()` 与 `runProgrammaticMutation(fn)`（`try/finally` 防异常锁死、支持嵌套）；在 `handleDidChange`（置于 `pendingTextMutation = false` 之前）与 `handleSelectionChange` 入口拦截 `programmaticDepth > 0`；包裹 `applyInlineTrigger`、`applyBlockTrigger`、`tryFinalizeWikiAround`、`tryLiveAutoPairWiki` 四处同步改写点。未添加 `try-catch` 吞 `RangeError` 或魔法递归深度上限。
+  - [WysiwygEditor.ets](products/default/src/main/ets/view/design/WysiwygEditor.ets)：`onDidChange` / `onSelectionChange` 在 `isInProgrammaticMutation()` 时直接返回，避免无谓调用 `dispatchCompletion(null)` 与误关双链补全弹窗。
+  - [LocalUnit.test.ets](features/markdown/src/test/LocalUnit.test.ets)：新增 `matchesInlineTriggersWithoutLoopingOnSimpleReplacement`（含 `#tag ` 纯文本不动点断言）与 `terminatesRepeatedInlineTriggerMatchingOnNestedDelimiters`。
+- **验证**：`devecocli check arkts`（3 文件 0 错误）、`markdown` 单测 **108/108** 通过、`devecocli build` 成功（`15 s 612 ms`）、`audit-guard` 中 `WysiwygEditorEngine.ets` `3730/3748` 通过（其余 3 项 FAIL 均来自工作区并行的另一未提交任务）。
 
 ## 近期变更（2026-12-22，v1.6.8 小版本发布）
 

@@ -19,6 +19,20 @@
 
 ## 进行中
 
+### [2026-12-23] 修复 WysiwygEditorEngine 同步重入栈溢出崩溃
+- 状态：已完成
+- 目标：根治 nova 12 Pro v1.6.7 上 100% 必现的 `RangeError: Stack overflow!`（Fingerprint `da207526...11e0`，`applyInlineTrigger` → `addTextSpan` 同步回调 `onDidChange` → `handleDidChange` → `tryLiveMarkdownTriggers` → `applyInlineTrigger` 无限递归）。
+- 范围：`products/default/src/main/ets/view/design/WysiwygEditorEngine.ets`、`WysiwygEditor.ets`、`features/markdown/src/test/LocalUnit.test.ets`。**不做**：添加 `try-catch` 吞 `RangeError`、添加魔法递归深度上限、修改其他未提交任务文件。
+- 方案要点：在 `WysiwygEditorEngine` 引入引用计数事务守卫 `programmaticDepth` + `runProgrammaticMutation(fn)`，在 `handleDidChange` 与 `handleSelectionChange` 入口拦截同步重入（避免破坏 `expectedProgrammaticText` 或误清 `pendingTextMutation`），包裹 `applyInlineTrigger`、`applyBlockTrigger`、`tryFinalizeWikiAround`、`tryLiveAutoPairWiki` 四处同步改写点；同时在 `WysiwygEditor.ets` 的 `onDidChange`/`onSelectionChange` 跳过重入期 `dispatchCompletion(null)` 派发，消除无谓的 `stateMgmt` 代理开销与补全弹窗误关。
+- 分步清单：
+  - [x] 核对两份原始崩溃日志（同 Fingerprint，15s 内连续复现两次）与 `WysiwygEditorEngine.ets` 棘轮基线（3734/3748）
+  - [x] 落地 `programmaticDepth` / `runProgrammaticMutation` 并包裹四处高危同步改写点（3730/3748 行）
+  - [x] `WysiwygEditor.ets` 跳过重入期 `dispatchCompletion`
+  - [x] 补充 `WysiwygTriggers.matchInlineSyntax` 嵌套/连击回归单测（实锤 `#tag ` 为纯文本不动点，证明引擎事务守卫结构性必需）
+  - [x] 执行 `devecocli check arkts`、markdown 单测、`devecocli build` 与 `audit-guard` 核验
+- 风险与回滚：保持 `WysiwygEditorEngine.ets` 行数 ≤ 3748；回滚点 = 仅还原上述三个文件改动。
+- 最新进度：2026-12-23 已完成。`devecocli check arkts` 3 文件 0 错误；`markdown` 单测 **108/108** 通过；`devecocli build` **BUILD SUCCESSFUL**（15.6s）；`audit-guard` 中 `WysiwygEditorEngine.ets` 3730/3748 PASS（另 3 项 FAIL 均来自工作区并行的另一未提交任务）。建议后续真机输入 `#标签 ` 验证零崩溃。
+
 ### [2026-12-21] v1.6.6 小版本发布（GitHub Release 未签名 hap + AGC 发布签名 .app）
 - 状态：已完成
 - 目标：将 `v1.6.5` 后累积的 Issue #11/#10/#9 修复、代码审查加固、视觉检查修正及三项边角 Bug 根治以 `v1.6.6`（`versionCode: 1000808`、`buildVersion: "21"`）打包发布至 GitHub Release（仅未签名 `.hap`）并产出于 AGC 发布签名 `.app`。

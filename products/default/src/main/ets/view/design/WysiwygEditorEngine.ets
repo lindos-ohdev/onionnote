@@ -108,6 +108,7 @@ export class WysiwygEditorEngine {
   private pendingRestoreCaret: number = 0;
   private pendingRequestFocus: boolean = false;
   private isLoadingDocument: boolean = false;
+  private programmaticDepth: number = 0;
   private editorFocused: boolean = false;
 
   /** 防抖草稿同步状态：避免每次按键全篇序列化拖慢输入响应。 */
@@ -781,11 +782,17 @@ export class WysiwygEditorEngine {
    * 高性能内容变更同步：
    * 只读 [raStart, raEnd) 局部范围 Span，不再每敲一个字全篇扫描！
    */
+  public isInProgrammaticMutation(): boolean { return this.programmaticDepth > 0; }
+  private runProgrammaticMutation(fn: () => void): void {
+    this.programmaticDepth++;
+    try { fn(); } finally { this.programmaticDepth--; }
+  }
+
   public handleDidChange(rangeBefore: TextRange, rangeAfter: TextRange): WysiwygCompletionQuery | null {
-    this.pendingTextMutation = false;
-    if (this.isLoadingDocument) {
+    if (this.isLoadingDocument || this.programmaticDepth > 0) {
       return null;
     }
+    this.pendingTextMutation = false;
     const oldText: string = this.prevPlainText;
     this.syncMetaCountToPlainText(oldText);
     const rbStart: number = Math.max(0, Math.min(oldText.length, rangeBefore.start !== undefined ? rangeBefore.start : 0));
@@ -895,7 +902,7 @@ export class WysiwygEditorEngine {
 
   /** 光标/选区变化：零全篇扫描，保持主动工具栏高亮态 & 移出 [[...]] 自动完成双链。 */
   public handleSelectionChange(range: RichEditorRange): WysiwygCompletionQuery | null {
-    if (this.isLoadingDocument) {
+    if (this.isLoadingDocument || this.programmaticDepth > 0) {
       return null;
     }
     const text: string = this.prevPlainText;
@@ -1848,13 +1855,12 @@ export class WysiwygEditorEngine {
         this.expectedProgrammaticText = nextText;
         const meta: WysiwygParagraph = this.metas[lineIdx];
         const colors: WysiwygThemeColors = WysiwygStyleHelper.resolveThemeColors(this.resMgr);
-        this.richController.addTextSpan(']]', {
-          offset: raEnd,
-          style: this.defTextStyle(meta, colors)
+        this.runProgrammaticMutation((): void => {
+          this.richController.addTextSpan(']]', { offset: raEnd, style: this.defTextStyle(meta, colors) });
+          this.prevPlainText = nextText;
+          this.lastCaretOffset = raEnd;
+          this.richController.setCaretOffset(raEnd);
         });
-        this.prevPlainText = nextText;
-        this.lastCaretOffset = raEnd;
-        this.richController.setCaretOffset(raEnd);
         return raEnd;
       }
       return raEnd;
@@ -1947,24 +1953,23 @@ export class WysiwygEditorEngine {
     const inserted: string = addTrailingSpace ? `${display} ` : display;
     const nextText: string = `${curText.substring(0, absStart)}${inserted}${curText.substring(absEnd)}`;
     this.expectedProgrammaticText = nextText;
-    this.richController.deleteSpans({ start: absStart, end: absEnd });
-    this.richController.addTextSpan(display, {
-      offset: absStart,
-      style: this.inlTextStyle(meta, inline, colors),
-      urlStyle: WysiwygStyleHelper.encodeSpanUrl(WysiwygSpanKind.WIKI_LINK, innerRaw, display)
-    });
     const defStyle: RichEditorTextStyle = this.defTextStyle(meta, colors);
-    if (addTrailingSpace) {
-      this.richController.addTextSpan(' ', {
-        offset: absStart + display.length,
-        style: defStyle
-      });
-    }
-    this.prevPlainText = nextText;
     const newCaret: number = absStart + inserted.length;
-    this.lastCaretOffset = newCaret;
-    this.richController.setCaretOffset(newCaret);
-    this.richController.setTypingStyle(defStyle);
+    this.runProgrammaticMutation((): void => {
+      this.richController.deleteSpans({ start: absStart, end: absEnd });
+      this.richController.addTextSpan(display, {
+        offset: absStart,
+        style: this.inlTextStyle(meta, inline, colors),
+        urlStyle: WysiwygStyleHelper.encodeSpanUrl(WysiwygSpanKind.WIKI_LINK, innerRaw, display)
+      });
+      if (addTrailingSpace) {
+        this.richController.addTextSpan(' ', { offset: absStart + display.length, style: defStyle });
+      }
+      this.prevPlainText = nextText;
+      this.lastCaretOffset = newCaret;
+      this.richController.setCaretOffset(newCaret);
+      this.richController.setTypingStyle(defStyle);
+    });
     this.emitImmediateChange();
     return true;
   }
@@ -2029,25 +2034,19 @@ export class WysiwygEditorEngine {
       const hrInsert: string = `${WysiwygTriggers.HR_DISPLAY}\n`;
       const expected: string = `${curText.substring(0, lineStart)}${hrInsert}${curText.substring(delEnd)}`;
       this.expectedProgrammaticText = expected;
-      this.richController.deleteSpans({ start: lineStart, end: delEnd });
-      this.richController.addTextSpan(WysiwygTriggers.HR_DISPLAY, {
-        offset: lineStart,
-        style: this.defTextStyle(targetMeta, colors),
-        paragraphStyle: this.paraStyle(targetMeta)
+      this.runProgrammaticMutation((): void => {
+        this.richController.deleteSpans({ start: lineStart, end: delEnd });
+        this.richController.addTextSpan(WysiwygTriggers.HR_DISPLAY, { offset: lineStart, style: this.defTextStyle(targetMeta, colors), paragraphStyle: this.paraStyle(targetMeta) });
+        const plainPStyle: RichEditorParagraphStyle = this.paraStyle(newPara);
+        const plainTStyle: RichEditorTextStyle = this.defTextStyle(newPara, colors);
+        this.richController.addTextSpan('\n', { offset: lineStart + WysiwygTriggers.HR_DISPLAY.length, style: plainTStyle, paragraphStyle: this.paraStyle(targetMeta) });
+        this.prevPlainText = expected;
+        const nextCaret: number = lineStart + hrInsert.length;
+        this.lastCaretOffset = nextCaret;
+        this.richController.setCaretOffset(nextCaret);
+        this.richController.setTypingParagraphStyle(plainPStyle);
+        this.richController.setTypingStyle(plainTStyle);
       });
-      const plainPStyle: RichEditorParagraphStyle = this.paraStyle(newPara);
-      const plainTStyle: RichEditorTextStyle = this.defTextStyle(newPara, colors);
-      this.richController.addTextSpan('\n', {
-        offset: lineStart + WysiwygTriggers.HR_DISPLAY.length,
-        style: plainTStyle,
-        paragraphStyle: this.paraStyle(targetMeta)
-      });
-      this.prevPlainText = expected;
-      const nextCaret: number = lineStart + hrInsert.length;
-      this.lastCaretOffset = nextCaret;
-      this.richController.setCaretOffset(nextCaret);
-      this.richController.setTypingParagraphStyle(plainPStyle);
-      this.richController.setTypingStyle(plainTStyle);
       return;
     }
 
@@ -2062,16 +2061,18 @@ export class WysiwygEditorEngine {
 
     const nextText: string = `${curText.substring(0, lineStart)}${curText.substring(delEnd)}`;
     this.expectedProgrammaticText = nextText;
-    this.richController.deleteSpans({ start: lineStart, end: delEnd });
-    this.prevPlainText = nextText;
-    this.applyParagraphVisualStyle(lineIdx, nextText);
-    if (trig.kind === WysiwygBlockKind.ORDERED) {
-      this.renumberOrderedFrom(lineIdx, nextText);
-    }
-    this.lastCaretOffset = lineStart;
-    this.richController.setCaretOffset(lineStart);
-    this.richController.setTypingParagraphStyle(this.paraStyle(meta));
-    this.richController.setTypingStyle(this.defTextStyle(meta, colors));
+    this.runProgrammaticMutation((): void => {
+      this.richController.deleteSpans({ start: lineStart, end: delEnd });
+      this.prevPlainText = nextText;
+      this.applyParagraphVisualStyle(lineIdx, nextText);
+      if (trig.kind === WysiwygBlockKind.ORDERED) {
+        this.renumberOrderedFrom(lineIdx, nextText);
+      }
+      this.lastCaretOffset = lineStart;
+      this.richController.setCaretOffset(lineStart);
+      this.richController.setTypingParagraphStyle(this.paraStyle(meta));
+      this.richController.setTypingStyle(this.defTextStyle(meta, colors));
+    });
   }
 
   private applyInlineTrigger(lineIdx: number, lineStart: number, trig: InlineTriggerResult,
@@ -2095,25 +2096,20 @@ export class WysiwygEditorEngine {
     const insertedTotal: string = `${trig.text}${trig.trailingChar}`;
     const expected: string = `${curText.substring(0, absStart)}${insertedTotal}${curText.substring(absEnd)}`;
     this.expectedProgrammaticText = expected;
-    this.richController.deleteSpans({ start: absStart, end: absEnd });
-    this.richController.addTextSpan(trig.text, {
-      offset: absStart,
-      style: this.inlTextStyle(meta, inline, colors),
-      urlStyle: WysiwygStyleHelper.encodeSpanUrl(trig.kind, trig.target, trig.text)
-    });
     const defStyle: RichEditorTextStyle = this.defTextStyle(meta, colors);
-    if (trig.trailingChar.length > 0) {
-      this.richController.addTextSpan(trig.trailingChar, {
-        offset: absStart + trig.text.length,
-        style: defStyle
-      });
-    }
-    this.prevPlainText = expected;
-    this.activeWikiOpenCaret = -1;
     const nextCaret: number = absStart + insertedTotal.length;
-    this.lastCaretOffset = nextCaret;
-    this.richController.setCaretOffset(nextCaret);
-    this.richController.setTypingStyle(defStyle);
+    this.runProgrammaticMutation((): void => {
+      this.richController.deleteSpans({ start: absStart, end: absEnd });
+      this.richController.addTextSpan(trig.text, { offset: absStart, style: this.inlTextStyle(meta, inline, colors), urlStyle: WysiwygStyleHelper.encodeSpanUrl(trig.kind, trig.target, trig.text) });
+      if (trig.trailingChar.length > 0) {
+        this.richController.addTextSpan(trig.trailingChar, { offset: absStart + trig.text.length, style: defStyle });
+      }
+      this.prevPlainText = expected;
+      this.activeWikiOpenCaret = -1;
+      this.lastCaretOffset = nextCaret;
+      this.richController.setCaretOffset(nextCaret);
+      this.richController.setTypingStyle(defStyle);
+    });
   }
 
   private handleSingleEnterSplit(lineIdx: number, oldText: string, newText: string,
