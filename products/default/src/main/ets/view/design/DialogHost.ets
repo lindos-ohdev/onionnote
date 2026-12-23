@@ -49,6 +49,8 @@ export class CreateVaultRequest {
 export class DialogHostParams {
   kind: string = DesignDialogKind.RENAME;
   targetPath: string = '';
+  /** 批量移动：非空时优先于 targetPath，逐个移动到选定目录。 */
+  targetPaths: string[] = [];
   vm: VaultViewModel = new VaultViewModel();
   initialWithSync: boolean = false;
   initialSyncUrl: string = '';
@@ -66,6 +68,7 @@ function buildDialogHostCard(params: DialogHostParams) {
   DialogHost({
     kind: params.kind,
     targetPath: params.targetPath,
+    targetPaths: params.targetPaths,
     vm: params.vm,
     initialWithSync: params.initialWithSync,
     initialSyncUrl: params.initialSyncUrl,
@@ -156,6 +159,8 @@ export struct DialogHost {
   @Param kind: string = DesignDialogKind.RENAME;
   /** 指定要重命名/移动的笔记路径；为空时回退到当前已选笔记 vm.selectedPath。 */
   @Param targetPath: string = '';
+  /** 批量移动：非空时优先于 targetPath，逐个移动到选定目录。 */
+  @Param targetPaths: string[] = [];
   @Param vm: VaultViewModel = new VaultViewModel();
   /** 新建仓库预填参数（默认折叠 WebDAV，仅当从同步恢复入口进入时自动展开并预填）。 */
   @Param initialWithSync: boolean = false;
@@ -625,14 +630,19 @@ export struct DialogHost {
 
   /** 确认移动到目标目录。 */
   private confirmMoveTo(dir: string): void {
-    const path: string = this.effectiveTargetPath();
-    // E3：同 confirmRename，关闭后异步 toast 用关闭前捕获的 PromptAction。
+    // E3：onClose 后本组件可能已卸载，异步回调里的 toast 必须用关闭前捕获的 PromptAction。
     const prompt: PromptAction = this.getUIContext().getPromptAction();
+    const batch: string[] = this.targetPaths.length > 0 ? this.targetPaths.slice() : [];
+    const single: string = this.effectiveTargetPath();
     this.onClose();
-    if (path.length === 0) {
+    if (batch.length > 0) {
+      this.moveMany(batch, dir, prompt).catch((): void => {});
       return;
     }
-    this.vm.moveNote(path, dir).then((ok: boolean): void => {
+    if (single.length === 0) {
+      return;
+    }
+    this.vm.moveNote(single, dir).then((ok: boolean): void => {
       if (!ok) {
         prompt.showToast({ message: $r('app.string.msg_move_failed') });
         return;
@@ -640,5 +650,23 @@ export struct DialogHost {
       prompt.showToast({ message: $r('app.string.msg_move_done') });
       this.onNoteMutated();
     });
+  }
+
+  /** 批量移动：逐条移动，任意失败提示失败，全部完成后统一回调刷新。 */
+  private async moveMany(paths: string[], dir: string, prompt: PromptAction): Promise<void> {
+    let failed: number = 0;
+    let done: number = 0;
+    for (const path of paths) {
+      const ok: boolean = await this.vm.moveNote(path, dir);
+      if (ok) {
+        done++;
+      } else {
+        failed++;
+      }
+    }
+    prompt.showToast({ message: failed > 0 ? $r('app.string.msg_move_failed') : $r('app.string.msg_move_done') });
+    if (done > 0) {
+      this.onNoteMutated();
+    }
   }
 }

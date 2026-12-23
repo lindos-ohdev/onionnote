@@ -329,10 +329,6 @@
       "value": "No matching results"
     },
     {
-      "name": "search_selected_count",
-      "value": "%d selected"
-    },
-    {
       "name": "search_select",
       "value": "Select"
     },
@@ -675,6 +671,14 @@
     {
       "name": "action_move",
       "value": "Move to…"
+    },
+    {
+      "name": "action_select_all",
+      "value": "Select all"
+    },
+    {
+      "name": "action_deselect_all",
+      "value": "Deselect all"
     },
     {
       "name": "action_trash",

@@ -54,10 +54,12 @@ import {
 import { WorkspaceView, WorkspaceBackSignal } from '../view/design/WorkspaceView';
 import { OnboardView } from '../view/design/OnboardView';
 import { CreateVaultRequest, DesignDialogHandle, DesignDialogKind, DialogHostParams } from '../view/design/DialogHost';
+import { openBatchMoveDialog } from '../view/design/BatchMoveDialog';
 import { SearchResultHeader } from '../view/design/SearchResultHeader';
 import { NoteShareCard, ShareCardController } from '../view/design/NoteShareCard';
 import { ShareNoteAction } from '../viewmodel/ShareNoteAction';
 import { SelectionUtil } from '../viewmodel/SelectionUtil';
+import { MultiSelectActions } from '../viewmodel/MultiSelectActions';
 import { SearchResultRow, SearchViewModel, TagSortMode } from '../viewmodel/SearchViewModel';
 import { SyncViewModel } from '../viewmodel/SyncViewModel';
 import { SyncHandoffHint } from '../viewmodel/SyncHandoffHelper';
@@ -1993,9 +1995,11 @@ struct DesignIndex {
               if (this.scopedNotes.length > 0) {
                 SearchResultHeader({
                   countLabel: $r('app.string.design_tab_files'), selecting: this.listSelecting,
-                  selectedCount: this.listSelected.length, hasResults: true,
+                  selectedCount: this.listSelected.length, totalCount: this.scopedNotes.length, hasResults: true,
                   onStartSelect: (): void => { this.listSelecting = true; this.listSelected = []; },
                   onCancel: (): void => { this.exitListSelection(); },
+                  onSelectAll: (): void => { this.listSelected = MultiSelectActions.toggleAll(MultiSelectActions.listPaths(this.scopedNotes), this.listSelected); },
+                  onMove: (): void => { this.moveListSelection(); },
                   onTrash: (): void => { this.trashListSelection(); }
                 })
               }
@@ -2881,9 +2885,12 @@ struct DesignIndex {
             if (this.hasSearched) {
               SearchResultHeader({
                 countLabel: this.searchCountLabel, selecting: this.searchSelecting,
-                selectedCount: this.searchSelected.length, hasResults: this.searchVm.rows.length > 0,
+                selectedCount: this.searchSelected.length, totalCount: this.searchVm.rows.length,
+                hasResults: this.searchVm.rows.length > 0,
                 onStartSelect: (): void => { this.searchSelecting = true; this.searchSelected = []; },
                 onCancel: (): void => { this.exitSearchSelection(); },
+                onSelectAll: (): void => { this.searchSelected = MultiSelectActions.toggleAll(MultiSelectActions.searchPaths(this.searchVm.rows), this.searchSelected); },
+                onMove: (): void => { this.moveSearchSelection(); },
                 onTrash: (): void => { this.trashSearchSelection(); }
               })
             }
@@ -3081,6 +3088,24 @@ struct DesignIndex {
   private async trashSearchPaths(paths: string[]): Promise<void> {
     await SelectionUtil.trashAll(paths, (p: string): Promise<void> => this.vm.trashNote(p).then((): void => {}));
     await this.searchVm.search(this.vm.currentVault.id, this.searchVm.keyword);
+  }
+
+  /** 批量移动搜索结果。 */
+  private moveSearchSelection(): void {
+    openBatchMoveDialog(this.getUIContext(), this.vm, this.homeDialogHandle, this.searchSelected,
+      (): void => {
+        this.exitSearchSelection();
+        this.searchVm.search(this.vm.currentVault.id, this.searchVm.keyword).catch((): void => {});
+      }, (open: boolean): void => { this.homeDialogOpen = open; });
+  }
+
+  /** 批量移动列表。 */
+  private moveListSelection(): void {
+    openBatchMoveDialog(this.getUIContext(), this.vm, this.homeDialogHandle, this.listSelected,
+      (): void => {
+        this.exitListSelection();
+        this.refreshDerivedViews();
+      }, (open: boolean): void => { this.homeDialogOpen = open; });
   }
 
   // ==================== 更多页 ====================

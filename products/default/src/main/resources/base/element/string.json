@@ -329,10 +329,6 @@
       "value": "没有匹配的结果"
     },
     {
-      "name": "search_selected_count",
-      "value": "已选 %d 项"
-    },
-    {
       "name": "search_select",
       "value": "选择"
     },
@@ -675,6 +671,14 @@
     {
       "name": "action_move",
       "value": "移动到…"
+    },
+    {
+      "name": "action_select_all",
+      "value": "全选"
+    },
+    {
+      "name": "action_deselect_all",
+      "value": "取消全选"
     },
     {
       "name": "action_trash",

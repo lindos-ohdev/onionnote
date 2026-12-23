@@ -329,10 +329,6 @@
       "value": "沒有符合的結果"
     },
     {
-      "name": "search_selected_count",
-      "value": "已選 %d 項"
-    },
-    {
       "name": "search_select",
       "value": "選擇"
     },
@@ -675,6 +671,14 @@
     {
       "name": "action_move",
       "value": "移動到…"
+    },
+    {
+      "name": "action_select_all",
+      "value": "全選"
+    },
+    {
+      "name": "action_deselect_all",
+      "value": "取消全選"
     },
     {
       "name": "action_trash",

@@ -20,6 +20,21 @@ export class SelectionUtil {
     return next;
   }
 
+  /** 全选/取消全选：全部候选均已勾选则清空，否则选中全部候选。 */
+  public static selectAll(all: string[], selected: string[]): string[] {
+    let allSelected: boolean = all.length > 0;
+    for (const path of all) {
+      if (!selected.includes(path)) {
+        allSelected = false;
+        break;
+      }
+    }
+    if (allSelected) {
+      return [];
+    }
+    return all.slice();
+  }
+
   /** 逐条执行回收站操作。 */
   public static async trashAll(paths: string[],
     trash: (path: string) => Promise<void>): Promise<void> {
