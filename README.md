@@ -6,7 +6,7 @@
 
 **HarmonyOS 原生 · 本地优先 · 双链 Markdown 知识库应用**
 
-[![Version](https://img.shields.io/badge/version-v1.6.8-6F5BD6?style=flat-square)](AppScope/app.json5)
+[![Version](https://img.shields.io/badge/version-v1.6.9-6F5BD6?style=flat-square)](AppScope/app.json5)
 [![Platform](https://img.shields.io/badge/HarmonyOS-API%2024%2B%20(%E5%85%BC%E5%AE%B9%2026.0.0)-262321?style=flat-square)](#构建与运行)
 [![ArkTS](https://img.shields.io/badge/ArkTS-ComponentV2%20%2B%20Trace-556F5A?style=flat-square)](#技术架构与模块结构)
 [![Local-First](https://img.shields.io/badge/Storage-Local--First%20%2B%20WebDAV-7A6842?style=flat-square)](#五webdav-流式安全同步与本地快照备份)
@@ -15,7 +15,7 @@
 面向 HarmonyOS 生态的本地优先（Local-First）Markdown 知识库与双链笔记应用。<br/>
 纯血 ArkTS 原生渲染与所见即所得写作 · HiDPI 表格与矢量图表 · 毫秒级 RDB / FTS5 中文检索引擎 · WebDAV 流式增量同步 · 全场景多端自适应。
 
-[**华为应用市场邀请测试**](https://appgallery.huawei.com/apptest/iccQPCNYX4) · [**GitHub Release (v1.6.8)**](https://github.com/lindos-ohdev/onionnote/releases/tag/v1.6.8) · [界面预览](#界面预览) · [核心特性](#核心特性) · [架构设计](#技术架构与模块结构) · [构建与运行](#构建与运行)
+[**华为应用市场邀请测试**](https://appgallery.huawei.com/apptest/iccQPCNYX4) · [**GitHub Release (v1.6.9)**](https://github.com/lindos-ohdev/onionnote/releases/tag/v1.6.9) · [界面预览](#界面预览) · [核心特性](#核心特性) · [架构设计](#技术架构与模块结构) · [构建与运行](#构建与运行)
 
 <br/>
 
@@ -30,7 +30,7 @@
 | 渠道 | 适用对象与说明 | 获取入口 |
 |---|---|---|
 | **华为应用市场（AppGallery 邀请测试）** | 推荐终端用户直接使用，官方商店通道分发与自动更新（当前处于公开邀请测试阶段） | [**加入邀请测试体验**](https://appgallery.huawei.com/apptest/iccQPCNYX4)<br/>`https://appgallery.huawei.com/apptest/iccQPCNYX4` |
-| **GitHub Releases（未签名包）** | 供开发者源码对照、模拟器调试或自行配置个人签名证书重签安装（严禁分发调试签名包） | [`onionnote-1.6.8-unsigned.hap`](https://github.com/lindos-ohdev/onionnote/releases/download/v1.6.8/onionnote-1.6.8-unsigned.hap)（[v1.6.8 发布页](https://github.com/lindos-ohdev/onionnote/releases/tag/v1.6.8)） |
+| **GitHub Releases（未签名包）** | 供开发者源码对照、模拟器调试或自行配置个人签名证书重签安装（严禁分发调试签名包） | [`onionnote-1.6.9-unsigned.hap`](https://github.com/lindos-ohdev/onionnote/releases/download/v1.6.9/onionnote-1.6.9-unsigned.hap)（[v1.6.9 发布页](https://github.com/lindos-ohdev/onionnote/releases/tag/v1.6.9)） |
 
 ---
 
@@ -38,7 +38,7 @@
 
 | 项目 | 说明 |
 |---|---|
-| **当前版本** | `v1.6.8`（`versionCode: 1000810`） |
+| **当前版本** | `v1.6.9`（`versionCode: 1000811`） |
 | **应用包名** | `com.mrsong.onionnote`（`vendor: mrsong`） |
 | **入口与扩展能力** | `DefaultAbility`、桌面服务卡片（`FormExtensionAbility`）、系统 `.md` / 纯文本分享接收（`ShareExtensionAbility`）、系统文件「打开方式」（`file` scheme `viewData` / `editData`）、应用数据备份恢复（`DefaultBackupAbility`）与桌面长按快捷方式 |
 | **适配设备形态** | 手机（Phone）、折叠屏 / 阔直屏（Foldable）、平板（Tablet）与 PC / 2in1 键盘操作 |
@@ -179,7 +179,7 @@ products/default (UI · ViewModel · 能力扩展)
 <summary><b>展开查看完整工程目录结构</b></summary>
 
 ```text
-AppScope/                         应用级配置与版本信息（v1.6.8, versionCode: 1000810）
+AppScope/                         应用级配置与版本信息（v1.6.9, versionCode: 1000811）
 common/                           HAR：通用 UI、响应式工具、统一动效与硬件加密存储
   constants/                      CommonConstants
   ui/                             EmptyState、FileTreeView、FileTreeDataSource、MoreDotsIcon
@@ -254,7 +254,7 @@ hdc install -r products/default/build/default/outputs/default/default-default-si
 hdc shell aa start -a DefaultAbility -b com.mrsong.onionnote
 ```
 
-> 上架合规与安全说明：GitHub Release 仅发布未签名包 `onionnote-1.6.8-unsigned.hap`，不包含开发者签名证书与任何敏感凭据；终端用户请优先通过 [**华为应用市场邀请测试**](https://appgallery.huawei.com/apptest/iccQPCNYX4) 获取官方签名体验包。
+> 上架合规与安全说明：GitHub Release 仅发布未签名包 `onionnote-1.6.9-unsigned.hap`，不包含开发者签名证书与任何敏感凭据；终端用户请优先通过 [**华为应用市场邀请测试**](https://appgallery.huawei.com/apptest/iccQPCNYX4) 获取官方签名体验包。
 
 ---
 
@@ -262,6 +262,7 @@ hdc shell aa start -a DefaultAbility -b com.mrsong.onionnote
 
 | 版本 | 核心里程碑 |
 |---|---|
+| **`v1.6.9`** | **用户自选目录仓库、批量选择与同步可诊断性增强**：1）全面收口 `RepoFs` 仓库根抽象，新增 userDir 仓库（`location_type`/`root_uri` 持久化、真实路径列出/读写、原子写与安全删除、权限持久化与失效提示），修复自选目录空列表/无法新建，并在仓库管理页展示实际位置；2）笔记与搜索结果支持「选择」全选、批量移入回收站与批量移动；3）修复 `RichEditor` 同步重入导致的 `Stack overflow` 崩溃（引用计数事务守卫）；4）笔记列表默认「最近修改」排序，时间/文件名双向切换并持久化（#13）；5）修复抽屉返回后主 `Swiper` 过冲冻结与窄屏侧栏 `FileTreeView` 底边越界；6）同步网络异常（代理/VPN、DNS、证书、明文 HTTP 拦截等）统一输出「原因 + 错误码 + 请求阶段 + 原始信息」，首条连接失败即中止整轮，目录不可用/未配置时不再静默返回（#12）；7）DB 迁移失败不再抬升 `user_version`，`readText` 失败不再静默成空串，`scanVault` 先校验仓库根再清索引，降低升级数据风险。 |
 | **`v1.6.8`** | **修复平板竖/横屏顶栏与编辑按钮消失 + 全仓 10 项单一事实源（SSOT）收敛**：1）修复 HarmonyOS 6.1 平板（MatePad Pro）上 `getTitleButtonRect()` 返回居中多窗 `···` 胶囊被误算为 ~436vp/674vp 三键避让导致竖屏编辑/保存按钮消失及编辑 FAB 被误隐藏的问题，限制仅 2in1 订阅并增加几何范围守卫与顶栏保底宽度（`240vp`）；2）桌面顶栏「编辑」胶囊与右下角 FAB 改为 `ImmersiveWindow.useHeaderEditPill()` 严格互斥；3）收敛标签触发（复用 `TagRules`）、列表标记（复用 `BlockParser.matchListMarker`）、Markdown 扩展名剥离（`.md`/`.markdown` 且不误截 `v1.2`）、自定义日记目录判定、隐藏名/回收站常量、笔记菜单图标（修正首页「分享为图片」图标）、沉浸顶栏模糊/状态栏配置（`ImmersiveChrome`）、Canvas 色板兜底（`DesignPalette`）与宽度断点（`Breakpoints`），并补齐跨模块单测回归。 |
 | **`v1.6.7`** | **全页沉浸式渐进模糊统一与正文顶栏系统液态玻璃材质升级**：1）修复 `contentStartOffset` 导致顶部静止 `yOffset` 为负、上滑初期模糊滞后与撞字问题（首页 4 处列表/网格与阅读页统一改为首项 `padding({ top })`）；2）阅读态实现状态栏全沉浸穿透（外层移除顶部硬裁切避让，正文自然延伸至状态栏下方），非沉浸子容器（抽屉、副栏、信息面板）保留独立避让；3）目录、搜索、更多与阅读页全面统一为官方 `HdsNavigation` `IMMERSIVE_GRADIENT_BLUR`（`blurRadius: 24`、`blurEffectiveEndOffset: 36vp`），模糊范围贴合各栏底边且强度一致；4）阅读态顶栏移入 `HdsNavigation.titleBar.content.stackBuilder` 并切换为 `ButtonType.Circle` + API 26+ 原生 `uiMaterial.ImmersiveStyle.ULTRA_THIN` 液态玻璃材质（无额外背景/描边/阴影遮挡），编辑态、外部预览与空态自动保持毛玻璃回退。 |
 | **`v1.6.6`** | **繁英多语言、Callout 容器与公式升级、列表内嵌标题与所见无损往返修复**：1）新增繁體中文（`zh_Hant`）与英文（`en`）完整语言包，并在「更多 → 外观与阅读 → 应用语言」提供即时切换（`跟随系统 / 简体中文 / 繁體中文 / English`），同步国际化首页卡片「根目录」胶囊并修正繁中重复文案（#9）；2）重构 Callout 为容器块递归解析与渲染，支持内嵌多行 `aligned`/`cases`/`matrix` 等公式环境预处理，移除标题复制手势使整行标题均可点击折叠/展开（#11）；3）解耦列表容器与标题层级，支持 `- ## 今日计划`、`1. ### 步骤一`、`- [ ] ## 重要任务` 在阅读态、所见态与源码间无损往返且保存不误加粗，按有序/无序边界拆分连续混排列表（#10）；4）修复 `WysiwygCodec` 往返时将 Callout 块级公式 `$$` 误转义为 `\$\$`、标题起始 `1.`/`2)` 误转义为 `1\.`/`2\)` 及削减 `\\` 的问题。 |

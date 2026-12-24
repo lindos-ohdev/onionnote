@@ -18,6 +18,13 @@
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
 
+## 近期变更（2026-12-24，v1.6.9 小版本发布）
+
+- **发布范围**：将 `v1.6.8`（`1000810`）后至 `f7d880b` 的 18 个提交以 `v1.6.9`（`versionCode: 1000811`、`buildVersion: "24"`）发布——含 userDir 自选目录仓库与 `RepoFs` 全量收口（原子写/安全删除/真实路径读写/位置展示）、笔记与搜索全选批量移动、`RichEditor` 重入栈溢出根治、默认「最近修改」排序与双向持久化（#13）、抽屉过冲冻结与窄屏侧栏越界修复、同步网络错误可诊断化（#12）、DB 迁移失败不抬升 `user_version` 与升级数据风险加固、两轮全仓 review 遗留项清理（`c3d2a27`/`1eec8b1`）。
+- **发布前检查**：`audit-guard` `FAIL=0`（仅存量大文件 WARN）；四模块单测 **248/248** 通过（`common` 1/1、`markdown` 109/109、`vault` 41/41、`default` 97/97）；`devecocli build` debug 成功（`13 s 114 ms`）；Mate 90 Pro 模拟器（`127.0.0.1:5555`）覆盖安装启动后进程存活、无新增 faultlog。
+- **构建与签名**：`devecocli build --build-mode release --assemble-type assembleApp` 成功（`18 s 193 ms`），产出未签名 `onionnote-1.6.9-unsigned.hap`（`2437638` 字节，`module.json` 校验 `1.6.9` / `1000811` / `com.mrsong.onionnote`，包内仅 module 资源与 abc，零敏感文件）与 `onionnote-default-unsigned.app`（`1165119` 字节）；经 `hap-sign-tool sign-app`（`SHA256withECDSA` / `releaseKey`）签出 `build/outputs/default/onionnote-1.6.9-release-signed.app`（`1179884` 字节），`verify-app` 与 `verify-profile` 通过（`type=release`、`app-distribution-type=app_gallery`、`bundle-name=com.mrsong.onionnote`）；已还原生成 `BuildProfile.ets`。GitHub Release 仅附未签名 `.hap`。
+- **已知限制**：真机（nova 14 Ultra）当前安装包 `appIdentifier=6918748760423330061` 与本机 debug/release 签名材料（`6917622074505882182`）不一致，无法覆盖安装保数据（`9568332`）；AGC 发布签名包侧载报 `9568322 not trusted app source`，如需真机验证须走应用市场邀请测试或卸载后装 debug 包。
+
 ## 近期变更（2026-12-24，Issue #12 跟进：同步网络类失败给出可定位原因）
 
 - **背景（Issue #12）**：用户手机开启代理后同步偶发"无报错但未更新"，维护者回复要求补提示方便排障。本轮把网络异常从"原始 netstack 英文/空提示"升级为统一可读原因。
