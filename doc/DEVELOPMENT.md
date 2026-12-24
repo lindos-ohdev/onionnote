@@ -37,6 +37,8 @@
 - **仓库管理页位置展示（用户反馈）**：沙箱/公共目录仓库显示绝对路径，用户自选目录仓库 `rootPath` 为空导致位置一栏空白。新增 `RepoUri.displayPath(uri)`（去 `file://` 前缀 + 百分号解码，单源供 UI 使用），仓库卡改为 `rootPath || displayPath(rootUri)`；同时修正 `SyncSettingsSheet` 的「立即同步」守卫——原以 `rootPath.length === 0` 拦截，会把 userDir 仓库误判为「无仓库」，改为 `rootPath` 与 `rootUri` 均为空才拦截（SyncEngine 已全量走 RepoFs）。
 - **低版本升级兼容性审查（用户关切：文件 IO 改造是否影响老用户）**：
   - **DB 迁移**：v9 仅对 `vault` 表 `ALTER ADD COLUMN location_type DEFAULT 'sandbox' / root_uri DEFAULT ''`（try/catch 幂等），旧行读回即 `sandbox` → `RepoFsFactory` 落到 `SandboxRepoFs(rootPath)`，行为与改造前一致；`note/block/tag/prop/sync_state` 表结构未动，无重扫副作用。
+  - **迁移实测（2026-12-24，模拟器实证）**：把 5555 上 `onionnote.db` 头 offset 60 的 `user_version` 手工改回 8 后启动应用，hilog 输出 `vault location_type column already exists or alter failed` → `schema migrated to 9`；`sqlite3` 直查确认 `PRAGMA user_version = 9` 且 6 个历史仓库行均为 `location_type=sandbox / root_uri=''`。注意 RDB 走 WAL，`user_version` 先落 WAL，直接读主库文件头可能仍读到旧值，查询请用 `sqlite3`（读穿 WAL）。
+  - **迁移失败自愈**：原实现 ALTER 失败也会把 `user_version` 抬到 9，列缺失将导致 `SELECT location_type` 永久失败且无法自愈。`DbHelper.init` 现增加探测 `SELECT location_type, root_uri FROM vault LIMIT 0`，探测失败则不抬版本并 `LOG.error`，下次启动重试迁移。
   - **磁盘布局**：收藏 `.onionnote/bookmarks.json`、模板设置、历史快照 `FileHistory.DIR`、`.trash/`、`conflicts/` 相对路径常量均未变，老用户已有文件原地可读。
   - **写入语义**：沙箱 `writeText` 仍为 temp+rename 原子写；同步拉取的 `utimes`（远端 mtime 回写）保留，不会因 mtime 丢失产生重复上传。
   - **修复的两处老用户风险**：① `readText` 曾统一成「失败也返回空串」，读失败会在自动保存时把空内容写回覆盖原笔记——已改回「文件不存在 → ''；其余 IO 失败 warn 后抛出」，`UriRepoFs` 仅对 13900002（No such file）返回空串，两实现契约一致且保留既有异常语义；② `scanVault` 原先「先清空索引再列目录」，列目录静默失败（userDir 授权失效/磁盘摘除，`UriRepoFs.list` 返回空数组）会误清整个仓库索引——改为先 `rootAvailable()` 门控（不可用跳过并 warn）且列表取回后才 `removeByVault`。

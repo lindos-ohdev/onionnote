@@ -166,6 +166,16 @@ export class DbHelper {
         LOG.warn('vault root_uri column already exists or alter failed');
       }
     }
+    // 迁移结果探测：ALTER 失败（锁/损坏）时不得把 user_version 抬到 9，
+    // 否则后续 SELECT location_type 永久失败且无法自愈；不抬版本可让下次启动重试。
+    let v9ColumnsReady: boolean = true;
+    try {
+      const probe = await store.querySql('SELECT location_type, root_uri FROM vault LIMIT 0');
+      probe.close();
+    } catch (error) {
+      v9ColumnsReady = false;
+      LOG.error('vault v9 columns missing after migration; user_version kept for retry');
+    }
     // FTS 可用性探测必须每次启动执行：早于本修复的版本在 schema 已是最新时
     // 提前返回，导致 ftsReady 恒为 false，全文搜索静默退化为 LIKE（只查标题）。
     try {
@@ -178,8 +188,12 @@ export class DbHelper {
     }
     if (version < DbHelper.CURRENT_VERSION) {
       await store.executeSql(DbHelper.APP_STATE_DDL);
-      await store.executeSql(`PRAGMA user_version = ${DbHelper.CURRENT_VERSION}`);
-      LOG.info(`schema migrated to ${DbHelper.CURRENT_VERSION}`);
+      if (v9ColumnsReady) {
+        await store.executeSql(`PRAGMA user_version = ${DbHelper.CURRENT_VERSION}`);
+        LOG.info(`schema migrated to ${DbHelper.CURRENT_VERSION}`);
+      } else {
+        LOG.error('schema migration incomplete, user_version not bumped (will retry on next launch)');
+      }
     }
   }
 
