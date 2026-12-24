@@ -374,5 +374,16 @@ export default function vaultUtilTest() {
       expect(joined.indexOf('..') < 0).assertTrue();
       expect(joined.startsWith('file://docs/root/')).assertTrue();
     });
+
+    it('rendersUserDirVaultLocationFromUri', 0, () => {
+      // 仓库管理页展示：userDir 仓库 rootPath 为空，须从 uri 得到可读路径而非空白。
+      expect(RepoUri.displayPath('file://docs/storage/Users/currentUser/Documents/我的笔记'))
+        .assertEqual('/docs/storage/Users/currentUser/Documents/我的笔记');
+      expect(RepoUri.displayPath('file://docs/storage/Users/currentUser/Documents/a%20b'))
+        .assertEqual('/docs/storage/Users/currentUser/Documents/a b');
+      expect(RepoUri.displayPath('')).assertEqual('');
+      // 非 file:// 前缀同样归一为绝对路径，不抛异常。
+      expect(RepoUri.displayPath('/storage/x')).assertEqual('/storage/x');
+    });
   });
 }

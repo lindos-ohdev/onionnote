@@ -32,6 +32,28 @@ export class RepoUri {
     const useChild: string = child.startsWith('/') ? child.substring(1) : child;
     return `${base}/${useChild}`;
   }
+
+  /**
+   * 把目录 uri 转为可读路径文案（去掉 `file://` 前缀并解码百分号转义），
+   * 供仓库管理页展示用户自选目录的位置；空串或解析失败时尽量原样返回，不抛异常。
+   */
+  public static displayPath(uri: string): string {
+    let p: string = uri.trim();
+    if (p.length === 0) {
+      return '';
+    }
+    if (p.startsWith('file://')) {
+      p = p.substring('file://'.length);
+    }
+    if (!p.startsWith('/')) {
+      p = `/${p}`;
+    }
+    try {
+      return decodeURIComponent(p);
+    } catch (_e) {
+      return p;
+    }
+  }
 }
 
 /**

@@ -5,9 +5,15 @@ import { SyncViewModel } from '../../viewmodel/SyncViewModel';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
 import { PublicVaultCreator } from '../../viewmodel/PublicVaultCreator';
 import { MissingVaultHelper } from '../../viewmodel/MissingVaultHelper';
+import { RepoUri } from '@ohos/vault';
 import { exportVaultAction, importVaultAction } from './NoteActionHelper';
 
 const LOG: Logger = new Logger('VaultManagerSheet');
+
+/** 仓库位置展示文案：沙箱/公共目录用绝对路径，用户自选目录用可读 uri 路径（避免空白）。 */
+function vaultLocationLabel(vault: VaultInfo): string {
+  return vault.rootPath.length > 0 ? vault.rootPath : RepoUri.displayPath(vault.rootUri);
+}
 
 /**
  * Material 3 仓库管理浮层：仓库卡片列表（打开 / 导出 / 删除）+
@@ -195,7 +201,7 @@ export struct VaultManagerSheet {
       }
       .width('100%')
 
-      Text(vault.rootPath)
+      Text(vaultLocationLabel(vault))
         .fontSize(12)
         .fontColor($r('app.color.design_text_secondary'))
         .maxLines(1)
