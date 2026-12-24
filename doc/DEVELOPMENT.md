@@ -26,6 +26,7 @@
   - [DesignIndex.ets](products/default/src/main/ets/pages/DesignIndex.ets)（**4751/4756 行**，低于棘轮基线）：默认 `MTIME_DESC`、启动异步加载恢复、选中「最近修改」/「文件名」显示紧凑 `↓`/`↑` 指示符、再次点击原地翻转升降序并立即持久化；`sortNoteList()` 委托 `NoteSortPrefs` 比较器。
   - [AbilityHardening.test.ets](products/default/src/test/AbilityHardening.test.ets)：补充 `0/1/2/3/4` 规范化、双向翻转状态机、方向箭头、比较器与代际令牌单测。
 - **验证**：`devecocli check arkts`（3 文件 0 错误）、`default` 单测 **90/90** 通过、`devecocli build` 成功（`7.3s`）、Mate 90 Pro 模拟器（`127.0.0.1:5555`）实测单行对齐无折行及 `1 → 3 → 重启仍 3 → 2 → 4 → 重启仍 4 → 1` 全链路通过。
+- **推送前全量回归与真机验收（2026-12-24）**：**nova 14 真机**实测用户自选 `Download` 目录建库可用、重启后权限恢复仍可用；四模块全量单测 **241/241** 通过（`common` 1/1、`markdown` 109/109、`vault` 41/41、`default` 90/90）；三台模拟器（`5555` Mate 90 Pro、`5557` MatePad Pro 13、`5559` Huawei_2in1_Foldable）安装启动零应用崩溃（`5555` 仅 1 条 Asset 未存密码 `NotFound` 日志）。
 
 ## 近期变更（2026-12-24，复盘后修复：门禁 12 区间化 / UriRepoFs 原子写 / 僵尸 API / 单测 / 色板门禁）
 

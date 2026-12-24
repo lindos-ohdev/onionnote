@@ -65,7 +65,7 @@
 - 最新进度：2026-12-23 已完成。`devecocli check arkts` 3 文件 0 错误；`markdown` 单测 **108/108** 通过；`devecocli build` **BUILD SUCCESSFUL**（15.6s）；`audit-guard` 中 `WysiwygEditorEngine.ets` 3730/3748 PASS（另 3 项 FAIL 均来自工作区并行的另一未提交任务）。建议后续真机输入 `#标签 ` 验证零崩溃。
 
 ### [2026-12-22] 多选笔记增强 + 任意目录（两期）
-- 状态：进行中
+- 状态：已完成
 - 目标：在一期补齐笔记多选（全选 + 批量移动），并把仓库根抽象为 RepoFs；二期统一支持 2in1/手机端「用户自选任意目录」（DocumentViewPicker FOLDER + persistPermission）且重启后可恢复。
 - 范围：`products/default`（DesignIndex / SearchResultHeader / SelectionUtil / DialogHost / PublicVaultCreator）、`features/vault`（VaultManager / VaultDao / 新增 RepoFs）、`features/domain`（VaultInfo）、`features/sync`（SyncEngine / WebDavProvider / ConflictResolver 收口到 RepoFs）。**不做**：多选批量收藏、批量重命名；不改持有 `readonly` 的签名配置。
 - 方案要点：一期先落地「多选全选/批量移动」，复用系统 `openCustomDialog` 的 MOVE 场景（`DialogHostParams.targetPaths`）。二期核心是把仓库根抽象为 `RepoFs`（`SandboxRepoFs` 包现有 `fileIo` 路径逻辑，`UriRepoFs` 走 open→fd→list/fstat→close + 统一 `joinUri`），sync 引擎只依赖接口；uri 不进跨设备同步，`sync_index` 增 `repoUri` 触发换仓库全量重建；授权 select→立即 persist→启动 activate→换目录 revoke 旧的，失效进「仓库不可用」态不清索引。参考 `devecocli docs`：`@ohos.fileshare` persistPermission/activatePermission（API12+）、`@ohos.file.picker` DocumentSelectMode.FOLDER。
@@ -75,11 +75,10 @@
   - [x] 1.3 RepoFs 收口 features/sync（SyncEngine / WebDavProvider / ConflictResolver）
   - [x] 2.1 VaultInfo locationType/rootUri + VaultDao 迁移 + PublicVaultCreator CUSTOM（picker/persist/activate/revoke）
   - [x] 2.2 全量收口 rootPath 消费点：BookmarkStorage/TemplateStorage/FileHistory/SyncViewModel 冲突路径均改走 RepoFs；listVaults/listMissingVaults 用 `repo.rootAvailable()`；export/backup 对 userDir 降级（rootPath 为空天然跳过，export 显式抛错）
-  - [x] 2.3 uri 建库（createVaultFromFolderUri/attachVaultFromFolderUri）+ DocumentViewPicker FOLDER + fileShare.persistPermission/activatePermission/revokePermission + FILE_ACCESS_PERSIST 权限 + 三 locale 文案 + DialogHost CUSTOM chip + DesignIndex 分支泛化（4754/4756 棘轮内）
-  - [ ] 构建 + 单测 + 三端/真机冒烟 + DEVELOPMENT.md 补记 ——build/audit 绿；2in1 5555 安装启动 + v9 迁移 + 收藏读取（收藏 5）通过；**CUSTOM picker 端到端待手动真机验证**
-- 风险与回滚：RepoFs 收口是高风险重构，逐文件替换每步 `devecocli build` 验证；`renameSync` 原子写入语义须在接口保留，uri 不支持时降级 copy+delete 并记录。回滚点 = 本次开工前 HEAD `c0e3794`。
-- 最新进度：2026-12-23 二期 2.1/2.2/2.3 全部落地：rootPath 消费点（收藏/模板/历史/同步冲突）全量收口 RepoFs；DbHelper v9；新增 uri 建库 + CUSTOM picker/权限链 + FILE_ACCESS_PERSIST + UI chip。`devecocli build` BUILD SUCCESSFUL；`audit-guard` FAIL=0；2in1 5555 装机启动、旧库 v9 迁移、收藏经 RepoFs 读取（收藏 5）均正常、无崩溃。**剩余**：CUSTOM 选择目录端到端（系统 picker 需手动操作）与三端布局冒烟。
-- 最新进度（2026-12-24）：① 已修 `UriRepoFs` 误把 uri 传给 `listFileSync` 导致自选目录恒空（`1f12437`，真实路径优先 + uri 回退）；② 复盘后补原子写与删除安全（见 12-24 条目）。**仍存风险**：`listFileSync` 只认真实路径，非 Documents 等未授权前缀的任意目录需依赖 `persistPermission` 后真实路径可访问，**尚未真机端到端复验**；删除 userDir 仓库现仅移除索引并撤销授权，不动用户文件。
+  - [x] 2.3 uri 建库（createVaultFromFolderUri）+ DocumentViewPicker FOLDER + fileShare.persistPermission/activatePermission/revokePermission + FILE_ACCESS_PERSIST 权限 + 三 locale 文案 + DialogHost CUSTOM chip + DesignIndex 分支泛化
+  - [x] 构建 + 单测 + 三端/真机冒烟 + DEVELOPMENT.md 补记
+- 风险与回滚：RepoFs 收口是高风险重构，逐文件替换每步 `devecocli build` 验证；`renameSync` 原子写入语义已在接口保留。回滚点 = 本次开工前 HEAD `c0e3794`。
+- 最新进度：2026-12-24 全部完成。**nova 14 真机**实测自选 `Download` 目录可用、重启后仍可用；推送前四模块全量单测 **241/241** 通过（`common` 1/1、`markdown` 109/109、`vault` 41/41、`default` 90/90），三台模拟器（`5555` Mate 90 Pro、`5557` MatePad Pro 13、`5559` Huawei_2in1_Foldable）安装启动零应用崩溃。
 
 ### [2026-12-21] v1.6.6 小版本发布（GitHub Release 未签名 hap + AGC 发布签名 .app）
 - 状态：已完成
