@@ -18,6 +18,15 @@
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
 
+## 近期变更（2026-12-24，修复 Issue #13：笔记列表默认按最近修改排序、双向切换与持久化）
+
+- **背景（Issue #13）**：`DesignIndex.ets` 原 `filesSortMode` 为纯内存字段且默认 `0`（原顺序/最后打开），退出重进即丢失，导致外部 WebDAV 同步日记库打开后当天新笔记不在顶部。
+- **修复**：
+  - 新增 [NoteSortPrefs.ets](products/default/src/main/ets/viewmodel/NoteSortPrefs.ets)：复用 `onionnote_preferences` 的 `files_sort_mode`（出厂默认 `MTIME_DESC = 1`），向后兼容扩展双向档位（`0` 默认、`1` 时间↓、`3` 时间↑、`2` 文件名↑ A→Z、`4` 文件名↓ Z→A）；收敛 `normalize()`、`nextMode()`、`isChipSelected()`、`directionArrow()`、`compareMtime()`、`compareName()` 单一事实源纯函数与 `writeGeneration` 代际防覆盖。
+  - [DesignIndex.ets](products/default/src/main/ets/pages/DesignIndex.ets)（**4751/4756 行**，低于棘轮基线）：默认 `MTIME_DESC`、启动异步加载恢复、选中「最近修改」/「文件名」显示紧凑 `↓`/`↑` 指示符、再次点击原地翻转升降序并立即持久化；`sortNoteList()` 委托 `NoteSortPrefs` 比较器。
+  - [AbilityHardening.test.ets](products/default/src/test/AbilityHardening.test.ets)：补充 `0/1/2/3/4` 规范化、双向翻转状态机、方向箭头、比较器与代际令牌单测。
+- **验证**：`devecocli check arkts`（3 文件 0 错误）、`default` 单测 **90/90** 通过、`devecocli build` 成功（`7.3s`）、Mate 90 Pro 模拟器（`127.0.0.1:5555`）实测单行对齐无折行及 `1 → 3 → 重启仍 3 → 2 → 4 → 重启仍 4 → 1` 全链路通过。
+
 ## 近期变更（2026-12-24，复盘后修复：门禁 12 区间化 / UriRepoFs 原子写 / 僵尸 API / 单测 / 色板门禁）
 
 - **复盘范围与结论**：对第四轮复盘（`8d2e8ec`）之后 18 个提交逐条对照红线 1–20 审查。正向兑现已确认：Release 提交纯版本（红线 14）、SSOT 真收口（红线 11/18，`isDailyNotePath`/`matchListMarker` 均单源）、新增代码零 `any`/零非法 `as`、locale parity 全绿。以下为发现项与修复。

@@ -58,6 +58,7 @@ import { openBatchMoveDialog } from '../view/design/BatchMoveDialog';
 import { SearchResultHeader } from '../view/design/SearchResultHeader';
 import { NoteShareCard, ShareCardController } from '../view/design/NoteShareCard';
 import { ShareNoteAction } from '../viewmodel/ShareNoteAction';
+import { NoteSortPrefs } from '../viewmodel/NoteSortPrefs';
 import { SelectionUtil } from '../viewmodel/SelectionUtil';
 import { MultiSelectActions } from '../viewmodel/MultiSelectActions';
 import { SearchResultRow, SearchViewModel, TagSortMode } from '../viewmodel/SearchViewModel';
@@ -156,7 +157,7 @@ struct DesignIndex {
   @Local filesSegment: number = 0;         // 文件页子页签：0 笔记 / 1 收藏
   @Local currentFolderPath: string = '';   // 文件页：当前抽屉选中的文件夹路径（'' 为全部笔记）
   @Local filesViewMode: number = 0;        // 文件页视图模式：0 素雅列表 / 1 时间线流 / 2 书架宫格
-  @Local filesSortMode: number = 0;        // 笔记排序：0 默认 / 1 最近修改 / 2 文件名
+  @Local filesSortMode: number = NoteSortPrefs.MTIME_DESC; // 笔记排序：0 默认 / 1 最近修改 / 2 文件名
   @Local showFolderDrawer: boolean = false;// 左侧文件夹抽屉开关
   @Local drawerDragDeltaVp: number = 0;    // 抽屉拖动手势实时偏移（vp）
   @Local screenWidthVp: number = 390;      // 根容器宽度（vp，抽屉宽度与位移基准）
@@ -404,6 +405,7 @@ struct DesignIndex {
   private startAppInit(context: common.Context): void {
     this.searchVm.setContext(context);
     this.syncVm.init(context);
+    NoteSortPrefs.load(context).then((mode: number): void => { if (mode >= 0) { this.filesSortMode = mode; } });
     // 仓库删除前同步清理该仓库独立的 WebDAV 配置、会话与定时器。
     this.vm.onBeforeDeleteVault = async (vaultId: number): Promise<void> => {
       await this.syncVm.deleteVaultConfig(vaultId);
@@ -1867,26 +1869,30 @@ struct DesignIndex {
     .alignItems(VerticalAlign.Center)
   }
 
-  /** 单个排序芯片（轻量化文字标签态，不抢主分段胶囊重心）。 */
+  /** 单个排序芯片（轻量化文字标签态；时间/文件名再次点击切换升降序）。 */
   @Builder
   sortChip(mode: number, label: Resource) {
-    Text(label)
-      .fontSize(11)
-      .fontWeight(this.filesSortMode === mode ? FontWeight.Medium : FontWeight.Normal)
-      .fontColor(this.filesSortMode === mode ?
-        $r('app.color.design_accent') : $r('app.color.design_text_secondary'))
-      .padding({ left: 9, right: 9, top: 4, bottom: 4 })
-      .borderRadius(10)
-      .backgroundColor(this.filesSortMode === mode ?
-        $r('app.color.design_accent_weak') : Color.Transparent)
-      .onClick(() => {
-        if (this.filesSortMode === mode) {
-          return;
-        }
-        DesignMotion.animateMicro(this.getUIContext(), () => {
-          this.filesSortMode = mode;
-        });
-      })
+    Row({ space: 2 }) {
+      Text(label)
+        .fontSize(11)
+        .fontWeight(NoteSortPrefs.isChipSelected(this.filesSortMode, mode) ? FontWeight.Medium : FontWeight.Normal)
+        .fontColor(NoteSortPrefs.isChipSelected(this.filesSortMode, mode) ? $r('app.color.design_accent') : $r('app.color.design_text_secondary'))
+      if (NoteSortPrefs.directionArrow(this.filesSortMode, mode).length > 0) {
+        Text(NoteSortPrefs.directionArrow(this.filesSortMode, mode))
+          .fontSize(10)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.design_accent'))
+      }
+    }
+    .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+    .borderRadius(10)
+    .backgroundColor(NoteSortPrefs.isChipSelected(this.filesSortMode, mode) ? $r('app.color.design_accent_weak') : Color.Transparent)
+    .onClick(() => {
+      const next: number = NoteSortPrefs.nextMode(this.filesSortMode, mode);
+      if (next === this.filesSortMode) { return; }
+      DesignMotion.animateMicro(this.getUIContext(), () => { this.filesSortMode = next; });
+      NoteSortPrefs.saveFromContext(this.getUIContext().getHostContext(), next);
+    })
   }
 
   /** 文件页工具行（随列表/宫格一起滚入顶栏玻璃之下，不占固定视觉空间）。 */
@@ -2416,27 +2422,18 @@ struct DesignIndex {
     return this.sortNoteList(result);
   }
 
-  /** 按当前排序模式整理笔记列表：0 默认（原顺序）/ 1 最近修改（新→旧）/ 2 文件名（A→Z）。 */
+  /** 按当前排序模式整理笔记列表：0 默认 / 1 时间↓ / 3 时间↑ / 2 文件名 A→Z / 4 文件名 Z→A。 */
   private sortNoteList(items: RecentNoteItem[]): RecentNoteItem[] {
-    if (this.filesSortMode === 0 || items.length < 2) {
-      return items;
-    }
+    if (this.filesSortMode === NoteSortPrefs.DEFAULT_ORDER || items.length < 2) { return items; }
     const sorted: RecentNoteItem[] = items.slice();
-    if (this.filesSortMode === 1) {
-      sorted.sort((a: RecentNoteItem, b: RecentNoteItem): number => {
-        const ma: number = this.vm.mtimeByPath.get(a.path) ?? 0;
-        const mb: number = this.vm.mtimeByPath.get(b.path) ?? 0;
-        if (ma !== mb) {
-          return mb - ma;
-        }
-        return a.path.localeCompare(b.path);
-      });
+    const mode: number = this.filesSortMode;
+    if (NoteSortPrefs.isMtimeMode(mode)) {
+      sorted.sort((a: RecentNoteItem, b: RecentNoteItem): number =>
+        NoteSortPrefs.compareMtime(this.vm.mtimeByPath.get(a.path) ?? 0, this.vm.mtimeByPath.get(b.path) ?? 0, a.path, b.path, mode));
       return sorted;
     }
-    sorted.sort((a: RecentNoteItem, b: RecentNoteItem): number => {
-      const byTitle: number = a.title.localeCompare(b.title);
-      return byTitle !== 0 ? byTitle : a.path.localeCompare(b.path);
-    });
+    sorted.sort((a: RecentNoteItem, b: RecentNoteItem): number =>
+      NoteSortPrefs.compareName(a.title, b.title, a.path, b.path, mode));
     return sorted;
   }
 

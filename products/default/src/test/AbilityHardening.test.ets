@@ -4,6 +4,7 @@ import { Breakpoints } from '@ohos/common';
 import { ExtensionBridge, ShareNotifyPayload, VaultPath } from '@ohos/vault';
 import { WysiwygTriggers } from '@ohos/markdown';
 import { ExternalLinkGuard, ExternalLinkValidation } from '../main/ets/viewmodel/ExternalLinkGuard';
+import { NoteSortPrefs } from '../main/ets/viewmodel/NoteSortPrefs';
 import { SyncHandoffHelper, SyncHandoffHint } from '../main/ets/viewmodel/SyncHandoffHelper';
 import { SyncViewModel } from '../main/ets/viewmodel/SyncViewModel';
 import { FormTaskHelper, FormTaskToggleEvent } from '../main/ets/form/FormTaskHelper';
@@ -193,6 +194,57 @@ export default function abilityHardeningTest() {
       expect(Breakpoints.fromWidthVp(840)).assertEqual(Breakpoints.LG);
       expect(Breakpoints.isWide(Breakpoints.SM)).assertFalse();
       expect(Breakpoints.isWide(Breakpoints.MD)).assertTrue();
+    });
+
+    it('normalizes persisted note sort mode with recent-modified default and guards stale load', 0, () => {
+      expect(NoteSortPrefs.normalize(undefined)).assertEqual(NoteSortPrefs.MTIME_DESC);
+      expect(NoteSortPrefs.normalize(null)).assertEqual(NoteSortPrefs.MTIME_DESC);
+      expect(NoteSortPrefs.normalize('1')).assertEqual(NoteSortPrefs.MTIME_DESC);
+      expect(NoteSortPrefs.normalize(true)).assertEqual(NoteSortPrefs.MTIME_DESC);
+      expect(NoteSortPrefs.normalize(-1)).assertEqual(NoteSortPrefs.MTIME_DESC);
+      expect(NoteSortPrefs.normalize(5)).assertEqual(NoteSortPrefs.MTIME_DESC);
+      expect(NoteSortPrefs.normalize(NaN)).assertEqual(NoteSortPrefs.MTIME_DESC);
+      expect(NoteSortPrefs.normalize(NoteSortPrefs.DEFAULT_ORDER)).assertEqual(NoteSortPrefs.DEFAULT_ORDER);
+      expect(NoteSortPrefs.normalize(NoteSortPrefs.MTIME_DESC)).assertEqual(NoteSortPrefs.MTIME_DESC);
+      expect(NoteSortPrefs.normalize(NoteSortPrefs.NAME_ASC)).assertEqual(NoteSortPrefs.NAME_ASC);
+      expect(NoteSortPrefs.normalize(NoteSortPrefs.MTIME_ASC)).assertEqual(NoteSortPrefs.MTIME_ASC);
+      expect(NoteSortPrefs.normalize(NoteSortPrefs.NAME_DESC)).assertEqual(NoteSortPrefs.NAME_DESC);
+
+      // 双向切换语义与箭头显示
+      expect(NoteSortPrefs.nextMode(NoteSortPrefs.DEFAULT_ORDER, NoteSortPrefs.DEFAULT_ORDER))
+        .assertEqual(NoteSortPrefs.DEFAULT_ORDER);
+      expect(NoteSortPrefs.nextMode(NoteSortPrefs.DEFAULT_ORDER, NoteSortPrefs.MTIME_DESC))
+        .assertEqual(NoteSortPrefs.MTIME_DESC);
+      expect(NoteSortPrefs.nextMode(NoteSortPrefs.MTIME_DESC, NoteSortPrefs.MTIME_DESC))
+        .assertEqual(NoteSortPrefs.MTIME_ASC);
+      expect(NoteSortPrefs.nextMode(NoteSortPrefs.MTIME_ASC, NoteSortPrefs.MTIME_DESC))
+        .assertEqual(NoteSortPrefs.MTIME_DESC);
+      expect(NoteSortPrefs.nextMode(NoteSortPrefs.MTIME_DESC, NoteSortPrefs.NAME_ASC))
+        .assertEqual(NoteSortPrefs.NAME_ASC);
+      expect(NoteSortPrefs.nextMode(NoteSortPrefs.NAME_ASC, NoteSortPrefs.NAME_ASC))
+        .assertEqual(NoteSortPrefs.NAME_DESC);
+      expect(NoteSortPrefs.nextMode(NoteSortPrefs.NAME_DESC, NoteSortPrefs.NAME_ASC))
+        .assertEqual(NoteSortPrefs.NAME_ASC);
+
+      expect(NoteSortPrefs.isChipSelected(NoteSortPrefs.MTIME_ASC, NoteSortPrefs.MTIME_DESC)).assertTrue();
+      expect(NoteSortPrefs.isChipSelected(NoteSortPrefs.NAME_DESC, NoteSortPrefs.NAME_ASC)).assertTrue();
+      expect(NoteSortPrefs.directionArrow(NoteSortPrefs.MTIME_DESC, NoteSortPrefs.MTIME_DESC)).assertEqual('↓');
+      expect(NoteSortPrefs.directionArrow(NoteSortPrefs.MTIME_ASC, NoteSortPrefs.MTIME_DESC)).assertEqual('↑');
+      expect(NoteSortPrefs.directionArrow(NoteSortPrefs.NAME_ASC, NoteSortPrefs.NAME_ASC)).assertEqual('↑');
+      expect(NoteSortPrefs.directionArrow(NoteSortPrefs.NAME_DESC, NoteSortPrefs.NAME_ASC)).assertEqual('↓');
+      expect(NoteSortPrefs.directionArrow(NoteSortPrefs.MTIME_DESC, NoteSortPrefs.NAME_ASC)).assertEqual('');
+
+      // 比较器方向验证
+      expect(NoteSortPrefs.compareMtime(100, 200, 'a.md', 'b.md', NoteSortPrefs.MTIME_DESC) > 0).assertTrue();
+      expect(NoteSortPrefs.compareMtime(100, 200, 'a.md', 'b.md', NoteSortPrefs.MTIME_ASC) < 0).assertTrue();
+      expect(NoteSortPrefs.compareName('Alpha', 'Beta', 'a.md', 'b.md', NoteSortPrefs.NAME_ASC) < 0).assertTrue();
+      expect(NoteSortPrefs.compareName('Alpha', 'Beta', 'a.md', 'b.md', NoteSortPrefs.NAME_DESC) > 0).assertTrue();
+
+      const genBefore: number = NoteSortPrefs.currentGeneration();
+      expect(NoteSortPrefs.shouldApplyLoaded(genBefore)).assertTrue();
+      const genAfter: number = NoteSortPrefs.markUserWrite();
+      expect(NoteSortPrefs.shouldApplyLoaded(genBefore)).assertFalse();
+      expect(NoteSortPrefs.shouldApplyLoaded(genAfter)).assertTrue();
     });
   });
 }

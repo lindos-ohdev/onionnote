@@ -19,6 +19,19 @@
 
 ## 进行中
 
+### [2026-12-24] 修复 Issue #13：笔记列表默认按「最近修改」排序、双向切换并记住用户选择
+- 状态：已完成
+- 目标：解决外部 WebDAV 同步日记库打开后默认不是「最近修改」且重启后排序选择丢失的问题（Issue #13），并支持时间（新→旧/旧→新）与文件名（A→Z/Z→A）点击原地切换。
+- 范围：新增 `products/default/src/main/ets/viewmodel/NoteSortPrefs.ets`、`products/default/src/main/ets/pages/DesignIndex.ets`（最小接线）、`products/default/src/test/AbilityHardening.test.ets`。
+- 方案要点：复用 `onionnote_preferences` 中的 `files_sort_mode`（`0` 默认 / `1` 时间↓ / `3` 时间↑ / `2` 文件名↑ / `4` 文件名↓，出厂默认 `1`），收敛 `normalize()`、`nextMode()`、`isChipSelected()`、`directionArrow()`、`compareMtime()`、`compareName()` 纯函数与 `writeGeneration` 代际保护。
+- 分步清单：
+  - [x] 核查 `DesignIndex.ets` 排序逻辑与 `refreshAfterSyncChanges` 的 `mtimeByPath` 刷新链
+  - [x] 新建 `NoteSortPrefs.ets`（含双向切换与向后兼容档位）并在 `DesignIndex.ets` 最小接线（`4751/4756` 行）
+  - [x] 补充 `AbilityHardening.test.ets` 规范化、双向翻转、比较器与代际保护单测
+  - [x] 执行 `devecocli check arkts`、`default` 单测、`devecocli build` 及 Mate 90 Pro 模拟器全链路实测
+- 风险与回滚：回滚点 = 仅删除 `NoteSortPrefs.ets` 并还原 `DesignIndex.ets` 排序改动。
+- 最新进度：2026-12-24 全部完成：`devecocli check arkts`（3 文件 0 错误）、`default` 单测 **90/90** 通过、`devecocli build` **BUILD SUCCESSFUL**（`7.3s`）、`DesignIndex.ets` **4751/4756 行**；Mate 90 Pro（`127.0.0.1:5555`）实测 `1 → 3 → 重启仍 3 → 2 → 4 → 重启仍 4 → 1` 全链路通过。
+
 ### [2026-12-24] 第四轮复盘后审查修复（门禁/原子写/僵尸API/单测/色板门禁）
 - 状态：已完成
 - 目标：对 `8d2e8ec` 之后 18 个提交逐条对照红线 1–20 审查，修复发现的结构性问题（不止于 audit-guard 绿）。
