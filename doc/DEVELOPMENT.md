@@ -18,6 +18,13 @@
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
 
+## 近期变更（2026-12-24，修复用户自选目录仓库无法列出/新建笔记与文件夹）
+
+- **现象（真机用户自选目录仓库）**：新建/纳管自选目录后，笔记列表空白；点 FAB「+」新建笔记无反应；左侧抽屉「新建文件夹」提示已添加但列表不显示（磁盘上目录确已创建），无法创建笔记。
+- **根因**：`UriRepoFs.list/listFilesRecursive` 直接把目录 **uri** 传给 `fileIo.listFileSync`，而官方契约该接口 `path` 参数为**沙箱路径**（`@ohos.file.fs` 文档：`path - Application sandbox path of the directory`）。于是 `buildTree/scanVault` 永远列出空，文件树/笔记列表为空；写盘（openSync(uri)/mkdir(uri)）本身可用，故出现「磁盘有、界面无」与「+ 无反应（随后 openWorkspace 面对空树）」的一致症状。
+- **修复**：[RepoFs.ets](features/vault/src/main/ets/manager/RepoFs.ets) 的 `UriRepoFs` 改为「真实路径优先、uri 回退」：构造时用 `fileUri.FileUri(rootUri).path` 解析真实路径并探测可访问性；`list` 用 `listFileSync(真实路径)`（回退 uri），`stat/readText/exists/writeText/writeBytes/mkdir/remove/rename/copy/openRead/openWrite` 均「路径优先、uri 回退」，`locate` 返回真实路径（供 `fileIo.hash`/WebDAV 读取）。
+- **验证**：`devecocli build` BUILD SUCCESSFUL；`audit-guard` FAIL=0；三端（5555/5557/5561）装机启动无崩溃。**待用户在其自选目录场景复测**（模拟器无 userDir 仓库，无法端到端复现）。
+
 ## 近期变更（2026-12-23，RepoFs 全量收口 + 用户自选目录（一期多选/二期 RepoFs））
 
 - **数据层**：`DbHelper` v8→v9，`vault` 表新增 `location_type`/`root_uri`（旧库 `ALTER` 回填 `sandbox`/空串，行为不变）；`VaultDao.insert/list` 读写新列。`VaultInfo` 复用既有 `locationType`/`rootUri`。

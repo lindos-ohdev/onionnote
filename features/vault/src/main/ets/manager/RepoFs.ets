@@ -1,4 +1,4 @@
-import { fileIo } from '@kit.CoreFileKit';
+import { fileIo, fileUri } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '@ohos/common';
@@ -295,10 +295,53 @@ export class SandboxRepoFs extends RepoFs {
  */
 export class UriRepoFs extends RepoFs {
   private readonly rootUri: string;
+  /** 由 uri 解析出的真实文件系统路径（若可解析且可访问）。 */
+  private readonly rootPath: string;
+  private readonly pathUsable: boolean;
 
   constructor(rootUri: string) {
     super();
     this.rootUri = rootUri.endsWith('/') ? rootUri.substring(0, rootUri.length - 1) : rootUri;
+    this.rootPath = UriRepoFs.resolvePath(this.rootUri);
+    this.pathUsable = UriRepoFs.canAccess(this.rootPath);
+    if (!this.pathUsable) {
+      LOG.warn(`uri vault has no accessible raw path, uri-only mode: uri=${this.rootUri} path=${this.rootPath}`);
+    }
+  }
+
+  /** 把目录 uri 解析为其真实路径（file://docs/storage/... → /storage/...）；失败返回空串。 */
+  private static resolvePath(uri: string): string {
+    try {
+      const p: string = new fileUri.FileUri(uri).path;
+      return p.length > 1 && p.endsWith('/') ? p.substring(0, p.length - 1) : p;
+    } catch (_e) {
+      return '';
+    }
+  }
+
+  private static canAccess(path: string): boolean {
+    if (path.length === 0) {
+      return false;
+    }
+    try {
+      const f = fileIo.openSync(path, fileIo.OpenMode.READ_ONLY);
+      fileIo.closeSync(f);
+      return true;
+    } catch (_e) {
+      return false;
+    }
+  }
+
+  /** 相对路径的真实文件系统路径；根路径不可用时返回空串。 */
+  private pathOf(rel: string): string {
+    if (!this.pathUsable) {
+      return '';
+    }
+    const norm: string = VaultPath.normalize(rel);
+    if (norm.length === 0) {
+      return this.rootPath;
+    }
+    return this.rootPath.endsWith('/') ? `${this.rootPath}${norm}` : `${this.rootPath}/${norm}`;
   }
 
   private uri(rel: string): string {
@@ -306,9 +349,22 @@ export class UriRepoFs extends RepoFs {
     return norm.length === 0 ? this.rootUri : RepoUri.join(this.rootUri, norm);
   }
 
+  /** 打开只读句柄：优先按真实路径（fileIo 的 listFile/stat 更可靠），回退到 uri。 */
+  private openRead(rel: string): fileIo.File {
+    const path: string = this.pathOf(rel);
+    if (path.length > 0) {
+      try {
+        return fileIo.openSync(path, fileIo.OpenMode.READ_ONLY);
+      } catch (_e) {
+        // 回退 uri
+      }
+    }
+    return fileIo.openSync(this.uri(rel), fileIo.OpenMode.READ_ONLY);
+  }
+
   public exists(rel: string): boolean {
     try {
-      const f = fileIo.openSync(this.uri(rel), fileIo.OpenMode.READ_ONLY);
+      const f: fileIo.File = this.openRead(rel);
       fileIo.closeSync(f);
       return true;
     } catch (_e) {
@@ -319,7 +375,7 @@ export class UriRepoFs extends RepoFs {
   public readText(rel: string): string {
     let f: fileIo.File | null = null;
     try {
-      f = fileIo.openSync(this.uri(rel), fileIo.OpenMode.READ_ONLY);
+      f = this.openRead(rel);
       const s: fileIo.Stat = fileIo.statSync(f.fd);
       if (s.size <= 0) {
         return '';
@@ -348,8 +404,7 @@ export class UriRepoFs extends RepoFs {
   }
 
   public async writeText(rel: string, content: string): Promise<void> {
-    const file = fileIo.openSync(this.uri(rel),
-      fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+    const file: fileIo.File = this.openWrite(rel);
     try {
       fileIo.writeSync(file.fd, content);
       fileIo.fsyncSync(file.fd);
@@ -359,8 +414,7 @@ export class UriRepoFs extends RepoFs {
   }
 
   public async writeBytes(rel: string, data: ArrayBuffer): Promise<void> {
-    const file = fileIo.openSync(this.uri(rel),
-      fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+    const file: fileIo.File = this.openWrite(rel);
     try {
       fileIo.writeSync(file.fd, data);
       fileIo.fsyncSync(file.fd);
@@ -369,10 +423,29 @@ export class UriRepoFs extends RepoFs {
     }
   }
 
+  /** 打开可写句柄：优先真实路径（必要时建父目录），回退 uri。 */
+  private openWrite(rel: string): fileIo.File {
+    const path: string = this.pathOf(rel);
+    if (path.length > 0) {
+      try {
+        const dir: string = VaultPath.dirname(path);
+        if (dir.length > 0 && dir !== this.rootPath && !fileIo.accessSync(dir)) {
+          fileIo.mkdirSync(dir, true);
+        }
+        return fileIo.openSync(path,
+          fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+      } catch (_e) {
+        // 回退 uri
+      }
+    }
+    return fileIo.openSync(this.uri(rel),
+      fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+  }
+
   public stat(rel: string): FsMeta | null {
     let f: fileIo.File | null = null;
     try {
-      f = fileIo.openSync(this.uri(rel), fileIo.OpenMode.READ_ONLY);
+      f = this.openRead(rel);
       const s: fileIo.Stat = fileIo.statSync(f.fd);
       const meta: FsMeta = new FsMeta();
       meta.name = VaultPath.basename(rel);
@@ -395,19 +468,39 @@ export class UriRepoFs extends RepoFs {
 
   public list(rel: string): FsMeta[] {
     const out: FsMeta[] = [];
-    try {
-      const names: string[] = fileIo.listFileSync(this.uri(rel));
-      for (const name of names) {
-        const childRel: string = rel.length === 0 ? name : `${rel}/${name}`;
-        const meta: FsMeta | null = this.stat(childRel);
-        if (meta !== null) {
-          out.push(meta);
-        }
+    const names: string[] = this.listNames(rel);
+    for (const name of names) {
+      const childRel: string = rel.length === 0 ? name : `${rel}/${name}`;
+      const meta: FsMeta | null = this.stat(childRel);
+      if (meta !== null) {
+        out.push(meta);
       }
-    } catch (_e) {
-      return out;
     }
     return out;
+  }
+
+  /** 目录条目名：优先真实路径 listFileSync（官方仅支持沙箱路径），回退 uri。 */
+  private listNames(rel: string): string[] {
+    const path: string = this.pathOf(rel);
+    let pathErr: string = '';
+    if (path.length > 0) {
+      try {
+        const names: string[] = fileIo.listFileSync(path);
+        if (names.length > 0) {
+          return names;
+        }
+      } catch (error) {
+        const err = error as BusinessError;
+        pathErr = `${err.code}`;
+      }
+    }
+    try {
+      return fileIo.listFileSync(this.uri(rel));
+    } catch (error) {
+      const err = error as BusinessError;
+      LOG.warn(`uri list failed: rel=${rel} uri=${this.uri(rel)} path=${path} pathErr=${pathErr} uriErr=${err.code}`);
+      return [];
+    }
   }
 
   public listFilesRecursive(rel: string, maxDepth: number): string[] {
@@ -431,6 +524,15 @@ export class UriRepoFs extends RepoFs {
   }
 
   public mkdir(rel: string, _recursive: boolean): void {
+    const path: string = this.pathOf(rel);
+    if (path.length > 0) {
+      try {
+        fileIo.mkdirSync(path, true);
+        return;
+      } catch (_e) {
+        // 回退 uri
+      }
+    }
     try {
       fileIo.mkdirSync(this.uri(rel), true);
     } catch (error) {
@@ -440,8 +542,9 @@ export class UriRepoFs extends RepoFs {
   }
 
   public remove(rel: string): void {
+    const path: string = this.pathOf(rel);
     try {
-      fileIo.unlinkSync(this.uri(rel));
+      fileIo.unlinkSync(path.length > 0 ? path : this.uri(rel));
     } catch (error) {
       const err = error as BusinessError;
       LOG.warn(`uri unlink failed, code=${err.code}, rel=${rel}`);
@@ -449,8 +552,9 @@ export class UriRepoFs extends RepoFs {
   }
 
   public removeDir(rel: string): void {
+    const path: string = this.pathOf(rel);
     try {
-      fileIo.rmdirSync(this.uri(rel));
+      fileIo.rmdirSync(path.length > 0 ? path : this.uri(rel));
     } catch (error) {
       const err = error as BusinessError;
       LOG.warn(`uri rmdir failed, code=${err.code}, rel=${rel}`);
@@ -458,12 +562,23 @@ export class UriRepoFs extends RepoFs {
   }
 
   public rename(fromRel: string, toRel: string): void {
+    const fromPath: string = this.pathOf(fromRel);
+    const toPath: string = this.pathOf(toRel);
+    if (fromPath.length > 0 && toPath.length > 0) {
+      try {
+        fileIo.renameSync(fromPath, toPath);
+        return;
+      } catch (_e) {
+        // 回退 uri
+      }
+    }
     fileIo.renameSync(this.uri(fromRel), this.uri(toRel));
   }
 
   public utimes(rel: string, mtimeMs: number): void {
+    const path: string = this.pathOf(rel);
     try {
-      fileIo.utimes(this.uri(rel), mtimeMs);
+      fileIo.utimes(path.length > 0 ? path : this.uri(rel), mtimeMs);
     } catch (error) {
       const err = error as BusinessError;
       LOG.warn(`uri utimes failed, code=${err.code}, rel=${rel}`);
@@ -471,10 +586,9 @@ export class UriRepoFs extends RepoFs {
   }
 
   public copy(fromRel: string, toRel: string): void {
-    const src = fileIo.openSync(this.uri(fromRel), fileIo.OpenMode.READ_ONLY);
+    const src: fileIo.File = this.openRead(fromRel);
     try {
-      const dst = fileIo.openSync(this.uri(toRel),
-        fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+      const dst: fileIo.File = this.openWrite(toRel);
       try {
         fileIo.copyFileSync(src.fd, dst.fd);
       } finally {
@@ -485,8 +599,10 @@ export class UriRepoFs extends RepoFs {
     }
   }
 
+  /** 供外部（hash / WebDAV 读取）使用的定位串：真实路径可用时返回路径，否则返回 uri。 */
   public locate(rel: string): string {
-    return this.uri(rel);
+    const path: string = this.pathOf(rel);
+    return path.length > 0 ? path : this.uri(rel);
   }
 
   public rootAvailable(): boolean {
