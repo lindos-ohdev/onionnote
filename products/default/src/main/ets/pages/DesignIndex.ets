@@ -59,6 +59,7 @@ import { SearchResultHeader } from '../view/design/SearchResultHeader';
 import { NoteShareCard, ShareCardController } from '../view/design/NoteShareCard';
 import { ShareNoteAction } from '../viewmodel/ShareNoteAction';
 import { NoteSortPrefs } from '../viewmodel/NoteSortPrefs';
+import { DrawerGestureHelper } from '../viewmodel/DrawerGestureHelper';
 import { SelectionUtil } from '../viewmodel/SelectionUtil';
 import { MultiSelectActions } from '../viewmodel/MultiSelectActions';
 import { SearchResultRow, SearchViewModel, TagSortMode } from '../viewmodel/SearchViewModel';
@@ -1051,48 +1052,38 @@ struct DesignIndex {
       }
 
       Stack({ alignContent: Alignment.TopStart }) {
-        this.homeContent()
-
-        if (this.showFolderDrawer || this.drawerDragDeltaVp !== 0) {
-          Column()
-            .width('100%')
-            .height('100%')
-            .backgroundColor($r('app.color.design_dim'))
-            .opacity(0.15 + 0.35 * this.drawerProgress)
-            .onClick(() => {
-              this.closeFolderDrawer();
-            })
-            .gesture(
-              PanGesture({ fingers: 1, direction: PanDirection.Left, distance: 8 })
-                .onActionUpdate((event: GestureEvent) => {
-                  if (event.offsetX < 0) {
-                    this.drawerDragDeltaVp = Math.max(-this.drawerWidthVp, event.offsetX);
-                  }
-                })
-                .onActionEnd((event: GestureEvent) => {
-                  if (event.offsetX <= -56 || event.velocityX <= -400) {
-                    this.closeFolderDrawer();
-                  } else {
-                    this.openFolderDrawer();
-                  }
-                })
-                .onActionCancel(() => {
-                  this.openFolderDrawer();
-                })
-            )
+        Stack({ alignContent: Alignment.TopStart }) {
+          this.homeContent()
+          if (this.showFolderDrawer || this.drawerDragDeltaVp !== 0) {
+            Column()
+              .width('100%').height('100%')
+              .backgroundColor($r('app.color.design_dim'))
+              .opacity(0.15 + 0.35 * this.drawerProgress)
+              .onClick(() => { this.closeFolderDrawer(); })
+              .gesture(
+                PanGesture({ fingers: 1, direction: PanDirection.Left, distance: 8 })
+                  .onActionUpdate((event: GestureEvent) => {
+                    const delta: number | null = DrawerGestureHelper.computeCloseDragDelta(event.offsetX, this.drawerWidthVp);
+                    if (delta !== null) { this.drawerDragDeltaVp = delta; }
+                  })
+                  .onActionEnd((event: GestureEvent) => {
+                    if (DrawerGestureHelper.shouldCloseAfterClosePan(event.offsetX, event.velocityX)) { this.closeFolderDrawer(); }
+                    else { this.openFolderDrawer(); }
+                  })
+                  .onActionCancel(() => {
+                    if (this.showFolderDrawer) { this.openFolderDrawer(); } else { this.closeFolderDrawer(); }
+                  })
+              )
+          }
         }
+        .width('100%').height('100%')
+        .backgroundColor($r('app.color.design_bg'))
+        .borderRadius(this.drawerProgress > 0.02 ? 24 : 0)
+        .clip(this.drawerProgress > 0.02)
       }
-      .width('100%')
-      .height('100%')
-      .backgroundColor($r('app.color.design_bg'))
+      .width('100%').height('100%')
       .borderRadius(this.drawerProgress > 0.02 ? 24 : 0)
-      .clip(this.drawerProgress > 0.02)
-      .shadow(this.drawerProgress > 0.02 ? {
-        radius: 28,
-        color: $r('app.color.design_shadow'),
-        offsetX: -8,
-        offsetY: 4
-      } : { radius: 0, color: Color.Transparent })
+      .shadow(this.drawerProgress > 0.02 ? { radius: 28, color: $r('app.color.design_shadow'), offsetX: -8, offsetY: 4 } : { radius: 0, color: Color.Transparent })
       .scale({ x: 1 - 0.03 * this.drawerProgress, y: 1 - 0.03 * this.drawerProgress })
       .translate({ x: this.drawerOffsetVp })
     }
@@ -1494,6 +1485,7 @@ struct DesignIndex {
     .height('100%')
     .indicator(false)
     .loop(false)
+    .effectMode(EdgeEffect.None)
     .disableSwipe(this.showFolderDrawer || this.drawerDragDeltaVp !== 0)
     .onGestureSwipe((_index: number, extraInfo: SwiperAnimationEvent) => {
       // 手势滑动：滑块实时跟手并轻微收缩
@@ -1784,20 +1776,14 @@ struct DesignIndex {
       PanGesture({ fingers: 1, direction: PanDirection.Right, distance: 14 })
         .tag('drawer_open_pan')
         .onActionUpdate((event: GestureEvent) => {
-          if (event.offsetX > 0 && !this.showFolderDrawer) {
-            this.drawerDragDeltaVp = Math.min(this.drawerWidthVp, event.offsetX);
-          }
+          const delta: number | null = DrawerGestureHelper.computeOpenDragDelta(
+            event.offsetX, event.offsetY, this.drawerWidthVp, this.showFolderDrawer);
+          if (delta !== null) { this.drawerDragDeltaVp = delta; }
         })
         .onActionEnd((event: GestureEvent) => {
-          if (this.showFolderDrawer) {
-            this.drawerDragDeltaVp = 0;
-            return;
-          }
-          if (event.offsetX >= 68 || event.velocityX >= 420) {
-            this.openFolderDrawer();
-          } else {
-            this.closeFolderDrawer();
-          }
+          if (this.showFolderDrawer) { this.drawerDragDeltaVp = 0; return; }
+          if (DrawerGestureHelper.shouldOpenAfterOpenPan(event.offsetX, event.velocityX)) { this.openFolderDrawer(); }
+          else { this.closeFolderDrawer(); }
         })
         .onActionCancel(() => {
           if (!this.showFolderDrawer) {
@@ -2386,21 +2372,14 @@ struct DesignIndex {
     return Math.min(304, Math.max(240, candidate));
   }
 
-  /** 主内容区随抽屉开关/拖动实时向右推开的水平位移（vp）。 */
   @Computed
   get drawerOffsetVp(): number {
-    const base: number = this.showFolderDrawer ? this.drawerWidthVp : 0;
-    const raw: number = base + this.drawerDragDeltaVp;
-    return Math.max(0, Math.min(this.drawerWidthVp, raw));
+    return DrawerGestureHelper.computeOffsetVp(this.showFolderDrawer, this.drawerDragDeltaVp, this.drawerWidthVp);
   }
 
-  /** 抽屉展开进度（0..1，用于联动透明遮罩、微缩圆角与左侧视差）。 */
   @Computed
   get drawerProgress(): number {
-    if (this.drawerWidthVp <= 0) {
-      return 0;
-    }
-    return Math.max(0, Math.min(1, this.drawerOffsetVp / this.drawerWidthVp));
+    return DrawerGestureHelper.computeProgress(this.drawerOffsetVp, this.drawerWidthVp);
   }
 
   /** 收藏笔记转为 RecentNoteItem 列表（按当前排序模式整理）。 */
@@ -2444,20 +2423,20 @@ struct DesignIndex {
     return this.scopedNotes;
   }
 
-  /** 展开左侧文件夹抽屉（弹性曲线）。 */
+  /** 展开左侧文件夹抽屉（弹性曲线，终态兜底归零偏移增量）。 */
   private openFolderDrawer(): void {
-    this.getUIContext().animateTo({ curve: curves.springMotion(0.38, 0.88) }, () => {
-      this.showFolderDrawer = true;
-      this.drawerDragDeltaVp = 0;
-    });
+    this.getUIContext().animateTo({
+      curve: curves.springMotion(0.38, 0.88),
+      onFinish: (): void => { if (this.showFolderDrawer && this.drawerDragDeltaVp !== 0) { this.drawerDragDeltaVp = 0; } }
+    }, () => { this.showFolderDrawer = true; this.drawerDragDeltaVp = 0; });
   }
 
-  /** 收起左侧文件夹抽屉（弹性曲线）。 */
+  /** 收起左侧文件夹抽屉（弹性曲线，终态兜底归零偏移增量）。 */
   private closeFolderDrawer(): void {
-    this.getUIContext().animateTo({ curve: curves.springMotion(0.38, 0.88) }, () => {
-      this.showFolderDrawer = false;
-      this.drawerDragDeltaVp = 0;
-    });
+    this.getUIContext().animateTo({
+      curve: curves.springMotion(0.38, 0.88),
+      onFinish: (): void => { if (!this.showFolderDrawer && this.drawerDragDeltaVp !== 0) { this.drawerDragDeltaVp = 0; } }
+    }, () => { this.showFolderDrawer = false; this.drawerDragDeltaVp = 0; });
   }
 
   /** 在抽屉或菜单中选定文件夹筛选范围并回到「笔记」列表。 */

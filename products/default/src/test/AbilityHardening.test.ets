@@ -5,6 +5,7 @@ import { ExtensionBridge, ShareNotifyPayload, VaultPath } from '@ohos/vault';
 import { WysiwygTriggers } from '@ohos/markdown';
 import { ExternalLinkGuard, ExternalLinkValidation } from '../main/ets/viewmodel/ExternalLinkGuard';
 import { NoteSortPrefs } from '../main/ets/viewmodel/NoteSortPrefs';
+import { DrawerGestureHelper } from '../main/ets/viewmodel/DrawerGestureHelper';
 import { SyncHandoffHelper, SyncHandoffHint } from '../main/ets/viewmodel/SyncHandoffHelper';
 import { SyncViewModel } from '../main/ets/viewmodel/SyncViewModel';
 import { FormTaskHelper, FormTaskToggleEvent } from '../main/ets/form/FormTaskHelper';
@@ -245,6 +246,37 @@ export default function abilityHardeningTest() {
       const genAfter: number = NoteSortPrefs.markUserWrite();
       expect(NoteSortPrefs.shouldApplyLoaded(genBefore)).assertFalse();
       expect(NoteSortPrefs.shouldApplyLoaded(genAfter)).assertTrue();
+    });
+
+    it('guards folder drawer horizontal dominance, clamping, thresholds, and progress', 0, () => {
+      // 非横向主导（垂直斜滑）不得触发抽屉拖拽遮罩
+      expect(DrawerGestureHelper.isHorizontalPan(20, 20)).assertFalse();
+      expect(DrawerGestureHelper.isHorizontalPan(20, 30)).assertFalse();
+      expect(DrawerGestureHelper.isHorizontalPan(25, 10)).assertTrue();
+      expect(DrawerGestureHelper.computeOpenDragDelta(20, 25, 280, false)).assertNull();
+      expect(DrawerGestureHelper.computeOpenDragDelta(-10, 0, 280, false)).assertNull();
+      expect(DrawerGestureHelper.computeOpenDragDelta(40, 0, 280, true)).assertNull();
+      expect(DrawerGestureHelper.computeOpenDragDelta(40, 5, 280, false)).assertEqual(40);
+      expect(DrawerGestureHelper.computeOpenDragDelta(400, 0, 280, false)).assertEqual(280);
+
+      // 左滑关闭夹紧与非左滑忽略
+      expect(DrawerGestureHelper.computeCloseDragDelta(10, 280)).assertNull();
+      expect(DrawerGestureHelper.computeCloseDragDelta(-50, 280)).assertEqual(-50);
+      expect(DrawerGestureHelper.computeCloseDragDelta(-400, 280)).assertEqual(-280);
+
+      // 吸附阈值与进度
+      expect(DrawerGestureHelper.shouldOpenAfterOpenPan(67, 419)).assertFalse();
+      expect(DrawerGestureHelper.shouldOpenAfterOpenPan(68, 0)).assertTrue();
+      expect(DrawerGestureHelper.shouldOpenAfterOpenPan(0, 420)).assertTrue();
+      expect(DrawerGestureHelper.shouldCloseAfterClosePan(-55, -399)).assertFalse();
+      expect(DrawerGestureHelper.shouldCloseAfterClosePan(-56, 0)).assertTrue();
+      expect(DrawerGestureHelper.shouldCloseAfterClosePan(0, -400)).assertTrue();
+      expect(DrawerGestureHelper.computeOffsetVp(false, 0, 280)).assertEqual(0);
+      expect(DrawerGestureHelper.computeOffsetVp(true, 0, 280)).assertEqual(280);
+      expect(DrawerGestureHelper.computeOffsetVp(true, -100, 280)).assertEqual(180);
+      expect(DrawerGestureHelper.computeOffsetVp(false, -30, 280)).assertEqual(0);
+      expect(DrawerGestureHelper.computeProgress(140, 280)).assertEqual(0.5);
+      expect(DrawerGestureHelper.computeProgress(0, 0)).assertEqual(0);
     });
   });
 }

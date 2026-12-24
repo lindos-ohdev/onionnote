@@ -19,6 +19,21 @@
 
 ## 进行中
 
+### [2026-12-24] 根治从左侧文件夹抽屉返回笔记目录后偶发未居中（Swiper 过冲冻结 + 抽屉分层加固）
+- 状态：已完成
+- 目标：根治从左侧文件夹抽屉返回笔记目录后偶发向右偏移未居中、需再点一下才归位的问题。
+- 范围：新增 `products/default/src/main/ets/viewmodel/DrawerGestureHelper.ets`、`products/default/src/main/ets/pages/DesignIndex.ets`、`products/default/src/test/AbilityHardening.test.ets`。
+- 根因与方案要点：
+  1. **直接元凶（Mate 90 Pro `d3_swipe_close.jpeg` 100% 复现）**：外层主 `Swiper` 漏写 `.effectMode(EdgeEffect.None)`（内层 `filesSegment` Swiper 已写），右滑打开抽屉时并发手势将第 0 页拉进右边界弹簧过冲态，随即 `.disableSwipe(true)` 将过冲偏移冻结在屏幕上（底栏在 `Swiper` 外故未偏移，`filesPage()` 右偏约 18vp 裁切右侧「文件名」「选择」「列表」图标）。修复：外层主 `Swiper` 补 `.effectMode(EdgeEffect.None)`。
+  2. **最佳实践加固**：按红线 2 将 `.shadow` 与 `.clip`/`.borderRadius` 分离至外/内双层 `Stack`；抽出 `DrawerGestureHelper` 单源收敛横向主导判定、开/关夹紧、吸附阈值与位移/进度；修正遮罩 `onActionCancel` 按 `this.showFolderDrawer` 恢复目标态；在 `openFolderDrawer`/`closeFolderDrawer` 的 `animateTo` 增加 `onFinish` 终态兜底归零。
+- 分步清单：
+  - [x] 新建 `DrawerGestureHelper.ets`
+  - [x] 更新 `DesignIndex.ets` 抽屉分层、手势、`onFinish` 兜底与主 `Swiper` `.effectMode(EdgeEffect.None)`（`4730/4756` 行，净减 21 行）
+  - [x] 补充 `AbilityHardening.test.ets` 单测
+  - [x] 运行 `check arkts`、`default` 单测、`devecocli build`、`audit-guard` 与 Mate 90 Pro 模拟器前后对比回归
+- 风险与回滚：回滚点 = 删除 `DrawerGestureHelper.ets` 并还原 `DesignIndex.ets` 改动。
+- 最新进度：2026-12-24 全部完成：`check arkts` 3 文件 0 错误、`default` 单测 **91/91** 通过、`devecocli build` 成功（`6.5s`）、Mate 90 Pro（`127.0.0.1:5555`）前后对比截图确认右滑打开→左滑关闭与斜滑滚列表均像素级居中、零崩溃。
+
 ### [2026-12-24] 修复 Issue #13：笔记列表默认按「最近修改」排序、双向切换并记住用户选择
 - 状态：已完成
 - 目标：解决外部 WebDAV 同步日记库打开后默认不是「最近修改」且重启后排序选择丢失的问题（Issue #13），并支持时间（新→旧/旧→新）与文件名（A→Z/Z→A）点击原地切换。

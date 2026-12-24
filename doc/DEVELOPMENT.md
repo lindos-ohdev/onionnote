@@ -18,6 +18,15 @@
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
 
+## 近期变更（2026-12-24，根治抽屉返回后笔记目录偶发未居中）
+
+- **根因（Mate 90 Pro 模拟器 100% 复现）**：外层主 `Swiper` 漏写 `.effectMode(EdgeEffect.None)`（内层 `filesSegment` Swiper 已写）。右滑展开左侧抽屉时，`drawer_open_pan` 并发手势与主 `Swiper` 同时消费右滑，`Swiper` 第 0 页被拉入右边界弹簧过冲态；随后 `showFolderDrawer = true` 触发 `.disableSwipe(true)` 将过冲偏移冻结在屏幕上（底栏在 `Swiper` 外纹丝不动，唯独 `filesPage()` 右偏 ~18vp 裁切右侧「文件名」「选择」「列表」图标），需再点/滑一次才解除冻结归位。
+- **修复**：
+  - [DesignIndex.ets](products/default/src/main/ets/pages/DesignIndex.ets)（**4730/4756 行**，净减 21 行）：① 外层主 `Swiper` 补 `.effectMode(EdgeEffect.None)`；② 按红线 2 将 `.shadow` 与 `.clip`/`.borderRadius` 拆至外/内双层 `Stack`；③ 遮罩 `onActionCancel` 改为按 `this.showFolderDrawer` 恢复目标态；④ `openFolderDrawer`/`closeFolderDrawer` 的 `animateTo` 增加 `onFinish` 终态兜底归零。
+  - 新增 [DrawerGestureHelper.ets](products/default/src/main/ets/viewmodel/DrawerGestureHelper.ets) 单源收敛横向主导判定（`|offsetX| > |offsetY| * 1.2`）、开/关夹紧、吸附阈值与位移/进度。
+  - [AbilityHardening.test.ets](products/default/src/test/AbilityHardening.test.ets)：补充 `guards folder drawer horizontal dominance, clamping, thresholds, and progress` 单测。
+- **验证**：`devecocli check arkts`（3 文件 0 错误）、`default` 单测 **91/91** 通过、`devecocli build` 成功（`6.5s`）、Mate 90 Pro（`127.0.0.1:5555`）前后对比截图确认右滑打开→左滑关闭与斜滑滚列表均像素级居中、零崩溃。
+
 ## 近期变更（2026-12-24，修复 Issue #13：笔记列表默认按最近修改排序、双向切换与持久化）
 
 - **背景（Issue #13）**：`DesignIndex.ets` 原 `filesSortMode` 为纯内存字段且默认 `0`（原顺序/最后打开），退出重进即丢失，导致外部 WebDAV 同步日记库打开后当天新笔记不在顶部。
