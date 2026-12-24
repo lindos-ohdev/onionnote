@@ -1,4 +1,5 @@
 import { http } from '@kit.NetworkKit';
+import { BusinessError } from '@kit.BasicServicesKit';
 import { RemoteEntry, SyncPathGuard } from '@ohos/domain';
 import { Logger } from '@ohos/common';
 
@@ -296,6 +297,99 @@ export function describeCode(code: number, action: string): string {
     return `WebDAV 服务端暂时不可用(${code}) [${action}]，网络稳定后将自动恢复`;
   }
   return `${action} failed with code ${code}`;
+}
+
+/**
+ * 网络层瞬时错误码：DNS/连接/收发/超时类，值得退避重试。
+ * 其余错误码（证书、明文 http 被拦截、域名被禁止等）属配置或系统策略问题，
+ * 重试无意义，应立刻上抛让用户看到明确原因。
+ */
+export function isTransientNetworkCode(code: number): boolean {
+  return code === 2300005 || code === 2300006 || code === 2300007 ||
+    code === 2300008 || code === 2300018 || code === 2300028 ||
+    code === 2300052 || code === 2300055 || code === 2300056 ||
+    code === 2300999;
+}
+
+/** netstack 网络层错误码区间（2300000–2300999）。 */
+export function isNetworkErrorCode(code: number): boolean {
+  return code >= 2300000 && code <= 2300999;
+}
+
+/** 网络错误是否不可重试：证书/URL/系统拦截类问题，重试只会掩盖真实原因。 */
+export function isNonRetryableNetworkCode(code: number): boolean {
+  return isNetworkErrorCode(code) && !isTransientNetworkCode(code);
+}
+
+/** 网络层错误码 → 带排查方向的中文原因（含代理/VPN 场景）。 */
+export function networkErrorHint(code: number): string {
+  if (code === 2300005) {
+    return '代理服务器域名解析失败，请检查系统代理/VPN 设置';
+  }
+  if (code === 2300006) {
+    return '无法解析服务器域名，请检查网络与 DNS，以及系统代理/VPN 是否可用';
+  }
+  if (code === 2300007) {
+    return '无法连接服务器，请检查网络、系统代理/VPN，以及服务器地址与端口是否正确';
+  }
+  if (code === 2300008) {
+    return '服务器返回非法数据，可能被代理/网关拦截或端口并非 HTTP 服务，请检查代理设置';
+  }
+  if (code === 2300018) {
+    return '服务器返回数据不完整（连接可能被中断），请检查网络与代理稳定性';
+  }
+  if (code === 2300028) {
+    return '请求超时，请检查网络、系统代理/VPN 是否稳定';
+  }
+  if (code === 2300052) {
+    return '服务器未返回内容，可能被代理/网关拦截';
+  }
+  if (code === 2300055 || code === 2300056) {
+    return '网络收发失败，连接可能被代理/VPN 或防火墙中断';
+  }
+  if (code === 2300058 || code === 2300060 || code === 2300077) {
+    return 'HTTPS 证书校验失败，请在同步设置中导入正确 CA 证书，或确认系统时间与代理证书未被篡改';
+  }
+  if (code === 2300094) {
+    return '身份校验失败，请重新检查 WebDAV 账号与应用密码';
+  }
+  if (code === 2300997) {
+    return '明文 HTTP 请求被系统拦截，请改用 https:// 地址，或关闭会改写请求的代理';
+  }
+  if (code === 2300998) {
+    return '系统禁止访问该域名，请检查网络管控/代理策略';
+  }
+  return '';
+}
+
+/**
+ * 将网络层异常翻译为「网络错误：原因(错误码) [阶段]；原始信息」的统一文案。
+ * 原始信息保留 netstack 英文描述，便于对照日志与提交 issue 时定位。
+ */
+export function describeNetworkError(error: Object, action: string): string {
+  const err = error as BusinessError;
+  const code: number = err.code === undefined ? 0 : err.code;
+  const detail: string = err.message === undefined || err.message.length === 0 ? '' : err.message;
+  const hint: string = networkErrorHint(code);
+  if (hint.length === 0) {
+    const fallback: string = detail.length > 0 ? detail : '网络请求失败';
+    return `网络错误：${fallback}${code > 0 ? `(错误码 ${code})` : ''} [${action}]`;
+  }
+  const codeText: string = code > 0 ? `(错误码 ${code})` : '';
+  const rawText: string = detail.length > 0 ? `；原始信息：${detail}` : '';
+  return `网络错误：${hint}${codeText} [${action}]${rawText}`;
+}
+
+/** 从 baseUrl 提取 URL 路径前缀，拼出纯路径形式的 Destination（如 /webdav/obsidian/.trash/x.md）。 */
+export function destinationPathOf(baseUrl: string, remotePath: string): string {
+  let rest: string = baseUrl;
+  const schemeIdx: number = rest.indexOf('://');
+  if (schemeIdx >= 0) {
+    rest = rest.substring(schemeIdx + 3);
+  }
+  const slashIdx: number = rest.indexOf('/');
+  const basePath: string = slashIdx >= 0 ? rest.substring(slashIdx) : '';
+  return `${basePath}/${encodePath(remotePath)}`;
 }
 
 export function trimTrailingSlashes(url: string): string {

@@ -6,10 +6,10 @@ import { RemoteEntry, RemoteTrashStatus, SyncConfig, SyncPathGuard, SyncProvider
 import { Logger } from '@ohos/common';
 import { STREAM_HARD_CAP_BYTES, SyncOversizedError, isDeclaredOverCap, isStreamOverCap } from '../SyncLimits';
 import { PropfindItem, WebDavFileRaw, WebDavManifestRaw, assertMultistatusPayload,
-  buildBaseUrl, computeRetryDelayMs, contentLengthOf, describeCode, dirnameOf,
-  encodePath, etagOf, headerValueOf, hrefToRelative, isRetryableStatus,
-  isTransientHttpCode, lastNameOf, parseManifest, parseMultistatus,
-  trimTrailingSlashes } from './WebDavProtocol';
+  buildBaseUrl, computeRetryDelayMs, contentLengthOf, describeCode, describeNetworkError,
+  destinationPathOf, dirnameOf, encodePath, etagOf, headerValueOf, hrefToRelative, isNetworkErrorCode,
+  isNonRetryableNetworkCode, isRetryableStatus, isTransientHttpCode, lastNameOf, parseManifest,
+  parseMultistatus, trimTrailingSlashes, urlPathOf } from './WebDavProtocol';
 
 const LOG: Logger = new Logger('OnionNoteWebDav');
 
@@ -310,7 +310,7 @@ export class WebDavProvider implements SyncProvider {
         LOG.warn(`webdav MOVE got ${response.responseCode} with absolute Destination, retrying with path-only`);
         response = await this.request(sourceUrl,
           WebDavProvider.MOVE_METHOD, http.HttpDataType.STRING, undefined, {
-            'Destination': this.destinationPathOf(trashPath),
+            'Destination': destinationPathOf(this.baseUrl, trashPath),
             'Overwrite': 'F'
           });
         this.preferPathDestination = response.responseCode >= 200 && response.responseCode < 300;
@@ -325,7 +325,7 @@ export class WebDavProvider implements SyncProvider {
       if (lastCode === 412) {
         const retryTrashPath: string = WebDavProvider.withCollisionSuffix(trashPath);
         const retryDestination: string = this.preferPathDestination
-          ? this.destinationPathOf(retryTrashPath)
+          ? destinationPathOf(this.baseUrl, retryTrashPath)
           : this.destinationHeaderOf(retryTrashPath);
         const retry: http.HttpResponse = await this.request(sourceUrl,
           WebDavProvider.MOVE_METHOD, http.HttpDataType.STRING, undefined, {
@@ -838,15 +838,21 @@ export class WebDavProvider implements SyncProvider {
         if (error instanceof SyncOversizedError) {
           throw error;
         }
-        if (attempt < WebDavProvider.MAX_RETRY_ATTEMPTS) {
-          const waitMs: number = computeRetryDelayMs(attempt, null);
-          attempt++;
-          const err = error as BusinessError;
-          LOG.warn(`webdav transient error (${err.code ?? ''}), retry #${attempt} after ${waitMs}ms: ${err.message}`);
-          await WebDavProvider.delay(waitMs);
-          continue;
+        const err = error as BusinessError;
+        const code: number = err.code === undefined ? 0 : err.code;
+        if (!isNetworkErrorCode(code)) {
+          throw error as Error;
         }
-        throw error as Error;
+        const action: string = `${method} ${urlPathOf(url)}`;
+        if (isNonRetryableNetworkCode(code) || attempt >= WebDavProvider.MAX_RETRY_ATTEMPTS) {
+          LOG.error(`webdav ${action} failed: code=${code}, message=${err.message}`);
+          throw new Error(describeNetworkError(error, action));
+        }
+        const waitMs: number = computeRetryDelayMs(attempt, null);
+        attempt++;
+        LOG.warn(`webdav transient error (${code}), retry #${attempt} after ${waitMs}ms: ${err.message}`);
+        await WebDavProvider.delay(waitMs);
+        continue;
       }
     }
   }
@@ -985,15 +991,21 @@ export class WebDavProvider implements SyncProvider {
         if (error instanceof SyncOversizedError) {
           throw error;
         }
-        if (attempt < WebDavProvider.MAX_RETRY_ATTEMPTS) {
-          const waitMs: number = computeRetryDelayMs(attempt, null);
-          attempt++;
-          const err = error as BusinessError;
-          LOG.warn(`webdav ${action} transient error (${err.code ?? ''}), retry #${attempt} after ${waitMs}ms: ${err.message}`);
-          await WebDavProvider.delay(waitMs);
-          continue;
+        const err = error as BusinessError;
+        const code: number = err.code === undefined ? 0 : err.code;
+        if (!isNetworkErrorCode(code)) {
+          throw error as Error;
         }
-        throw error as Error;
+        const label: string = `${action} ${urlPathOf(url)}`;
+        if (isNonRetryableNetworkCode(code) || attempt >= WebDavProvider.MAX_RETRY_ATTEMPTS) {
+          LOG.error(`webdav ${label} failed: code=${code}, message=${err.message}`);
+          throw new Error(describeNetworkError(error, label));
+        }
+        const waitMs: number = computeRetryDelayMs(attempt, null);
+        attempt++;
+        LOG.warn(`webdav ${label} transient error (${code}), retry #${attempt} after ${waitMs}ms: ${err.message}`);
+        await WebDavProvider.delay(waitMs);
+        continue;
       }
     }
   }
@@ -1095,21 +1107,9 @@ export class WebDavProvider implements SyncProvider {
   /** MOVE Destination 头：默认 RFC 4918 绝对 URL；网关拒绝（502）后改用纯路径形式。 */
   private destinationHeaderOf(remotePath: string): string {
     if (this.preferPathDestination) {
-      return this.destinationPathOf(remotePath);
+      return destinationPathOf(this.baseUrl, remotePath);
     }
     return `${this.baseUrl}/${encodePath(remotePath)}`;
-  }
-
-  /** 从 baseUrl 提取 URL 路径前缀，拼出纯路径形式的 Destination（如 /webdav/obsidian/.trash/x.md）。 */
-  private destinationPathOf(remotePath: string): string {
-    let rest: string = this.baseUrl;
-    const schemeIdx: number = rest.indexOf('://');
-    if (schemeIdx >= 0) {
-      rest = rest.substring(schemeIdx + 3);
-    }
-    const slashIdx: number = rest.indexOf('/');
-    const basePath: string = slashIdx >= 0 ? rest.substring(slashIdx) : '';
-    return `${basePath}/${encodePath(remotePath)}`;
   }
 
   /** 删除遗留临时文件（写失败时清理，存在才删，删除失败不掩盖原异常）。 */

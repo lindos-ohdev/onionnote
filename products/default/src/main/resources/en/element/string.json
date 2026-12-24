@@ -1350,7 +1350,15 @@
     },
     {
       "name": "sync_problem_hint",
-      "value": "Check your network and WebDAV settings (URL, username, password), then retry in Sync Settings. Auth failures pause auto-sync for 5 min."
+      "value": "Check your network and WebDAV settings (URL, username, password); if a system proxy/VPN is on, turn it off or make sure it allows a direct connection to this server. The error code and raw message above help narrow down the cause. Then retry in Sync Settings. Auth failures pause auto-sync for 5 min."
+    },
+    {
+      "name": "sync_error_no_location",
+      "value": "Sync not started: the vault folder is unavailable (moved, deleted, or permission revoked). Check the folder and retry."
+    },
+    {
+      "name": "sync_error_not_configured",
+      "value": "Sync not started: no WebDAV server URL is configured for this vault. Fill it in Sync Settings and save."
     },
     {
       "name": "sync_conflict_alert_title",

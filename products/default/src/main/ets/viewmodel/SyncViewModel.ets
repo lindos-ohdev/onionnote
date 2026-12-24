@@ -368,10 +368,17 @@ export class SyncViewModel {
   public async runSync(vault: VaultInfo, confirmed: boolean = false,
     userInitiated: boolean = false): Promise<void> {
     const context: common.Context | null = this.context;
-    if (context === null || vault.id <= 0 || !SyncViewModel.hasLocation(vault)) {
+    if (context === null || vault.id <= 0) {
       return;
     }
     const session: VaultSyncSession = this.sessionOf(vault.id);
+    if (!SyncViewModel.hasLocation(vault)) {
+      if (!session.syncing) {
+        this.reportSyncSkipped(vault.id,
+          this.resText($r('app.string.sync_error_no_location')), userInitiated);
+      }
+      return;
+    }
     if (session.syncing) {
       if (!userInitiated && !session.awaitingConfirmation && !session.cancelled) {
         session.queuedVault = vault;
@@ -389,8 +396,12 @@ export class SyncViewModel {
         const stored: VaultSyncStoredConfig = await this.loadConfigForVault(vault.id);
         config = SyncViewModel.toSyncConfig(stored);
       }
-      if (session.cancelled || this.sessions.get(vault.id) !== session ||
-        config.serverUrl.trim().length === 0) {
+      if (session.cancelled || this.sessions.get(vault.id) !== session) {
+        return;
+      }
+      if (config.serverUrl.trim().length === 0) {
+        this.reportSyncSkipped(vault.id,
+          this.resText($r('app.string.sync_error_not_configured')), userInitiated);
         return;
       }
       this.clearSessionDebounceTimer(session);
@@ -597,6 +608,28 @@ export class SyncViewModel {
       session.status = new SyncStatus();
     }
     this.syncUiFromSession(this.activeVaultId);
+  }
+
+  /**
+   * 同步因前置条件缺失而未真正执行时，把原因写回状态（设置面板可见），
+   * 并在用户手动触发时给出失败提醒——避免「点了同步但毫无反应」。
+   */
+  private reportSyncSkipped(vaultId: number, message: string, userInitiated: boolean): void {
+    const session: VaultSyncSession = this.sessionOf(vaultId);
+    const skipped: SyncStatus = new SyncStatus();
+    skipped.state = SyncState.FAILED;
+    skipped.message = message;
+    skipped.lastSyncAt = session.status.lastSyncAt;
+    session.status = skipped;
+    session.conflicts = [];
+    session.pendingPlan = new SyncPlanSummary();
+    session.awaitingConfirmation = false;
+    session.confirmArmedAt = 0;
+    this.syncUiFromSession(vaultId);
+    LOG.warn(`sync skipped: vaultId=${vaultId}, reason=${message}`);
+    if (userInitiated) {
+      this.notifySyncProblem(vaultId, session, message, true);
+    }
   }
 
   private notifySyncProblem(vaultId: number, session: VaultSyncSession,

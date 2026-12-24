@@ -19,6 +19,21 @@
 
 ## 进行中
 
+### [2026-12-24] Issue #12 跟进：加强同步网络类失败的原因提示
+- 状态：已完成
+- 目标：落实 issue #12 维护者回复——网络异常（如手机开代理）导致同步未执行/失败时必须给出可定位原因的提示，避免「无报错但没同步」。
+- 范围：`features/sync/src/main/ets/provider/WebDavProtocol.ets`（错误码翻译）、`WebDavProvider.ets`（请求/流式失败包装与重试判定）、`features/sync/src/main/ets/engine/SyncErrorPolicy.ets`（网络错误致命化）、`features/sync/Index.ets`（导出）、`products/default/src/main/ets/viewmodel/SyncViewModel.ets`（前置条件缺失提示）、`string.json`×3、单测 2 个文件。**不做**：新增网络探测/代理绕行逻辑。
+- 方案要点：把 netstack 23xxxxx 错误码映射为「网络错误：原因(错误码) [请求阶段]；原始信息」统一文案，覆盖 DNS/连接/超时/证书/明文 http 被拦截/代理网关等场景并提示检查代理/VPN；证书、URL、系统拦截类错误不再做无意义重试；`isFatalSyncError` 将「网络错误」判为致命，首条连接失败即中止整轮并只展示一条明确原因；同步因仓库目录不可用或未配置服务器地址而未执行时，也写回 FAILED 状态并在手动触发时弹窗说明。
+- 分步清单：
+  - [x] `WebDavProtocol` 新增 `networkErrorHint`/`describeNetworkError`/`isTransientNetworkCode`
+  - [x] `WebDavProvider` 请求与流式下载失败统一包装，非瞬时网络码立即上抛
+  - [x] `isFatalSyncError` 纳入网络错误；`SyncViewModel` 补「未执行」原因提示
+  - [x] `string.json` 三 locale 同步新增键与提示文案
+  - [x] 补 `WebDavProtocol.test.ets` / `SyncEngine.test.ets` 单测
+  - [x] 运行 `check arkts`、`default` 单测、`devecocli build`、`audit-guard`
+- 风险与回滚：网络错误改为致命会减少「逐项失败但继续」的容忍度；回滚点 = 撤销上述 4 个 ets 改动与新增文案/单测。`WebDavProvider` 净增 0 行（`destinationPathOf` 纯函数提取到 `WebDavProtocol` 抵消），未上调棘轮基线。
+- 最新进度：2026-12-24 全部完成：`check arkts` 7 文件 0 错误、`default` 单测 **97/97** 通过、`devecocli build` 成功（`6.7s`）、`audit-guard` `FAIL=0`（仅存量 WARN），locale 三端键集 511/511 对齐。
+
 ### [2026-12-24] 修复华为云测 Mate 60 Pro 侧栏 FileTreeView 越界截断（WorkspaceView）
 - 状态：已完成
 - 目标：根治云测报告（`HUAWEI_Developer.mhtml`/`2`/`3`）中 `[List] [0, 305, 975, 2811]`、`[0, 502, 975, 3008]` 真实底边溢出屏高 `2720px` 的布局 Bug。

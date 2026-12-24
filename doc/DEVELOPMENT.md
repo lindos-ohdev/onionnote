@@ -18,6 +18,17 @@
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
 
+## 近期变更（2026-12-24，Issue #12 跟进：同步网络类失败给出可定位原因）
+
+- **背景（Issue #12）**：用户手机开启代理后同步偶发"无报错但未更新"，维护者回复要求补提示方便排障。本轮把网络异常从"原始 netstack 英文/空提示"升级为统一可读原因。
+- **修复**：
+  - [WebDavProtocol.ets](features/sync/src/main/ets/provider/WebDavProtocol.ets)：新增 `networkErrorHint`/`describeNetworkError`/`isTransientNetworkCode`/`isNonRetryableNetworkCode`，覆盖 2300005/6/7/8/18/28/52/55/56/58/60/77/94/997/998，统一文案「网络错误：原因(错误码) [阶段]；原始信息」，并明确提示检查系统代理/VPN；证书、URL、明文 HTTP 拦截类不再无意义重试。`destinationPathOf` 纯函数由 provider 提取至此。
+  - [WebDavProvider.ets](features/sync/src/main/ets/provider/WebDavProvider.ets)（**1155/1155 行，净增 0**）：普通请求与流式下载失败都先判定网络错误码，可重试的指数退避，不可重试/重试耗尽的抛出带原因文案。
+  - [SyncErrorPolicy.ets](features/sync/src/main/ets/engine/SyncErrorPolicy.ets)：`isFatalSyncError` 纳入「网络错误」——首条连接失败即中止整轮，只展示一条明确原因，避免逐文件失败刷 N 条噪音。
+  - [SyncViewModel.ets](products/default/src/main/ets/viewmodel/SyncViewModel.ets)：仓库目录不可用、未配置服务器地址等"同步未执行"场景写回 FAILED 状态并在手动触发时弹窗说明，不再静默返回。
+  - 三 locale 同步新增 `sync_error_no_location`/`sync_error_not_configured` 并扩写 `sync_problem_hint`（代理/VPN 与错误码排查指引）。
+- **验证**：`devecocli check arkts` 7 文件 0 错误、`default` 单测 **97/97**（新增网络错误文案/重试分类/MOVE Destination 用例）、`devecocli build` 成功（`6.7s`）、`audit-guard` `FAIL=0`、locale parity 511 键三端一致。
+
 ## 近期变更（2026-12-24，修复云测窄屏侧栏 FileTreeView 越界截断）
 
 - **根因（修正此前对云测坐标的误判）**：华为云测 Mate 60 Pro（`1260×2720`，`3.25px/vp`）3 条 `[List]` 告警 `[0, 305, 975, 2811]` / `[0, 502, 975, 3008]` 实为 **`WorkspaceView.ets` 窄屏 `SideBarContainer`（`sideBarWidth(300)` × `3.25 = 975px`）** 中的真实溢出：`notesHeader()`（`305px`）与可选 `bookmarkSection()`（`+197px`）下方放置了未加 `.layoutWeight(1)` 的 `FileTreeView`（其根 `List` 写了 `.height('100%')`），导致 `List` 底边超出屏高 `2720` 达 `91px`（无收藏）/ `288px`（有收藏）。

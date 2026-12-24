@@ -1,9 +1,21 @@
 import { describe, it, expect } from '@ohos/hypium';
 import { RemoteEntry } from '@ohos/domain';
 import { PropfindItem, assertMultistatusPayload, buildBaseUrl, contentLengthOf,
-  decodePathSafe, describeCode, dirnameOf, encodePath, etagOf, headerValueOf,
-  hrefToRelative, isSafeRelativePath, isTransientHttpCode, lastNameOf,
-  parseManifest, parseMultistatus, urlPathOf } from '@ohos/sync';
+  decodePathSafe, describeCode, describeNetworkError, destinationPathOf, dirnameOf,
+  encodePath, etagOf, headerValueOf, hrefToRelative, isNonRetryableNetworkCode,
+  isSafeRelativePath, isTransientHttpCode, isTransientNetworkCode, lastNameOf,
+  networkErrorHint, parseManifest, parseMultistatus, urlPathOf } from '@ohos/sync';
+
+/** 模拟 netstack BusinessError 的最小结构（仅 code/message 参与文案生成）。 */
+class FakeNetworkError {
+  code: number;
+  message: string;
+
+  constructor(code: number, message: string) {
+    this.code = code;
+    this.message = message;
+  }
+}
 
 export default function webDavProtocolTest() {
   describe('WebDavProtocolTest', () => {
@@ -264,6 +276,50 @@ export default function webDavProtocolTest() {
       expect(describeCode(423, 'webdav PUT push').includes('[webdav PUT push]')).assertTrue();
       expect(describeCode(429, 'webdav GET pull').includes('[webdav GET pull]')).assertTrue();
       expect(describeCode(502, 'webdav PUT manifest').includes('[webdav PUT manifest]')).assertTrue();
+    });
+
+    it('describes connection failure with proxy hint, code and raw message', 0, () => {
+      const text: string = describeNetworkError(
+        new FakeNetworkError(2300007, 'Failed to connect to the server.'),
+        'GET /dav/onionnote/.onionnote/manifest.json');
+      expect(text.startsWith('网络错误：')).assertTrue();
+      expect(text.includes('代理/VPN')).assertTrue();
+      expect(text.includes('2300007')).assertTrue();
+      expect(text.includes('[GET /dav/onionnote/.onionnote/manifest.json]')).assertTrue();
+      expect(text.includes('Failed to connect to the server.')).assertTrue();
+    });
+
+    it('describes tls and plain-http interception with actionable hints', 0, () => {
+      expect(networkErrorHint(2300060).includes('证书')).assertTrue();
+      expect(networkErrorHint(2300997).includes('https://')).assertTrue();
+      const tlsText: string = describeNetworkError(
+        new FakeNetworkError(2300060, 'SSL peer certificate or SSH remote key was not OK'),
+        'PROPFIND /dav');
+      expect(tlsText.includes('2300060')).assertTrue();
+    });
+
+    it('falls back to raw message for unknown network code', 0, () => {
+      const text: string = describeNetworkError(
+        new FakeNetworkError(2300404, 'some internal failure'), 'PUT /dav/a.md');
+      expect(text.includes('some internal failure')).assertTrue();
+      expect(text.includes('2300404')).assertTrue();
+      expect(text.includes('[PUT /dav/a.md]')).assertTrue();
+    });
+
+    it('classifies transient network codes for retry decisions', 0, () => {
+      expect(isTransientNetworkCode(2300007)).assertTrue();
+      expect(isTransientNetworkCode(2300028)).assertTrue();
+      expect(isTransientNetworkCode(2300997)).assertFalse();
+      expect(isTransientNetworkCode(2300060)).assertFalse();
+      expect(isNonRetryableNetworkCode(2300997)).assertTrue();
+      expect(isNonRetryableNetworkCode(2300007)).assertFalse();
+    });
+
+    it('builds path-only move destination from base url', 0, () => {
+      expect(destinationPathOf('https://dav.example.com/webdav/obsidian', '.trash/a.md'))
+        .assertEqual('/webdav/obsidian/.trash/a.md');
+      expect(destinationPathOf('https://dav.example.com', 'notes/a.md'))
+        .assertEqual('/notes/a.md');
     });
   });
 }

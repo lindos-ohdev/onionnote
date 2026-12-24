@@ -1,7 +1,7 @@
 import { describe, it, expect } from '@ohos/hypium';
 import { RemoteEntry, SyncFileFilter, SyncPathGuard, SyncSafetyReason } from '@ohos/domain';
 import { SyncBaseline } from '@ohos/vault';
-import { SyncDecision, SyncEngine } from '@ohos/sync';
+import { SyncDecision, SyncEngine, isFatalSyncError } from '@ohos/sync';
 import { MAX_SYNC_FILE_BYTES, STREAM_HARD_CAP_BYTES, SyncOversizedError,
   isDeclaredOverCap, isStreamOverCap } from '@ohos/sync';
 
@@ -264,6 +264,14 @@ export default function syncEngineTest() {
       expect(err.message.includes('401')).assertFalse();
       expect(err.message.includes('403')).assertFalse();
       expect(err.message.includes('无权限')).assertFalse();
+    });
+
+    it('treats translated network errors as fatal to stop the whole round', 0, () => {
+      expect(isFatalSyncError('网络错误：无法连接服务器(错误码 2300007) ' +
+        '[GET /dav/.onionnote/manifest.json]；原始信息：Failed to connect to the server.')).assertTrue();
+      expect(isFatalSyncError('网络错误：HTTPS 证书校验失败(错误码 2300060) [PROPFIND /dav]')).assertTrue();
+      expect(isFatalSyncError('notes/a.md: webdav PUT push failed with code 400')).assertFalse();
+      expect(isFatalSyncError('webdav GET readRemote failed with code 404')).assertFalse();
     });
   });
 }
