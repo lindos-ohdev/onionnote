@@ -649,6 +649,10 @@
       "value": "仓库及其全部笔记将被删除，且无法恢复"
     },
     {
+      "name": "dialog_delete_vault_msg_custom",
+      "value": "仅从应用中移除该仓库，你设备上该目录中的笔记文件不会被删除"
+    },
+    {
       "name": "msg_delete_failed",
       "value": "仓库删除失败"
     },

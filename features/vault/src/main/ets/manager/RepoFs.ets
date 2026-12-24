@@ -45,6 +45,10 @@ export abstract class RepoFs {
   /** 判断相对路径是否存在。 */
   public abstract exists(rel: string): boolean;
   /** 读取文件内容为文本；不存在返回空串。 */
+  /**
+   * 读取文本。契约（两个实现一致）：文件不存在返回空串，读取过程失败同样返回空串并记 warn，
+   * 不向上抛异常——调用方（收藏/模板/冲突 diff）一律按「空内容」降级，避免异常中断整页加载。
+   */
   public abstract readText(rel: string): string;
   /** 原子写入文本（open→write→fsync→rename）；返回是否成功。 */
   public abstract writeText(rel: string, content: string): Promise<void>;
@@ -97,10 +101,16 @@ export class SandboxRepoFs extends RepoFs {
 
   public readText(rel: string): string {
     const p: string = this.abs(rel);
-    if (!fileIo.accessSync(p)) {
+    try {
+      if (!fileIo.accessSync(p)) {
+        return '';
+      }
+      return fileIo.readTextSync(p);
+    } catch (error) {
+      const err: BusinessError = error as BusinessError;
+      LOG.warn(`readText failed: rel=${rel} code=${err.code}`);
       return '';
     }
-    return fileIo.readTextSync(p);
   }
 
   public async writeText(rel: string, content: string): Promise<void> {
@@ -391,7 +401,9 @@ export class UriRepoFs extends RepoFs {
       }
       const decoder = new util.TextDecoder();
       return decoder.decodeToString(new Uint8Array(buf, 0, offset));
-    } catch (_e) {
+    } catch (error) {
+      const err: BusinessError = error as BusinessError;
+      LOG.warn(`uri readText failed: rel=${rel} code=${err.code}`);
       return '';
     } finally {
       if (f !== null) {
@@ -404,22 +416,62 @@ export class UriRepoFs extends RepoFs {
   }
 
   public async writeText(rel: string, content: string): Promise<void> {
-    const file: fileIo.File = this.openWrite(rel);
-    try {
-      fileIo.writeSync(file.fd, content);
-      fileIo.fsyncSync(file.fd);
-    } finally {
-      fileIo.closeSync(file);
-    }
+    this.writeAtomic(rel, (tmpRel: string): void => {
+      const file: fileIo.File = this.openWrite(tmpRel);
+      try {
+        fileIo.writeSync(file.fd, content);
+        fileIo.fsyncSync(file.fd);
+      } finally {
+        fileIo.closeSync(file);
+      }
+    });
   }
 
   public async writeBytes(rel: string, data: ArrayBuffer): Promise<void> {
-    const file: fileIo.File = this.openWrite(rel);
+    this.writeAtomic(rel, (tmpRel: string): void => {
+      const file: fileIo.File = this.openWrite(tmpRel);
+      try {
+        fileIo.writeSync(file.fd, data);
+        fileIo.fsyncSync(file.fd);
+      } finally {
+        fileIo.closeSync(file);
+      }
+    });
+  }
+
+  /**
+   * 原子写入：先写同目录 `<target>.tmp`，再 rename 覆盖目标（与 SandboxRepoFs 语义一致）。
+   * uri 通道下 rename 不受支持时降级为 copy 临时文件到目标后删除临时文件，
+   * 保证目标文件不会出现「写到一半被截断」的中间态。
+   */
+  private writeAtomic(rel: string, writeTemp: (tmpRel: string) => void): void {
+    const norm: string = VaultPath.normalize(rel);
+    const tmpRel: string = `${norm}.tmp`;
+    const tmpPath: string = this.pathOf(tmpRel);
+    const dstPath: string = this.pathOf(norm);
     try {
-      fileIo.writeSync(file.fd, data);
-      fileIo.fsyncSync(file.fd);
+      writeTemp(tmpRel);
+      if (tmpPath.length > 0 && dstPath.length > 0) {
+        try {
+          fileIo.renameSync(tmpPath, dstPath);
+          return;
+        } catch (_e) {
+          // 真实路径 rename 失败（跨设备/权限），降级 copy
+        }
+      }
+      if (tmpPath.length > 0 && dstPath.length > 0) {
+        fileIo.copyFileSync(tmpPath, dstPath);
+      } else {
+        fileIo.copyFileSync(this.uri(tmpRel), this.uri(norm));
+      }
     } finally {
-      fileIo.closeSync(file);
+      try {
+        if (tmpPath.length > 0 && fileIo.accessSync(tmpPath)) {
+          fileIo.unlinkSync(tmpPath);
+        }
+      } catch (_e2) {
+        LOG.warn(`cleanup temp file failed: ${tmpRel}`);
+      }
     }
   }
 
@@ -479,26 +531,22 @@ export class UriRepoFs extends RepoFs {
     return out;
   }
 
-  /** 目录条目名：优先真实路径 listFileSync（官方仅支持沙箱路径），回退 uri。 */
+  /**
+   * 目录条目名：listFileSync 官方只接受真实（沙箱/已授权）路径，不接受 uri，
+   * 因此这里只用真实路径；路径不可用或读取失败时返回空列表并记一次告警
+   * （不再保留已知必然失败的 uri 回退分支，避免空目录也刷假告警）。
+   */
   private listNames(rel: string): string[] {
     const path: string = this.pathOf(rel);
-    let pathErr: string = '';
-    if (path.length > 0) {
-      try {
-        const names: string[] = fileIo.listFileSync(path);
-        if (names.length > 0) {
-          return names;
-        }
-      } catch (error) {
-        const err = error as BusinessError;
-        pathErr = `${err.code}`;
-      }
+    if (path.length === 0) {
+      LOG.warn(`uri list skipped: no raw path for rel=${rel} uri=${this.uri(rel)}`);
+      return [];
     }
     try {
-      return fileIo.listFileSync(this.uri(rel));
+      return fileIo.listFileSync(path);
     } catch (error) {
-      const err = error as BusinessError;
-      LOG.warn(`uri list failed: rel=${rel} uri=${this.uri(rel)} path=${path} pathErr=${pathErr} uriErr=${err.code}`);
+      const err: BusinessError = error as BusinessError;
+      LOG.warn(`uri list failed: rel=${rel} path=${path} code=${err.code}`);
       return [];
     }
   }

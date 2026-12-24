@@ -537,6 +537,22 @@ export default function markdownParserTest() {
       expect(document.blocks[1].type).assertEqual(MdBlockType.PARAGRAPH);
     });
 
+    it('splitsMixedOrderedUnorderedListAtSameIndent', 0, () => {
+      // c35cd82：同缩进下有序 ↔ 无序切换必须断开为两个列表块（不得并入上一项）。
+      const mixed = MarkdownParser.parse('- a\n- b\n1. c\n2. d');
+      expect(mixed.blocks.length).assertEqual(2);
+      expect(mixed.blocks[0].type).assertEqual(MdBlockType.LIST);
+      expect(mixed.blocks[1].type).assertEqual(MdBlockType.LIST);
+      expect(mixed.blocks[0].ordered).assertFalse();
+      expect(mixed.blocks[1].ordered).assertTrue();
+      expect(mixed.blocks[0].items.length).assertEqual(2);
+      expect(mixed.blocks[1].items.length).assertEqual(2);
+      // 缩进切换类型（子项）仍归属同一列表，不误拆。
+      const nested = MarkdownParser.parse('- a\n  1. nested\n- b');
+      expect(nested.blocks.length).assertEqual(1);
+      expect(nested.blocks[0].type).assertEqual(MdBlockType.LIST);
+    });
+
     it('parsesFrontmatter', 0, () => {
       const document = MarkdownParser.parse(
         '---\ntitle: My Note\ntags: [a, b]\n---\n\n# Heading\n');

@@ -649,6 +649,10 @@
       "value": "倉庫及其全部筆記將被刪除，且無法復原"
     },
     {
+      "name": "dialog_delete_vault_msg_custom",
+      "value": "僅從應用中移除該倉庫，你裝置上該目錄中的筆記檔案不會被刪除"
+    },
+    {
       "name": "msg_delete_failed",
       "value": "倉庫刪除失敗"
     },

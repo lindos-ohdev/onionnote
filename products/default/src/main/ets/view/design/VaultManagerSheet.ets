@@ -3,6 +3,7 @@ import { VaultInfo } from '@ohos/domain';
 import { Logger } from '@ohos/common';
 import { SyncViewModel } from '../../viewmodel/SyncViewModel';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
+import { PublicVaultCreator } from '../../viewmodel/PublicVaultCreator';
 import { MissingVaultHelper } from '../../viewmodel/MissingVaultHelper';
 import { exportVaultAction, importVaultAction } from './NoteActionHelper';
 
@@ -272,7 +273,9 @@ export struct VaultManagerSheet {
   private confirmDeleteVault(vault: VaultInfo): void {
     this.getUIContext().showAlertDialog({
       title: $r('app.string.dialog_delete_vault_title'),
-      message: $r('app.string.dialog_delete_vault_msg'),
+      message: vault.locationType === 'userDir'
+        ? $r('app.string.dialog_delete_vault_msg_custom')
+        : $r('app.string.dialog_delete_vault_msg'),
       primaryButton: {
         value: $r('app.string.dialog_cancel'),
         action: (): void => {
@@ -289,10 +292,13 @@ export struct VaultManagerSheet {
     });
   }
 
-  /** 删除仓库。 */
+  /** 删除仓库（用户自选目录仓库仅解除授权，不触碰用户磁盘文件）。 */
   private async deleteVault(vault: VaultInfo): Promise<void> {
     try {
       await this.vm.deleteVault(vault);
+      if (vault.locationType === 'userDir' && vault.rootUri.length > 0) {
+        await PublicVaultCreator.revokeCustom(vault.rootUri);
+      }
     } catch (error) {
       const err = error as BusinessError;
       LOG.error(`delete vault failed, code=${err.code}, message=${err.message}`);

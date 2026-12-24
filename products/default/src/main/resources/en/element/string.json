@@ -649,6 +649,10 @@
       "value": "The vault and all its notes will be permanently deleted."
     },
     {
+      "name": "dialog_delete_vault_msg_custom",
+      "value": "Only removes the vault from this app. Note files in that folder on your device will not be deleted."
+    },
+    {
       "name": "msg_delete_failed",
       "value": "Failed to delete vault"
     },

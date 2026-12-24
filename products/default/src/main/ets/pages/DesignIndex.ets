@@ -450,7 +450,7 @@ struct DesignIndex {
       }
       this.showSyncConflictAlertDialog(count);
     };
-        PublicVaultCreator.ensureStoredVaultAccess(context)
+    PublicVaultCreator.ensureStoredVaultAccess(context)
       .then((): Promise<void> => this.vm.init(context)).then((): void => {
       this.initReady = true;
       this.lastObservedVaultId = this.vm.currentVault.id;
@@ -1998,7 +1998,7 @@ struct DesignIndex {
                   selectedCount: this.listSelected.length, totalCount: this.scopedNotes.length, hasResults: true,
                   onStartSelect: (): void => { this.listSelecting = true; this.listSelected = []; },
                   onCancel: (): void => { this.exitListSelection(); },
-                  onSelectAll: (): void => { this.listSelected = MultiSelectActions.toggleAll(MultiSelectActions.listPaths(this.scopedNotes), this.listSelected); },
+                  onSelectAll: (): void => { this.listSelected = SelectionUtil.selectAll(MultiSelectActions.listPaths(this.scopedNotes), this.listSelected); },
                   onMove: (): void => { this.moveListSelection(); },
                   onTrash: (): void => { this.trashListSelection(); }
                 })
@@ -2889,7 +2889,7 @@ struct DesignIndex {
                 hasResults: this.searchVm.rows.length > 0,
                 onStartSelect: (): void => { this.searchSelecting = true; this.searchSelected = []; },
                 onCancel: (): void => { this.exitSearchSelection(); },
-                onSelectAll: (): void => { this.searchSelected = MultiSelectActions.toggleAll(MultiSelectActions.searchPaths(this.searchVm.rows), this.searchSelected); },
+                onSelectAll: (): void => { this.searchSelected = SelectionUtil.selectAll(MultiSelectActions.searchPaths(this.searchVm.rows), this.searchSelected); },
                 onMove: (): void => { this.moveSearchSelection(); },
                 onTrash: (): void => { this.trashSearchSelection(); }
               })

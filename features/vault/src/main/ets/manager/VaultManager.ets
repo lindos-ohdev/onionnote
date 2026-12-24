@@ -131,11 +131,6 @@ export class VaultManager {
     return info;
   }
 
-  /** 纳管用户自选目录（DocumentViewPicker FOLDER 返回的 uri）为仓库：该目录即仓库根。 */
-  public async attachVaultFromFolderUri(name: string, folderUri: string): Promise<VaultInfo> {
-    return this.adoptFolderUriVault(name, folderUri);
-  }
-
   /** 以用户自选目录 uri 新建仓库：目录即仓库根（可能已有笔记，立即建立索引）。 */
   public async createVaultFromFolderUri(name: string, folderUri: string): Promise<VaultInfo> {
     return this.adoptFolderUriVault(name, folderUri);
@@ -389,13 +384,18 @@ export class VaultManager {
     }
   }
 
-  /** 删除仓库（包含磁盘目录）。 */
+  /**
+   * 删除仓库：清理索引与元数据；仅沙箱/公共目录仓库连同磁盘目录一起删除。
+   * 用户自选目录仓库只从应用中移除，绝不删除用户磁盘上的原始文件（目录由用户自行管理）。
+   */
   public async deleteVault(vault: VaultInfo): Promise<void> {
     await NoteDao.removeByVault(this.context, vault.id);
     await SyncStateDao.clear(this.context, vault.id);
     await VaultDao.remove(this.context, vault.id);
-    this.removeDirectory(vault.rootPath);
-    LOG.info(`deleted vault ${vault.name}`);
+    if (vault.locationType !== 'userDir' && vault.rootPath.length > 0) {
+      this.removeDirectory(vault.rootPath);
+    }
+    LOG.info(`deleted vault ${vault.name} (locationType=${vault.locationType})`);
   }
 
   /** 构建仓库文件树。 */
@@ -988,7 +988,7 @@ export class VaultManager {
   }
 
   private removeDirectory(path: string): void {
-    if (!fileIo.accessSync(path)) {
+    if (path.length === 0 || !fileIo.accessSync(path)) {
       return;
     }
     this.removeDirectoryContent(path);

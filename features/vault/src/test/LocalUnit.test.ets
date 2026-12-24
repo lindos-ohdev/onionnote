@@ -361,5 +361,18 @@ export default function vaultUtilTest() {
       const fallback = RepoFsFactory.forVault('/sandbox/x', RepoLocationType.USER_DIR, '');
       expect(fallback instanceof SandboxRepoFs).assertTrue();
     });
+
+    it('stripsEscapeSegmentsBeforeBuildingRepoPaths', 0, () => {
+      // 红线 3：`..` 必须在拼接前被消费，任何输入都不得逃出仓库根。
+      expect(VaultPath.normalize('../../etc/passwd')).assertEqual('etc/passwd');
+      expect(VaultPath.normalize('a/../../b.md')).assertEqual('a/b.md');
+      expect(VaultPath.normalize('/abs/note.md')).assertEqual('abs/note.md');
+      expect(VaultPath.normalize('./sub/x.md')).assertEqual('sub/x.md');
+      expect(VaultPath.join('/root/vault', '../x.md')).assertEqual('/root/vault/x.md');
+      // RepoUri 拼接同样不会产生越出根 uri 的路径段。
+      const joined: string = RepoUri.join('file://docs/root', VaultPath.normalize('../a/../../b.md'));
+      expect(joined.indexOf('..') < 0).assertTrue();
+      expect(joined.startsWith('file://docs/root/')).assertTrue();
+    });
   });
 }
