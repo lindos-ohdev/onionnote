@@ -62,7 +62,7 @@ devecocli run --skip-build               # 装机运行（必须先 build 成功
 - **真机 debug 包被拒 `install provision type not same`(9568286)**：设备曾装过 AGC 发布签名版且残留记录时发生；`bm uninstall` 报 304、`bm clean -n <bundle> -d/-c` 无效。2026-12-13 实测根因是**隐私空间（或子用户）里残留同包名旧版**——在隐私空间删除后即可安装 debug 包。排查顺序：隐私空间/子用户 → 重装商店版后卸载时选「不保留数据」→ 重启。
 - 多设备在线时 devecocli 子命令必须带 `--device`。
 - 用户要求：**UI 功能验证尽量在三台模拟器上都做**。
-- **模拟器端口会变**：`devecocli emulator list` 的 Name↔Serial 映射以实际输出为准（2026-12-11 实测 5555=Mate 90 Pro、5557=Mate X7、5559=Huawei_2in1_Foldable、5563=MateBook Pro，与 2026-12-06 记录再次轮换；分辨率/密度权威来源 `%LOCALAPPDATA%\Huawei\Emulator26.0\productConfig.json`）。
+- **模拟器端口会变，且 `devecocli emulator list` 的 Name↔Serial 配对可能整体错位**：2026-12-24 实测该命令输出 5555=Huawei_2in1_Foldable/5557=Mate 90 Pro/5559=Mate X7，而 netstat 实证真实为 **5555=Mate 90 Pro、5557=Mate X7、5559=Huawei_2in1_Foldable、5563=MateBook Pro**（与 2026-12-11 一致）。权威判定法：`netstat -ano | Select-String ':55(55|57|59|63)\s'` 取监听 PID → `Get-CimInstance Win32_Process | ? { $_.CommandLine -match 'Emulator.exe' }` 读 `-hvd`/`-start` 名对应；亦可交叉验证截图分辨率。仅靠 emulator list 会在错误机型上"验证"功能（历史上按错误映射记录的机型验收需复核）。分辨率/密度参考 `%LOCALAPPDATA%\Huawei\Emulator26.0\productConfig.json`。
 - 折叠屏模拟器可用 `devecocli emulator fold --target <serial> open|close` 切换形态（折叠态即窄屏布局）。
 - **注入状态（2026-12-06 实测）**：四台模拟器 `uitest uiInput click` 均正常；`uinput -T -m x1 y1 x2 y2 ms` 拖拽注入正常（可驱动自由窗口移动/边缘 resize）。2026-11-11「触摸注入均无响应」的结论已过时（当时可能未重启模拟器）。注意 `uitest dumpLayout` 会包含**隐藏节点**（关闭态抽屉等），a11y 树≠视觉渲染，布局判定须以截图像素采样或几何坐标为准。
 - **验证前核对安装时间**：模拟器可能残留旧包（曾致限宽 A/B 误判——设备上是 13:08 旧包而源码已到 18:27）。验证新功能前先 `hdc -t <dev> shell bm dump -n com.mrsong.onionnote` 核对 installTime，必要时 `hdc -t <dev> install -r products\default\build\default\outputs\default\default-default-signed.hap` 重装。

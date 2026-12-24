@@ -18,6 +18,24 @@
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
 
+## 近期变更（2026-12-24，复盘后修复：门禁 12 区间化 / UriRepoFs 原子写 / 僵尸 API / 单测 / 色板门禁）
+
+- **复盘范围与结论**：对第四轮复盘（`8d2e8ec`）之后 18 个提交逐条对照红线 1–20 审查。正向兑现已确认：Release 提交纯版本（红线 14）、SSOT 真收口（红线 11/18，`isDailyNotePath`/`matchListMarker` 均单源）、新增代码零 `any`/零非法 `as`、locale parity 全绿。以下为发现项与修复。
+- **门禁 12 盲区修复（红线 17 加固）**：原实现只用 `git log -1` 取最新提交小时，`c1e6527`（12-24 00:08）被次日上午 `1f12437` 掩盖而 PASS。改为扫描最近 30 天全部源码提交（`products/features/common`），任何 00:00–06:59 提交若无同日或更晚的 DEVELOPMENT.md 小节即 WARN。
+- **`UriRepoFs` 原子写**：`writeText/writeBytes` 原为 TRUNC 原地直写，userDir 仓库写盘中断会留下截断笔记（与 `SandboxRepoFs` 的 temp+rename 语义不一致，也违背 TASKS 已声明的降级方案）。新增 `writeAtomic()`：先写同目录 `<target>.tmp` → `renameSync` 覆盖；rename 不可用时降级 `copyFileSync` 后清理临时文件。
+- **RepoFs `readText` 契约统一**：基类补注释明确「文件不存在或读取失败一律返回空串 + warn，不抛异常」；`SandboxRepoFs.readText` 由裸 `accessSync`（可能抛 13900002）改为 try 包裹 + warn，`UriRepoFs.readText` 失败补 warn 日志，两实现失败语义对齐。
+- **僵尸代码清理（红线 4）**：
+  - 删除零调用的 `VaultManager.attachVaultFromFolderUri`（与 `createVaultFromFolderUri` 完全同体）。
+  - `PublicVaultCreator.revokeCustom` 原本零调用（持久化授权会累积），现接入 `VaultManagerSheet.deleteVault`：删除 userDir 仓库后按 `rootUri` 撤销持久化授权。
+  - `MultiSelectActions.toggleAll`（纯转发 `SelectionUtil.selectAll`）删除，`DesignIndex` 两处调用点直接使用 `SelectionUtil.selectAll`。
+  - `UriRepoFs.listNames` 删除已知必然失败的 uri 回退分支（`listFileSync` 不接受 uri），空目录不再误打告警。
+- **删除 userDir 仓库不触碰用户文件（数据安全）**：`VaultManager.deleteVault` 仅对非 userDir 仓库删除磁盘目录（原实现以空 `rootPath` 调 `removeDirectory`，一旦 rootPath 被回填即会清空用户真实目录，属数据销毁地雷）；`removeDirectory` 增加空路径短路；确认弹窗对 userDir 改用新文案 `dialog_delete_vault_msg_custom`（三 locale 同步：「仅从应用中移除，不删除你设备上的文件」）。
+- **门禁 16（新增，FAIL）DesignPalette 色值对等**：`DesignPalette` 为 Canvas/RichEditor 硬编码了 5 组 hex 兜底（`#F5EFEA/#1D1B18` 等），与 `resources/{base,dark}/element/color.json` 人工同步、编译器不可见。新增门禁静态比对 10 个色值，漂移即 FAIL（红线 2「颜色禁硬编码」+ 红线 11 单源）。
+- **单测补齐（红线 12 / 业务改动须配测试）**：新增 `splitsMixedOrderedUnorderedListAtSameIndent`（覆盖 `c35cd82` 混排列表拆分行为与嵌套不误拆）、`stripsEscapeSegmentsBeforeBuildingRepoPaths`（`..`/绝对路径归一化与 `RepoUri.join` 不产生越根路径）。
+- **`WysiwygEditorEngine` 事务守卫覆盖分类结论（红线 18 分类记录）**：`programmaticDepth` 仅包裹 5 处触发链同步改写点（`applyInlineTrigger`/`applyBlockTrigger`/`tryFinalizeWikiAround`/`tryLiveAutoPairWiki` 等），即崩溃路径上的全部**同帧同步改写**；其余约 85 处 `richController.*` 变更属「先设 `expectedProgrammaticText` 再变更」形态，重入时由 `handleDidChange` 的 expected 护盾提前返回（`WysiwygEditorEngine.ets:815-838`），故无需重复包裹。今后新增「无 expected 护盾的同步改写」必须先包 `runProgrammaticMutation`。
+- **文档与流程**：AGENTS.md 设备映射指引改为 `netstat -ano` PID × `Emulator.exe -hvd` 实证法（本轮实测 `devecocli emulator list` 的 Name↔Serial 配对错误：真实为 5555=Mate 90 Pro、5557=Mate X7、5559=2in1 折叠、5563=MateBook Pro）。
+- **验证**：`devecocli check arkts` 0 错误；markdown 单测 109/109、vault 单测 40/40；`devecocli build` BUILD SUCCESSFUL；`audit-guard` FAIL=0。
+
 ## 近期变更（2026-12-24，修复用户自选目录仓库无法列出/新建笔记与文件夹）
 
 - **现象（真机用户自选目录仓库）**：新建/纳管自选目录后，笔记列表空白；点 FAB「+」新建笔记无反应；左侧抽屉「新建文件夹」提示已添加但列表不显示（磁盘上目录确已创建），无法创建笔记。

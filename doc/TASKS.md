@@ -19,6 +19,24 @@
 
 ## 进行中
 
+### [2026-12-24] 第四轮复盘后审查修复（门禁/原子写/僵尸API/单测/色板门禁）
+- 状态：已完成
+- 目标：对 `8d2e8ec` 之后 18 个提交逐条对照红线 1–20 审查，修复发现的结构性问题（不止于 audit-guard 绿）。
+- 范围：`scripts/audit-guard.ps1`、`features/vault`（RepoFs/VaultManager/单测）、`features/markdown`（单测）、`products/default`（VaultManagerSheet/DesignIndex/MultiSelectActions/string.json×3）、`doc/DEVELOPMENT.md`、`AGENTS.md`。**不做**：WysiwygEditorEngine 其余 ~85 处 `richController` 调用的逐点包裹（分类结论已入档）。
+- 分步清单：
+  - [x] 门禁 12 由「仅看最新提交」改为「近 30 天全部源码提交区间扫描」（堵 `c1e6527` 00:08 被掩盖的盲区）
+  - [x] `UriRepoFs.writeText/writeBytes` 改 `writeAtomic`（temp+rename，降级 copy）
+  - [x] 僵尸 API 清理：`attachVaultFromFolderUri` 删除、`revokeCustom` 接入删除仓库流程、`MultiSelectActions.toggleAll` 删除、`listNames` uri 回退删除
+  - [x] 删除 userDir 仓库不删用户磁盘文件 + 专用确认文案（三 locale）+ `removeDirectory` 空路径短路
+  - [x] RepoFs `readText` 契约统一（缺失/失败 → '' + warn），基类补注释
+  - [x] 新增门禁 16（FAIL）：DesignPalette 硬编码兜底色 vs color.json 对等
+  - [x] 补单测：混排列表拆分、`..`/绝对路径归一化与 `RepoUri.join` 不越根
+  - [x] 事务守卫覆盖率分类结论入档（红线 18 分类记录）
+  - [x] AGENTS.md 设备映射改 netstat+PID 实证法（devecocli emulator list 配对不可信）
+  - [x] `devecocli check arkts` / 四模块单测 / `devecocli build` / `audit-guard` 全绿
+- 风险与回滚：门禁改动只影响本地提交前置检查；RepoFs 原子写与删除语义变更触及数据路径，回滚点 = 本次开工前 HEAD `1f12437`。
+- 最新进度：2026-12-24 全部完成。门禁 16 已做正/负向验证（错位时 FAIL，还原后 PASS）；门禁 12 PASS 文案确认覆盖近 30 天。
+
 ### [2026-12-23] 修复 WysiwygEditorEngine 同步重入栈溢出崩溃
 - 状态：已完成
 - 目标：根治 nova 12 Pro v1.6.7 上 100% 必现的 `RangeError: Stack overflow!`（Fingerprint `da207526...11e0`，`applyInlineTrigger` → `addTextSpan` 同步回调 `onDidChange` → `handleDidChange` → `tryLiveMarkdownTriggers` → `applyInlineTrigger` 无限递归）。
@@ -48,6 +66,7 @@
   - [ ] 构建 + 单测 + 三端/真机冒烟 + DEVELOPMENT.md 补记 ——build/audit 绿；2in1 5555 安装启动 + v9 迁移 + 收藏读取（收藏 5）通过；**CUSTOM picker 端到端待手动真机验证**
 - 风险与回滚：RepoFs 收口是高风险重构，逐文件替换每步 `devecocli build` 验证；`renameSync` 原子写入语义须在接口保留，uri 不支持时降级 copy+delete 并记录。回滚点 = 本次开工前 HEAD `c0e3794`。
 - 最新进度：2026-12-23 二期 2.1/2.2/2.3 全部落地：rootPath 消费点（收藏/模板/历史/同步冲突）全量收口 RepoFs；DbHelper v9；新增 uri 建库 + CUSTOM picker/权限链 + FILE_ACCESS_PERSIST + UI chip。`devecocli build` BUILD SUCCESSFUL；`audit-guard` FAIL=0；2in1 5555 装机启动、旧库 v9 迁移、收藏经 RepoFs 读取（收藏 5）均正常、无崩溃。**剩余**：CUSTOM 选择目录端到端（系统 picker 需手动操作）与三端布局冒烟。
+- 最新进度（2026-12-24）：① 已修 `UriRepoFs` 误把 uri 传给 `listFileSync` 导致自选目录恒空（`1f12437`，真实路径优先 + uri 回退）；② 复盘后补原子写与删除安全（见 12-24 条目）。**仍存风险**：`listFileSync` 只认真实路径，非 Documents 等未授权前缀的任意目录需依赖 `persistPermission` 后真实路径可访问，**尚未真机端到端复验**；删除 userDir 仓库现仅移除索引并撤销授权，不动用户文件。
 
 ### [2026-12-21] v1.6.6 小版本发布（GitHub Release 未签名 hap + AGC 发布签名 .app）
 - 状态：已完成

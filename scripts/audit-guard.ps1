@@ -279,31 +279,37 @@ if (Test-Path $devDocPath) {
 #     a source commit authored 00:00-06:59 must be daylight-re-verified (core-path smoke on
 #     three emulators) and noted in doc/DEVELOPMENT.md with a same-or-later dated section
 #     before pushing or cutting a release. Advisory WARN, not FAIL.
-$lastSrcDate = [string](git log -1 --format=%ad --date=short -- products features common 2>$null)
-$lastSrcDate = $lastSrcDate.Trim()
-$lastSrcHour = -1
-if (-not [string]::IsNullOrWhiteSpace($lastSrcDate)) {
-  $hourRaw = [string](git log -1 --format=%ad "--date=format:%H" -- products features common 2>$null)
-  $hourRaw = $hourRaw.Trim()
-  if ($hourRaw -match '^\d{1,2}$') { $lastSrcHour = [int]$hourRaw }
+#     2026-12-24 fix: previously only `git log -1` (the newest commit) was inspected, so a
+#     late-night commit was silently masked by any later same-or-next-day commit
+#     (c1e6527 00:08 slipped through this way). Now scan EVERY recent source commit.
+$maxDocDateLate = ''
+if (Test-Path $devDocPath) {
+  $devDocRaw2 = [System.IO.File]::ReadAllText((Resolve-Path $devDocPath).Path, [System.Text.Encoding]::UTF8)
+  $sectionPrefix2 = -join @([char]0x8FD1, [char]0x671F, [char]0x53D8, [char]0x66F4)
+  $docDates2 = @([regex]::Matches($devDocRaw2, [regex]::Escape($sectionPrefix2) + '[' + [char]0xFF08 + '(](\d{4}-\d{2}-\d{2})') | ForEach-Object { $_.Groups[1].Value })
+  if ($docDates2.Count -gt 0) {
+    $maxDocDateLate = ($docDates2 | Sort-Object -Descending | Select-Object -First 1)
+  }
 }
-if ($lastSrcHour -ge 0 -and $lastSrcHour -lt 7) {
-  $maxDocDate2 = ''
-  if (Test-Path $devDocPath) {
-    $devDocRaw2 = [System.IO.File]::ReadAllText((Resolve-Path $devDocPath).Path, [System.Text.Encoding]::UTF8)
-    $sectionPrefix2 = -join @([char]0x8FD1, [char]0x671F, [char]0x53D8, [char]0x66F4)
-    $docDates2 = @([regex]::Matches($devDocRaw2, [regex]::Escape($sectionPrefix2) + '[' + [char]0xFF08 + '(](\d{4}-\d{2}-\d{2})') | ForEach-Object { $_.Groups[1].Value })
-    if ($docDates2.Count -gt 0) {
-      $maxDocDate2 = ($docDates2 | Sort-Object -Descending | Select-Object -First 1)
+$lateCommits = @()
+foreach ($line in @(git log --since='30 days ago' --format='%ad|%h|%s' --date=format:'%Y-%m-%d %H' -- products features common 2>$null)) {
+  if ([string]::IsNullOrWhiteSpace($line)) { continue }
+  $parts = $line.Split('|')
+  if ($parts.Count -lt 3) { continue }
+  $stamp = $parts[0].Trim()
+  if ($stamp -notmatch '^(\d{4}-\d{2}-\d{2}) (\d{2})$') { continue }
+  $commitDate = $Matches[1]
+  $commitHour = [int]$Matches[2]
+  if ($commitHour -ge 0 -and $commitHour -lt 7) {
+    if ([string]::IsNullOrWhiteSpace($maxDocDateLate) -or $commitDate -gt $maxDocDateLate) {
+      $lateCommits += "$commitDate $($parts[1]) $($parts[2])"
     }
   }
-  if ($maxDocDate2 -ge $lastSrcDate) {
-    Report-Pass ("Late-night source commit ($lastSrcDate) covered by DEVELOPMENT.md section dated $maxDocDate2.")
-  } else {
-    Report-Warn ("Late-night source commit $lastSrcDate (hour $lastSrcHour) lacks a daylight re-verification note (newest DEVELOPMENT.md section: '$maxDocDate2'). Re-verify core paths in daylight (three-emulator smoke) and append a dated DEVELOPMENT.md section recording the result before push/release (rule 17, e.g. commit 05a49b8).")
-  }
+}
+if ($lateCommits.Count -gt 0) {
+  Report-Warn ("Late-night source commits (00:00-06:59) without a same-or-later DEVELOPMENT.md section (newest: '$maxDocDateLate'): " + (($lateCommits | Select-Object -First 5) -join '; ') + ". Re-verify core paths in daylight (three-emulator smoke) and append a dated DEVELOPMENT.md section recording the result before push/release (rule 17).")
 } else {
-  Report-Pass "Latest source commit outside late-night window (hour $lastSrcHour)."
+  Report-Pass "All source commits in the last 30 days authored 00:00-06:59 are covered by a DEVELOPMENT.md section."
 }
 
 # 13. Locale string-key parity (2026-12-21 retro, rule 18 chain C): every locale's string.json
@@ -380,6 +386,68 @@ if ($templateIdIssues.Count -gt 0) {
   Report-Warn ("Repeat templateId without matching .template() registration: " + ($templateIdIssues -join '; '))
 } else {
   Report-Pass "All Repeat templateId return values have matching .template() registrations."
+}
+
+# 16. DesignPalette fallback color parity (2026-12-24 review): DesignPalette hardcodes
+#     '#RRGGBB' fallbacks for Canvas/RichEditor (which cannot take $r resources). Those hex
+#     values duplicate resources/{base,dark}/element/color.json with no compiler check, so a
+#     palette tweak that only touches color.json silently drifts the canvas rendering.
+#     Hard FAIL: every default*() fallback must equal the matching color.json value.
+$palettePath = 'products\default\src\main\ets\viewmodel\DesignPalette.ets'
+$colorFiles = @(
+  @{ Mode = 'light'; Path = 'products\default\src\main\resources\base\element\color.json' },
+  @{ Mode = 'dark'; Path = 'products\default\src\main\resources\dark\element\color.json' }
+)
+if ((Test-Path $palettePath) -and (Test-Path $colorFiles[0].Path)) {
+  try {
+    $paletteRaw = [System.IO.File]::ReadAllText((Resolve-Path $palettePath).Path, [System.Text.Encoding]::UTF8)
+    $colorValues = @{}
+    foreach ($cf in $colorFiles) {
+      if (-not (Test-Path $cf.Path)) { continue }
+      $raw = [System.IO.File]::ReadAllText((Resolve-Path $cf.Path).Path, [System.Text.Encoding]::UTF8)
+      foreach ($m in [regex]::Matches($raw, '"name"\s*:\s*"([^"]+)"\s*,\s*"value"\s*:\s*"(#[0-9A-Fa-f]{6,8})"')) {
+        $colorValues["$($cf.Mode)|$($m.Groups[1].Value)"] = $m.Groups[2].Value
+      }
+    }
+    $paletteDrift = @()
+    $checkedPalette = 0
+    foreach ($fn in @(
+      @{ Fn = 'defaultTextPrimary'; Res = 'design_text_primary' },
+      @{ Fn = 'defaultTextSecondary'; Res = 'design_text_secondary' },
+      @{ Fn = 'defaultSurfaceSolid'; Res = 'design_surface_solid' },
+      @{ Fn = 'defaultAccent'; Res = 'design_accent' },
+      @{ Fn = 'defaultOnAccent'; Res = 'design_on_accent' }
+    )) {
+      $bodyMatch = [regex]::Match($paletteRaw, "static\s+$($fn.Fn)\s*\(([\s\S]*?)\n\s*\}")
+      if (-not $bodyMatch.Success) { continue }
+      $body = $bodyMatch.Value
+      $darkHex = [regex]::Match($body, "\?\s*'(#[0-9A-Fa-f]{6})'")
+      $lightHex = [regex]::Match($body, ":\s*'(#[0-9A-Fa-f]{6})'")
+      if ($darkHex.Success) {
+        $checkedPalette++
+        $expected = $colorValues["dark|$($fn.Res)"]
+        if ($expected -and $darkHex.Groups[1].Value.ToUpper() -ne $expected.ToUpper()) {
+          $paletteDrift += "$($fn.Fn) dark $($darkHex.Groups[1].Value) != color.json $expected"
+        }
+      }
+      if ($lightHex.Success) {
+        $checkedPalette++
+        $expected = $colorValues["light|$($fn.Res)"]
+        if ($expected -and $lightHex.Groups[1].Value.ToUpper() -ne $expected.ToUpper()) {
+          $paletteDrift += "$($fn.Fn) light $($lightHex.Groups[1].Value) != color.json $expected"
+        }
+      }
+    }
+    if ($paletteDrift.Count -gt 0) {
+      Report-Fail ("DesignPalette fallback colors drifted from color.json: " + ($paletteDrift -join '; ') + ". Update the hardcoded fallbacks together with the resource palette.")
+    } else {
+      Report-Pass "DesignPalette fallback colors match color.json ($checkedPalette values checked)."
+    }
+  } catch {
+    Report-Warn "DesignPalette parity check skipped: $($_.Exception.Message)"
+  }
+} else {
+  Report-Pass "DesignPalette parity check skipped (file not present)."
 }
 
 Write-Output "--- SUMMARY: FAIL=$($script:FailCount), WARN=$($script:WarnCount) ---"
