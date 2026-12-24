@@ -238,7 +238,12 @@ export class PublicVaultCreator {
       outcome.folderMissing = true;
       return outcome;
     }
-    await PublicVaultCreator.persistUri(uri);
+    // 持久化失败不中止（本次会话仍有临时授权），但必须留痕：重启后该仓库会进入「不可用」态，
+    // 需要用户重新授权才能恢复，日志用于定位这类「重启后仓库变空」的反馈。
+    const persisted: boolean = await PublicVaultCreator.persistUri(uri);
+    if (!persisted) {
+      LOG.warn(`custom vault permission not persisted, access may be lost after restart: ${uri}`);
+    }
     const manager: VaultManager = await VaultManager.create(context);
     try {
       const vault: VaultInfo = await manager.createVaultFromFolderUri(name, uri);

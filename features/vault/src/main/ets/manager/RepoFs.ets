@@ -693,12 +693,4 @@ export class RepoFsFactory {
     }
     return new SandboxRepoFs(rootPath);
   }
-
-  /** 由 uri 与沙箱路径推导：uri 以 file:// 开头视作 userDir。 */
-  public static fromUriOrPath(uri: string): RepoFs {
-    if (uri.startsWith('file://')) {
-      return new UriRepoFs(uri);
-    }
-    return new SandboxRepoFs(uri);
-  }
 }

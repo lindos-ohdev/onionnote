@@ -3612,7 +3612,11 @@ struct DesignIndex {
     const openPath: string = typeof openPathRaw === 'string' ? openPathRaw : '';
     if (openPath.length > 0) {
       this.syncVm.dismissHandoffHint();
-      this.vm.openNote(openPath);
+      // 读取失败（权限/IO）时 openNote 会 reject：此处 fire-and-forget，必须就地吞掉并记日志，
+      // 否则成为未处理拒绝且工作台已压栈却无内容。
+      this.vm.openNote(openPath).catch((error: BusinessError): void => {
+        LOG.warn(`open workspace note failed, code=${error.code}`);
+      });
     }
     if (this.navPathStack.size() === 0) {
       this.navPathStack.pushPathByName('workspace', undefined);

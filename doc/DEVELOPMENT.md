@@ -45,6 +45,15 @@
 - **验证**：`devecocli check arkts`（3 文件 0 错误）、`default` 单测 **90/90** 通过、`devecocli build` 成功（`7.3s`）、Mate 90 Pro 模拟器（`127.0.0.1:5555`）实测单行对齐无折行及 `1 → 3 → 重启仍 3 → 2 → 4 → 重启仍 4 → 1` 全链路通过。
 - **推送前全量回归与真机验收（2026-12-24）**：**nova 14 真机**实测用户自选 `Download` 目录建库可用、重启后权限恢复仍可用；四模块全量单测 **241/241** 通过（`common` 1/1、`markdown` 109/109、`vault` 41/41、`default` 90/90）；三台模拟器（`5555` Mate 90 Pro、`5557` MatePad Pro 13、`5559` Huawei_2in1_Foldable）安装启动零应用崩溃（`5555` 仅 1 条 Asset 未存密码 `NotFound` 日志）。
 
+## 近期变更（2026-12-24，第二次全仓 review：异步拒绝兜底 / 僵尸工厂 / 授权持久化留痕）
+
+- **review 范围**：`8d2e8ec`（第四轮复盘）之后 28 个提交逐条对照红线 1–20 复查（含 12-24 新增的 Issue #13 排序、抽屉手势状态机、云测侧栏修复与我此前 5 个修复提交）。正向结论：`NoteSortPrefs`/`DrawerGestureHelper` 均以纯函数收敛并有 `AbilityHardening` 单测（排序 +52 行、抽屉 +32 行）；ForEach 键已含 `filesSortMode` 等变更字段；Swiper 用 `loop(false) + effectMode(None)` 去过冲而列表保留 Spring；新增代码零 `any`/零非法 `as`/零硬编码色值；locale parity 507 键、门禁 12/15/16 全 PASS。
+- **修复 1（异步拒绝）**：`readText` 改为「IO 失败抛出」后，`DesignIndex.openWorkspace` 里 `this.vm.openNote(openPath)` 属 fire-and-forget，会变成未处理 Promise 拒绝且工作台已压栈却无内容。补 `.catch` + warn（其余入口 `WorkspaceView`/`TemplateSheet` 本来就有 catch）。
+- **修复 2（僵尸 API）**：删除零调用的 `RepoFsFactory.fromUriOrPath`（36d8a6a 引入后从未被使用，仓库一律经 `forVault` 由持久化字段构造）。
+- **修复 3（授权持久化留痕）**：`PublicVaultCreator.createCustom` 原先忽略 `persistUri` 的返回值——持久化失败时本次会话仍可用、重启后仓库变「不可用」，用户侧表现为"笔记突然全没了"。现使用返回值并 `LOG.warn` 明确记录（便于定位此类反馈），行为仍不中止创建。
+- **验证**：`devecocli check arkts` 0 错误；四模块单测 **242/242**（common 1 + markdown 109 + vault 41 + default 91）；`devecocli build` SUCCESSFUL；`audit-guard` FAIL=0（`DesignIndex.ets` 4734/4756 棘轮内）。
+- **遗留建议（未改，记录备查）**：① `NoteSortPrefs.directionArrow` 返回字面 `↓/↑`（语言中立字形，未入 string.json）；② `NoteSortPrefs.save` 吞掉持久化异常（偏好可能静默不落盘）；③ `VaultManager.scanVault` 仓库根不可用时返回哨兵 `-1`，现有调用方均忽略返回值。
+
 ## 近期变更（2026-12-24，复盘后修复：门禁 12 区间化 / UriRepoFs 原子写 / 僵尸 API / 单测 / 色板门禁）
 
 - **复盘范围与结论**：对第四轮复盘（`8d2e8ec`）之后 18 个提交逐条对照红线 1–20 审查。正向兑现已确认：Release 提交纯版本（红线 14）、SSOT 真收口（红线 11/18，`isDailyNotePath`/`matchListMarker` 均单源）、新增代码零 `any`/零非法 `as`、locale parity 全绿。以下为发现项与修复。
