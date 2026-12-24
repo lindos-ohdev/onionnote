@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   OnionNote pre-commit & architecture quality guard (Windows PowerShell 5.1 compatible).
 #>
@@ -448,6 +448,33 @@ if ((Test-Path $palettePath) -and (Test-Path $colorFiles[0].Path)) {
   }
 } else {
   Report-Pass "DesignPalette parity check skipped (file not present)."
+}
+
+# 17. Permission & AGC Profile reminder (2026-12-24): warn whenever any module.json5 adds or
+#     changes ohos.permission.* entries so Debug + Release AGC profiles (.p7b) are updated and
+#     re-verified via hap-sign-tool verify-profile before building or releasing.
+$permDiffLines = @()
+foreach ($cmdOut in @(
+  (git diff HEAD -- '**/module.json5' 2>$null),
+  (git diff --cached -- '**/module.json5' 2>$null)
+)) {
+  foreach ($l in @($cmdOut)) {
+    if ($l -match '^[+-]\s*"name"\s*:\s*"(ohos\.permission\.[^"]+)"') {
+      $permDiffLines += $l.Trim()
+    }
+  }
+}
+$permDiffUnique = @($permDiffLines | Select-Object -Unique)
+$entryModuleJson = 'products\default\src\main\module.json5'
+$declaredPerms = @()
+if (Test-Path $entryModuleJson) {
+  $mjRaw = [System.IO.File]::ReadAllText((Resolve-Path $entryModuleJson).Path, [System.Text.Encoding]::UTF8)
+  $declaredPerms = @([regex]::Matches($mjRaw, '"name"\s*:\s*"(ohos\.permission\.[^"]+)"') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+}
+if ($permDiffUnique.Count -gt 0) {
+  Report-Warn ("module.json5 permissions changed (" + ($permDiffUnique -join '; ') + "). REMINDER: Apply/update the permission in AGC, download BOTH new Debug and Release .p7b profiles, update local build-profile.json5 (keep skip-worktree), and re-verify allowed-acls via hap-sign-tool verify-profile before building/releasing.")
+} else {
+  Report-Pass ("No uncommitted permission changes in module.json5 (declared: " + ($declaredPerms -join ', ') + ").")
 }
 
 Write-Output "--- SUMMARY: FAIL=$($script:FailCount), WARN=$($script:WarnCount) ---"
