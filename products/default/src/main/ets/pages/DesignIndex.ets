@@ -1863,8 +1863,9 @@ struct DesignIndex {
         .fontSize(11)
         .fontWeight(NoteSortPrefs.isChipSelected(this.filesSortMode, mode) ? FontWeight.Medium : FontWeight.Normal)
         .fontColor(NoteSortPrefs.isChipSelected(this.filesSortMode, mode) ? $r('app.color.design_accent') : $r('app.color.design_text_secondary'))
-      if (NoteSortPrefs.directionArrow(this.filesSortMode, mode).length > 0) {
-        Text(NoteSortPrefs.directionArrow(this.filesSortMode, mode))
+      if (NoteSortPrefs.directionIndicator(this.filesSortMode, mode) !== NoteSortPrefs.DIR_NONE) {
+        Text(NoteSortPrefs.directionIndicator(this.filesSortMode, mode) === NoteSortPrefs.DIR_DESC
+          ? $r('app.string.sort_dir_desc') : $r('app.string.sort_dir_asc'))
           .fontSize(10)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.design_accent'))

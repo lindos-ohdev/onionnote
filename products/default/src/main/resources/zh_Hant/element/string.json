@@ -1217,6 +1217,14 @@
       "value": "檔案名"
     },
     {
+      "name": "sort_dir_desc",
+      "value": "↓"
+    },
+    {
+      "name": "sort_dir_asc",
+      "value": "↑"
+    },
+    {
       "name": "files_featured_badge",
       "value": "最近編輯"
     },

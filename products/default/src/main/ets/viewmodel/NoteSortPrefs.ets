@@ -1,5 +1,9 @@
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { Logger } from '@ohos/common';
+
+const LOG: Logger = new Logger('NoteSortPrefs');
 
 /** 首页笔记列表排序偏好（出厂默认「最近修改↓」，支持时间/文件名双向切换并持久化）。 */
 export class NoteSortPrefs {
@@ -8,6 +12,11 @@ export class NoteSortPrefs {
   public static readonly NAME_ASC: number = 2;   // 文件名 A→Z
   public static readonly MTIME_ASC: number = 3;  // 时间旧→新
   public static readonly NAME_DESC: number = 4;  // 文件名 Z→A
+
+  /** 排序方向指示：0 未选中 / 1 降序 / 2 升序（字形见 sort_dir_desc|sort_dir_asc 资源）。 */
+  public static readonly DIR_NONE: number = 0;
+  public static readonly DIR_DESC: number = 1;
+  public static readonly DIR_ASC: number = 2;
 
   private static readonly STORE: string = 'onionnote_preferences';
   private static readonly KEY: string = 'files_sort_mode';
@@ -59,27 +68,30 @@ export class NoteSortPrefs {
     return NoteSortPrefs.MTIME_DESC;
   }
 
-  /** 返回当前选中芯片的紧凑方向指示符（未选中返回空串）。 */
-  public static directionArrow(current: number, chipKind: number): string {
+  /**
+   * 当前选中芯片的排序方向指示（0 未选中 / 1 降序 / 2 升序）。
+   * 只返回语义，具体字形由资源 `sort_dir_desc|sort_dir_asc` 提供（用户可见文案不硬编码在代码里）。
+   */
+  public static directionIndicator(current: number, chipKind: number): number {
     if (chipKind === NoteSortPrefs.MTIME_DESC) {
       if (current === NoteSortPrefs.MTIME_DESC) {
-        return '↓';
+        return NoteSortPrefs.DIR_DESC;
       }
       if (current === NoteSortPrefs.MTIME_ASC) {
-        return '↑';
+        return NoteSortPrefs.DIR_ASC;
       }
-      return '';
+      return NoteSortPrefs.DIR_NONE;
     }
     if (chipKind === NoteSortPrefs.NAME_ASC) {
       if (current === NoteSortPrefs.NAME_ASC) {
-        return '↑';
+        return NoteSortPrefs.DIR_ASC;
       }
       if (current === NoteSortPrefs.NAME_DESC) {
-        return '↓';
+        return NoteSortPrefs.DIR_DESC;
       }
-      return '';
+      return NoteSortPrefs.DIR_NONE;
     }
-    return '';
+    return NoteSortPrefs.DIR_NONE;
   }
 
   public static compareMtime(ma: number, mb: number, pathA: string, pathB: string, mode: number): number {
@@ -143,7 +155,10 @@ export class NoteSortPrefs {
       const store: preferences.Preferences = await preferences.getPreferences(context, NoteSortPrefs.STORE);
       await store.put(NoteSortPrefs.KEY, normalized);
       await store.flush();
-    } catch (_err) {
+    } catch (error) {
+      // 本次会话内存态已生效；落盘失败只影响下次启动的初始排序，需留痕而不是静默吞掉。
+      const err: BusinessError = error as BusinessError;
+      LOG.warn(`persist sort mode failed, code=${err.code}, mode=${normalized}`);
     }
   }
 }

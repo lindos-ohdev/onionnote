@@ -140,6 +140,14 @@ export class VaultManager {
     if (folderUri.length === 0) {
       throw new Error('vault folder uri is empty');
     }
+    // 同一目录重复纳管会产生两个仓库索引同一批文件（重复笔记、双写风险）：已存在则直接复用。
+    const existing: VaultInfo[] = await VaultDao.list(this.context);
+    for (const vault of existing) {
+      if (vault.rootUri.length > 0 && vault.rootUri === folderUri) {
+        LOG.info(`user-dir vault already adopted, reuse existing: ${vault.name}`);
+        return vault;
+      }
+    }
     const now: number = Date.now();
     const safeName: string = VaultPath.sanitizeName(name);
     const info: VaultInfo = new VaultInfo();
@@ -153,7 +161,13 @@ export class VaultManager {
       throw new Error(`vault folder uri not accessible: ${folderUri}`);
     }
     info.id = await VaultDao.insert(this.context, info);
-    await this.scanVault(info);
+    try {
+      await this.scanVault(info);
+    } catch (error) {
+      // 索引失败时回滚库记录，避免留下「存在但永远空」的僵尸仓库。
+      await VaultDao.remove(this.context, info.id);
+      throw error as Error;
+    }
     LOG.info(`adopted user-dir vault ${info.name}`);
     return info;
   }
@@ -890,14 +904,17 @@ export class VaultManager {
     return `${stem}-${Date.now()}${ext}`;
   }
 
-  /** 扫描仓库并刷新笔记元数据索引，返回笔记数量。 */
+  /**
+   * 扫描仓库并刷新笔记元数据索引，返回本次索引到的笔记数量。
+   * 仓库根不可访问时跳过扫描并返回 0（索引保持不变），避免把「目录授权失效」误判成「空仓库」。
+   */
   public async scanVault(vault: VaultInfo): Promise<number> {
     const repo: RepoFs = this.repo(vault);
     // 先确认仓库根可访问再清空索引：目录授权失效/磁盘摘除时 listFilesRecursive 会静默返回空，
     // 若先删索引会把整个仓库的笔记索引误清空（userDir 权限被撤销后的典型场景）。
     if (!repo.rootAvailable()) {
       LOG.warn(`scan skipped, vault root unavailable: ${vault.name}`);
-      return -1;
+      return 0;
     }
     // 列表先于删除取回，读取过程中的异常同样不应导致索引被清空。
     const files: string[] = repo.listFilesRecursive('', 64);

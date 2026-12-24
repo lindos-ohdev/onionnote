@@ -229,11 +229,16 @@ export default function abilityHardeningTest() {
 
       expect(NoteSortPrefs.isChipSelected(NoteSortPrefs.MTIME_ASC, NoteSortPrefs.MTIME_DESC)).assertTrue();
       expect(NoteSortPrefs.isChipSelected(NoteSortPrefs.NAME_DESC, NoteSortPrefs.NAME_ASC)).assertTrue();
-      expect(NoteSortPrefs.directionArrow(NoteSortPrefs.MTIME_DESC, NoteSortPrefs.MTIME_DESC)).assertEqual('↓');
-      expect(NoteSortPrefs.directionArrow(NoteSortPrefs.MTIME_ASC, NoteSortPrefs.MTIME_DESC)).assertEqual('↑');
-      expect(NoteSortPrefs.directionArrow(NoteSortPrefs.NAME_ASC, NoteSortPrefs.NAME_ASC)).assertEqual('↑');
-      expect(NoteSortPrefs.directionArrow(NoteSortPrefs.NAME_DESC, NoteSortPrefs.NAME_ASC)).assertEqual('↓');
-      expect(NoteSortPrefs.directionArrow(NoteSortPrefs.MTIME_DESC, NoteSortPrefs.NAME_ASC)).assertEqual('');
+      expect(NoteSortPrefs.directionIndicator(NoteSortPrefs.MTIME_DESC, NoteSortPrefs.MTIME_DESC))
+        .assertEqual(NoteSortPrefs.DIR_DESC);
+      expect(NoteSortPrefs.directionIndicator(NoteSortPrefs.MTIME_ASC, NoteSortPrefs.MTIME_DESC))
+        .assertEqual(NoteSortPrefs.DIR_ASC);
+      expect(NoteSortPrefs.directionIndicator(NoteSortPrefs.NAME_ASC, NoteSortPrefs.NAME_ASC))
+        .assertEqual(NoteSortPrefs.DIR_ASC);
+      expect(NoteSortPrefs.directionIndicator(NoteSortPrefs.NAME_DESC, NoteSortPrefs.NAME_ASC))
+        .assertEqual(NoteSortPrefs.DIR_DESC);
+      expect(NoteSortPrefs.directionIndicator(NoteSortPrefs.MTIME_DESC, NoteSortPrefs.NAME_ASC))
+        .assertEqual(NoteSortPrefs.DIR_NONE);
 
       // 比较器方向验证
       expect(NoteSortPrefs.compareMtime(100, 200, 'a.md', 'b.md', NoteSortPrefs.MTIME_DESC) > 0).assertTrue();

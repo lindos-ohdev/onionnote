@@ -52,7 +52,8 @@
 - **修复 2（僵尸 API）**：删除零调用的 `RepoFsFactory.fromUriOrPath`（36d8a6a 引入后从未被使用，仓库一律经 `forVault` 由持久化字段构造）。
 - **修复 3（授权持久化留痕）**：`PublicVaultCreator.createCustom` 原先忽略 `persistUri` 的返回值——持久化失败时本次会话仍可用、重启后仓库变「不可用」，用户侧表现为"笔记突然全没了"。现使用返回值并 `LOG.warn` 明确记录（便于定位此类反馈），行为仍不中止创建。
 - **验证**：`devecocli check arkts` 0 错误；四模块单测 **242/242**（common 1 + markdown 109 + vault 41 + default 91）；`devecocli build` SUCCESSFUL；`audit-guard` FAIL=0（`DesignIndex.ets` 4734/4756 棘轮内）。
-- **遗留建议（未改，记录备查）**：① `NoteSortPrefs.directionArrow` 返回字面 `↓/↑`（语言中立字形，未入 string.json）；② `NoteSortPrefs.save` 吞掉持久化异常（偏好可能静默不落盘）；③ `VaultManager.scanVault` 仓库根不可用时返回哨兵 `-1`，现有调用方均忽略返回值。
+- **遗留建议（本轮已全部处理）**：① 排序方向字形 `↓/↑` 从代码字面量改为资源键 `sort_dir_desc|sort_dir_asc`（三 locale 同步），`NoteSortPrefs.directionArrow` 改为返回语义的 `directionIndicator`（`DIR_NONE/DIR_DESC/DIR_ASC`）；② `NoteSortPrefs.save` 落盘失败补 `LOG.warn`（内存态仍生效，只影响下次启动初值）；③ `scanVault` 仓库根不可用时返回 `0`（不再用 `-1` 哨兵）并在 JSDoc 注明"跳过扫描、索引保持"。
+- **review 追加修复**：④ `adoptFolderUriVault` 增加同一 `rootUri` 已纳管时复用既有仓库（防两个仓库索引同一批文件导致重复笔记/双写），并在 `scanVault` 失败时回滚库记录（防「存在但永远空」的僵尸仓库）；⑤ `FileHistory.read` 单条快照不可读时降级为空串 + warn，历史面板不因一条快照失败整体报错。
 
 ## 近期变更（2026-12-24，复盘后修复：门禁 12 区间化 / UriRepoFs 原子写 / 僵尸 API / 单测 / 色板门禁）
 

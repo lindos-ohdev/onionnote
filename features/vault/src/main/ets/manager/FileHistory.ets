@@ -110,10 +110,17 @@ export class FileHistory {
       return '';
     }
     const path: string = `${FileHistory.DIR}/${name}`;
-    if (!repo.exists(path)) {
+    try {
+      if (!repo.exists(path)) {
+        return '';
+      }
+      return repo.readText(path);
+    } catch (error) {
+      // 历史面板读取不应因单条快照不可读（授权失效/IO）而整体失败。
+      const err = error as BusinessError;
+      LOG.warn(`read history snapshot failed, code=${err.code}, name=${name}`);
       return '';
     }
-    return repo.readText(path);
   }
 
   /**

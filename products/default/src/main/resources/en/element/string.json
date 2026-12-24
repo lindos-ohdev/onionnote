@@ -1217,6 +1217,14 @@
       "value": "Name"
     },
     {
+      "name": "sort_dir_desc",
+      "value": "↓"
+    },
+    {
+      "name": "sort_dir_asc",
+      "value": "↑"
+    },
+    {
       "name": "files_featured_badge",
       "value": "Recent"
     },
