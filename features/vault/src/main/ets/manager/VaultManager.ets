@@ -892,9 +892,16 @@ export class VaultManager {
 
   /** 扫描仓库并刷新笔记元数据索引，返回笔记数量。 */
   public async scanVault(vault: VaultInfo): Promise<number> {
-    await NoteDao.removeByVault(this.context, vault.id);
     const repo: RepoFs = this.repo(vault);
+    // 先确认仓库根可访问再清空索引：目录授权失效/磁盘摘除时 listFilesRecursive 会静默返回空，
+    // 若先删索引会把整个仓库的笔记索引误清空（userDir 权限被撤销后的典型场景）。
+    if (!repo.rootAvailable()) {
+      LOG.warn(`scan skipped, vault root unavailable: ${vault.name}`);
+      return -1;
+    }
+    // 列表先于删除取回，读取过程中的异常同样不应导致索引被清空。
     const files: string[] = repo.listFilesRecursive('', 64);
+    await NoteDao.removeByVault(this.context, vault.id);
     let count: number = 0;
     for (const relative of files) {
       if (!VaultPath.isMarkdown(relative)) {

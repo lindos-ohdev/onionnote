@@ -68,8 +68,9 @@ export abstract class RepoFs {
   public abstract exists(rel: string): boolean;
   /** 读取文件内容为文本；不存在返回空串。 */
   /**
-   * 读取文本。契约（两个实现一致）：文件不存在返回空串，读取过程失败同样返回空串并记 warn，
-   * 不向上抛异常——调用方（收藏/模板/冲突 diff）一律按「空内容」降级，避免异常中断整页加载。
+   * 读取文本。契约（两个实现一致）：文件不存在返回空串；其余读取失败（权限/IO）记 warn 后抛出，
+   * 交由调用方（收藏/模板/历史/同步均有 try 降级）决定是否继续——避免把「读失败」静默变成空内容，
+   * 进而在自动保存时覆盖掉原笔记。
    */
   public abstract readText(rel: string): string;
   /** 原子写入文本（open→write→fsync→rename）；返回是否成功。 */
@@ -123,16 +124,10 @@ export class SandboxRepoFs extends RepoFs {
 
   public readText(rel: string): string {
     const p: string = this.abs(rel);
-    try {
-      if (!fileIo.accessSync(p)) {
-        return '';
-      }
-      return fileIo.readTextSync(p);
-    } catch (error) {
-      const err: BusinessError = error as BusinessError;
-      LOG.warn(`readText failed: rel=${rel} code=${err.code}`);
+    if (!fileIo.accessSync(p)) {
       return '';
     }
+    return fileIo.readTextSync(p);
   }
 
   public async writeText(rel: string, content: string): Promise<void> {
@@ -425,8 +420,12 @@ export class UriRepoFs extends RepoFs {
       return decoder.decodeToString(new Uint8Array(buf, 0, offset));
     } catch (error) {
       const err: BusinessError = error as BusinessError;
+      // 13900002 = No such file：按「文件不存在」返回空串，与沙箱实现一致。
+      if (err.code === 13900002) {
+        return '';
+      }
       LOG.warn(`uri readText failed: rel=${rel} code=${err.code}`);
-      return '';
+      throw error as Error;
     } finally {
       if (f !== null) {
         try {
@@ -488,11 +487,16 @@ export class UriRepoFs extends RepoFs {
       }
     } finally {
       try {
-        if (tmpPath.length > 0 && fileIo.accessSync(tmpPath)) {
-          fileIo.unlinkSync(tmpPath);
+        if (tmpPath.length > 0) {
+          if (fileIo.accessSync(tmpPath)) {
+            fileIo.unlinkSync(tmpPath);
+          }
+        } else {
+          // 纯 uri 模式：临时文件也按 uri 删除，避免用户目录残留 .tmp。
+          fileIo.unlinkSync(this.uri(tmpRel));
         }
       } catch (_e2) {
-        LOG.warn(`cleanup temp file failed: ${tmpRel}`);
+        LOG.warn(`cleanup temp file skipped: ${tmpRel}`);
       }
     }
   }

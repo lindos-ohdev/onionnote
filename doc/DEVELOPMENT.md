@@ -35,7 +35,13 @@
 - **`WysiwygEditorEngine` 事务守卫覆盖分类结论（红线 18 分类记录）**：`programmaticDepth` 仅包裹 5 处触发链同步改写点（`applyInlineTrigger`/`applyBlockTrigger`/`tryFinalizeWikiAround`/`tryLiveAutoPairWiki` 等），即崩溃路径上的全部**同帧同步改写**；其余约 85 处 `richController.*` 变更属「先设 `expectedProgrammaticText` 再变更」形态，重入时由 `handleDidChange` 的 expected 护盾提前返回（`WysiwygEditorEngine.ets:815-838`），故无需重复包裹。今后新增「无 expected 护盾的同步改写」必须先包 `runProgrammaticMutation`。
 - **文档与流程**：AGENTS.md 设备映射指引改为 `netstat -ano` PID × `Emulator.exe -hvd` 实证法（本轮实测 `devecocli emulator list` 的 Name↔Serial 配对错误：真实为 5555=Mate 90 Pro、5557=Mate X7、5559=2in1 折叠、5563=MateBook Pro）。
 - **仓库管理页位置展示（用户反馈）**：沙箱/公共目录仓库显示绝对路径，用户自选目录仓库 `rootPath` 为空导致位置一栏空白。新增 `RepoUri.displayPath(uri)`（去 `file://` 前缀 + 百分号解码，单源供 UI 使用），仓库卡改为 `rootPath || displayPath(rootUri)`；同时修正 `SyncSettingsSheet` 的「立即同步」守卫——原以 `rootPath.length === 0` 拦截，会把 userDir 仓库误判为「无仓库」，改为 `rootPath` 与 `rootUri` 均为空才拦截（SyncEngine 已全量走 RepoFs）。
-- **验证**：`devecocli check arkts` 0 错误；markdown 单测 109/109、vault 单测 40/40；`devecocli build` BUILD SUCCESSFUL；`audit-guard` FAIL=0。
+- **低版本升级兼容性审查（用户关切：文件 IO 改造是否影响老用户）**：
+  - **DB 迁移**：v9 仅对 `vault` 表 `ALTER ADD COLUMN location_type DEFAULT 'sandbox' / root_uri DEFAULT ''`（try/catch 幂等），旧行读回即 `sandbox` → `RepoFsFactory` 落到 `SandboxRepoFs(rootPath)`，行为与改造前一致；`note/block/tag/prop/sync_state` 表结构未动，无重扫副作用。
+  - **磁盘布局**：收藏 `.onionnote/bookmarks.json`、模板设置、历史快照 `FileHistory.DIR`、`.trash/`、`conflicts/` 相对路径常量均未变，老用户已有文件原地可读。
+  - **写入语义**：沙箱 `writeText` 仍为 temp+rename 原子写；同步拉取的 `utimes`（远端 mtime 回写）保留，不会因 mtime 丢失产生重复上传。
+  - **修复的两处老用户风险**：① `readText` 曾统一成「失败也返回空串」，读失败会在自动保存时把空内容写回覆盖原笔记——已改回「文件不存在 → ''；其余 IO 失败 warn 后抛出」，`UriRepoFs` 仅对 13900002（No such file）返回空串，两实现契约一致且保留既有异常语义；② `scanVault` 原先「先清空索引再列目录」，列目录静默失败（userDir 授权失效/磁盘摘除，`UriRepoFs.list` 返回空数组）会误清整个仓库索引——改为先 `rootAvailable()` 门控（不可用跳过并 warn）且列表取回后才 `removeByVault`。
+  - **其余确认无影响**：`deleteVault` 仅对非 userDir 删除磁盘目录（老用户仓库均为 sandbox，行为不变）；`FileHistory` 对 userDir 禁用（只影响新建自选目录仓库）；`RepoFsFactory.forVault` 每次操作新建实例，沙箱实现无额外 IO。
+- **验证**（低版本兼容补充）：`devecocli check arkts` 0 错误；vault 单测 41/41；`devecocli build` BUILD SUCCESSFUL；`audit-guard` FAIL=0；5555（Mate 90 Pro）以 `install -r` 覆盖升级既有数据库与旧仓库后启动正常，笔记列表与仓库管理页路径显示正常。
 
 ## 近期变更（2026-12-24，修复用户自选目录仓库无法列出/新建笔记与文件夹）
 
