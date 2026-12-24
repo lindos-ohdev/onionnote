@@ -18,6 +18,14 @@
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
 
+## 近期变更（2026-12-24，修复云测窄屏侧栏 FileTreeView 越界截断）
+
+- **根因（修正此前对云测坐标的误判）**：华为云测 Mate 60 Pro（`1260×2720`，`3.25px/vp`）3 条 `[List]` 告警 `[0, 305, 975, 2811]` / `[0, 502, 975, 3008]` 实为 **`WorkspaceView.ets` 窄屏 `SideBarContainer`（`sideBarWidth(300)` × `3.25 = 975px`）** 中的真实溢出：`notesHeader()`（`305px`）与可选 `bookmarkSection()`（`+197px`）下方放置了未加 `.layoutWeight(1)` 的 `FileTreeView`（其根 `List` 写了 `.height('100%')`），导致 `List` 底边超出屏高 `2720` 达 `91px`（无收藏）/ `288px`（有收藏）。
+- **修复与取舍**：
+  - [WorkspaceView.ets](products/default/src/main/ets/view/design/WorkspaceView.ets)（`1864/1864` 行，净增 0 行）：给 `FileTreeView` 补 `.layoutWeight(1)`，使内部 `List` 严格填满扣除顶栏与收藏后的剩余视口高度。
+  - 云测第 4 条 `[Swiper]` 缺少边界回弹警告**有意保持 `.effectMode(EdgeEffect.None)`**：改回 `Spring` 会重新引入 `1be34f9` 刚根治的「抽屉右滑过冲冻结」真实 Bug。
+- **验证**：`devecocli check arkts`（0 错误）、`devecocli build` 成功（`6.2s`）、`audit-guard` `FAIL=0`。
+
 ## 近期变更（2026-12-24，根治抽屉返回后笔记目录偶发未居中）
 
 - **根因（Mate 90 Pro 模拟器 100% 复现）**：外层主 `Swiper` 漏写 `.effectMode(EdgeEffect.None)`（内层 `filesSegment` Swiper 已写）。右滑展开左侧抽屉时，`drawer_open_pan` 并发手势与主 `Swiper` 同时消费右滑，`Swiper` 第 0 页被拉入右边界弹簧过冲态；随后 `showFolderDrawer = true` 触发 `.disableSwipe(true)` 将过冲偏移冻结在屏幕上（底栏在 `Swiper` 外纹丝不动，唯独 `filesPage()` 右偏 ~18vp 裁切右侧「文件名」「选择」「列表」图标），需再点/滑一次才解除冻结归位。

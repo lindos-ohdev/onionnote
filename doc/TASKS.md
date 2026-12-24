@@ -19,6 +19,13 @@
 
 ## 进行中
 
+### [2026-12-24] 修复华为云测 Mate 60 Pro 侧栏 FileTreeView 越界截断（WorkspaceView）
+- 状态：已完成
+- 目标：根治云测报告（`HUAWEI_Developer.mhtml`/`2`/`3`）中 `[List] [0, 305, 975, 2811]`、`[0, 502, 975, 3008]` 真实底边溢出屏高 `2720px` 的布局 Bug。
+- 根因：`WorkspaceView.ets` 窄屏 `SideBarContainer`（`sideBarWidth(300)` × `3.25` = **`975px`**）内 `Column` 放置了 `notesHeader()`（`305px`）+ 可选 `bookmarkSection()`（`+197px` → `502px`）+ `FileTreeView`；但 `FileTreeView` 未设 `.layoutWeight(1)` 且内部 `List` 写了 `.height('100%')`，导致 `bottom = 305 + 2506 = 2811px` / `502 + 2506 = 3008px`，真的溢出屏底 `91px` / `288px`。
+- 修复：`WorkspaceView.ets:612` 给 `FileTreeView` 调用点补 `.layoutWeight(1)`（净增 0 行，保持 `1864/1864`）。云测第 4 条 `[Swiper]` 缺少回弹警告保持 `.effectMode(EdgeEffect.None)` 不回退（否则会重新引入 `1be34f9` 根治的抽屉返回右偏冻结 Bug）。
+- 验证：`devecocli check arkts`（0 错误）、`devecocli build` 成功（`6.2s`）、`audit-guard` `FAIL=0`。
+
 ### [2026-12-24] 根治从左侧文件夹抽屉返回笔记目录后偶发未居中（Swiper 过冲冻结 + 抽屉分层加固）
 - 状态：已完成
 - 目标：根治从左侧文件夹抽屉返回笔记目录后偶发向右偏移未居中、需再点一下才归位的问题。

@@ -609,7 +609,7 @@ export struct WorkspaceView {
             onItemRightClick: (path: string, isDir: boolean, x: number, y: number): void => {
               this.openTreeItemMenu(path, isDir, x, y);
             }
-          })
+          }).layoutWeight(1)
         }
         .width('100%')
         .height('100%')
