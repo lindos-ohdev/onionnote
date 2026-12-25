@@ -736,6 +736,51 @@ export default function markdownParserTest() {
       expect(graph.nodes.length).assertEqual(0);
     });
 
+    it('laysOutVerticalMermaidChainCompactlyAndCentered', 0, () => {
+      const src = [
+        'graph TD',
+        'A[安装 Skill] --> B[说"我要写论文"]',
+        'B --> C[7轮问答]',
+        'C --> D[确定题目/背景/方法/结构]',
+        'D --> E[生成 chapters/ 框架]',
+        'E --> F[逐章写作]',
+        'F --> G[生成图表脚本]',
+        'G --> H[自审清单]',
+        'H --> I[投稿/提交]'
+      ].join('\n');
+      const graph = MermaidFlow.parse(src);
+      expect(graph.valid).assertTrue();
+      expect(graph.nodes.length).assertEqual(9);
+      expect(graph.edges.length).assertEqual(8);
+      // 9 个纵向节点总高度应紧凑（约 650vp），不应被 nodeWidth 撑到 2000+vp
+      expect(graph.graphHeight < 800).assertTrue();
+      // 同一纵列中每个节点的中心 X 应完全对齐（垂直箭头直线）
+      const center0 = graph.nodes[0].x + graph.nodes[0].nodeWidth / 2;
+      for (const node of graph.nodes) {
+        const c = node.x + node.nodeWidth / 2;
+        expect(Math.abs(c - center0) < 0.5).assertTrue();
+      }
+    });
+
+    it('separatesParallelMermaidNodesWithoutOverlap', 0, () => {
+      const src = 'graph TD\nA[开始] --> B[非常长的左侧节点标签]\nA --> C[非常长的右侧节点标签]';
+      const graph = MermaidFlow.parse(src);
+      expect(graph.valid).assertTrue();
+      const b = graph.nodes[1];
+      const c = graph.nodes[2];
+      expect(c.x >= b.x + b.nodeWidth).assertTrue();
+    });
+
+    it('stripsOuterQuotesButKeepsInnerQuotesInMermaidLabel', 0, () => {
+      const src = 'graph LR\nA["外层引号"] --> B[说"我要写论文"]';
+      const graph = MermaidFlow.parse(src);
+      expect(graph.valid).assertTrue();
+      expect(graph.nodes[0].label).assertEqual('外层引号');
+      expect(graph.nodes[1].label).assertEqual('说"我要写论文"');
+      expect(graph.horizontal).assertTrue();
+      expect(graph.nodes[1].x > graph.nodes[0].x + graph.nodes[0].nodeWidth).assertTrue();
+    });
+
     it('rendersMathToPlainText', 0, () => {
       expect(MathRenderer.toPlain('a^2 + b^2 = c^2')).assertEqual('a² + b² = c²');
       expect(MathRenderer.toPlain('\\frac{1}{2}')).assertEqual('(1)/(2)');
