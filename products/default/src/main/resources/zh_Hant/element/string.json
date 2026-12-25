@@ -1109,18 +1109,6 @@
       "value": "還沒有筆記，輕點右下角 + 開始創作"
     },
     {
-      "name": "design_time_now",
-      "value": "剛剛"
-    },
-    {
-      "name": "design_time_min",
-      "value": "%d 分鐘前"
-    },
-    {
-      "name": "design_time_hour",
-      "value": "%d 小時前"
-    },
-    {
       "name": "design_time_yesterday",
       "value": "昨天"
     },

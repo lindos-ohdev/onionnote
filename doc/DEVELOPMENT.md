@@ -18,6 +18,52 @@
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
 
+- **桌面服务卡片极端审计与模拟器实测加固（2026-12-26）**：
+  - **代码审计 5 处修复**：① [BlockDao.ets](features/vault/src/main/ets/db/BlockDao.ets) `findUncompletedTasks` 支持 SQL `pathFilter`（杜绝 `今日待办` 被其他笔记/模板超过 60 条任务挤空）并用 `try/finally` 关闭 `ResultSet`；② [FormExtensionAbility.ets](products/default/src/main/ets/form/FormExtensionAbility.ets) 增加 `safeFormId` 防止 `String(undefined)` 写入脏 ID `"undefined"`；③ [FormRefreshService.ets](products/default/src/main/ets/form/FormRefreshService.ets) 为 `onionnote_form_prefs` 读改写加串行队列 `runSerialized` 防止并发 `removePreferencesFromCache` 覆盖，并在 `parseIdList` 自愈剔除 `"undefined"`/`"null"`；④ [FormCard.ets](products/default/src/main/ets/form/cards/FormCard.ets) `ForEach` 键补入 `item.done` 与 `item.source` 确保时间徽章/勾选态即时刷新；⑤ [FormTaskHelper.ets](products/default/src/main/ets/form/FormTaskHelper.ets) 围栏跳过补齐 `~~~` 波浪线代码块。
+  - **模拟器实测抓出并修复 2 处真实 Bug（Mate 90 Pro `127.0.0.1:5555` `4×4` 桌面卡片）**：① 空待办模板行 `- [ ] ` 导致角标虚高（`今日待办 1` 显示空态、`今日待办 2` 仅 1 条可见）→ 在 [BlockDao.ets](features/vault/src/main/ets/db/BlockDao.ets) 与 [FormRefreshService.ets](products/default/src/main/ets/form/FormRefreshService.ets) 双向过滤空任务文本；② 空格后的超长英文/标识（如 `#task ExtremeLongCardTaskTitle_1234567890_EndCheck`）在默认 `BREAK_WORD` 下被整词推至下一行并折叠成 `#task ...`，而卡片编译器不支持 `.wordBreak(WordBreak.BREAK_ALL)`（报 `11706006`）→ 在 [FormCard.ets](products/default/src/main/ets/form/cards/FormCard.ets) 新增 `breakableDisplayText()`，仅在渲染副本中为连续 `≥8` 个非空白 ASCII 字符插入 `\u200B`，不改动底层 `item.text` / 路由 / 勾选参数。
+  - **复测与单测验证**：重装 `Mate 90 Pro` 后实测通过——`今日待办 1`（与可见行一致）且长词占满行宽显示 `#task ExtremeLongCardTaskTitle_...`、`01:09` 完整无裁切；勾选后删除线正常、角标实时变为 `0`、徽章更新为 `01:14`；切回 `全库待办 4` 未完成排前且全为 `昨天`、纵向滑动可见已完成区且无重叠；点击正文正常跳回 `2026-12-25` 笔记，`hilog` 零异常。`default` 单测 **101/101** 通过、`devecocli build` 成功、`audit-guard` `FAIL=0`。
+- **桌面服务卡片右侧标签改为方案 B（2026-12-26）**：[BlockDao.ets](features/vault/src/main/ets/db/BlockDao.ets) 在 `FormTaskItem` 与 `findUncompletedTasks` 透传 `n.mtime`；[FormRefreshService.ets](products/default/src/main/ets/form/FormRefreshService.ets) 复用 [NoteTimeFormatter.ets](products/default/src/main/ets/viewmodel/NoteTimeFormatter.ets) 单一事实源生成 `HH:mm` / `昨天` / `MM-DD` / `YYYY-MM-DD`，彻底消除原 `shortSourceLabel` 按 6 字符硬截断把 `2026-12-25` 切成 `2026-1…` 的问题；排序保持 `ORDER BY n.mtime DESC, b.ordinal ASC`；移除已无引用的 `FormTaskHelper.shortSourceLabel`。
+
+## 近期变更（2026-12-26，大仓库数千篇笔记防冻屏与性能优化）
+
+- **问题根因（一阶）**：仓库达数千篇笔记时，打开/刷新会触发 `buildTree` → `listVaultFiles` → `syncIndex` 的 `listVaultFiles` → 逐文件 `statFile` **最多 4 重主线程同步遍历**；且 `.history/`/` .trash/` 未在遍历期剪枝（数千份快照白做 `statSync`）；`IndexPipeline.indexNote` 的块/链接/标签/属性/FTS **无事务包裹**（单篇 ~64 次 autocommit fsync）；`selectVault` 同步阻塞等待全量 `syncIndex`；`refreshAllTags` 用 `!names.includes()`（O(T²)）；`DesignIndex.shelfNotes` 用 `vaultFiles.includes()`（O(R×F)）；`NoteSortPrefs` 在排序回调内反复调用 `localeCompare()`。
+- **方案与二阶/三阶防护（参考华为官方文档《多线程操作密集型关系型数据库和文件读写》与 `Interface (Transaction)`、`AGENTS.md` 红线 16/19）**：
+  - 新增 [VaultTreeScanner.ets](features/vault/src/main/ets/manager/VaultTreeScanner.ets)：`@Concurrent scanDirectoryEntries` 在 **TaskPool** 子线程执行纯路径迭代栈遍历（零 HAR 单例依赖、零类原型，规避 faqs-arkts-47），`skipHidden` 直接跳过 `.` 前缀隐藏条目；URI 仓库自动降级为 `scanRepoChunked`（12ms 时间片让帧）；`buildSnapshotFromEntries` 单遍产出排序后的 `tree`、`files`、`stats` 与 `mtimeMap`。
+  - [RepoFs.ets](features/vault/src/main/ets/manager/RepoFs.ets)：`listFilesRecursive` 新增可选 `skipHidden`（默认 `false`，保持备份/回收站语义不变）；新增 `getRootPath()`；`UriRepoFs.list()` 在有真实路径时优先 `fileIo.statSync`（3 syscall → 1 syscall）。
+  - [DbHelper.ets](features/vault/src/main/ets/db/DbHelper.ets)、[IndexPipeline.ets](features/vault/src/main/ets/indexer/IndexPipeline.ets)、[NoteDao.ets](features/vault/src/main/ets/db/NoteDao.ets)：新增 `runExclusiveWrite` 串行队列与 `runInTransaction`，将单篇索引的 5 步写操作合并为 **1 次写事务**（读/解析均在事务外），防止后台索引与用户保存并发触发 `14800024`。
+  - [VaultManager.ets](features/vault/src/main/ets/manager/VaultManager.ets)：新增 `buildSnapshot`；`listVaultFiles`/`listTemplates` 启用 `skipHidden`；`scanVault` 改为差异更新（不先清空整表，防中途被杀丢索引）+ 未变化文件跳过 `sha256` 重算 + 12ms 让帧。
+  - [VaultViewModel.ets](products/default/src/main/ets/viewmodel/VaultViewModel.ets)（**3347/3380 行**，净减 33 行）：`refreshTree` 单遍复用快照与 `fileStatCache`；`selectVault` 首屏立即可用并异步启动 `ensureIndexed`；`syncIndex`/`rescanVault` 引入 `indexRunGen` 代际取消令牌 + 12ms 时间片让帧 + 复用 `fileStatCache`；`refreshAllTags` 改 `Set` O(T)。
+  - [NoteSortPrefs.ets](products/default/src/main/ets/viewmodel/NoteSortPrefs.ets)：缓存 `@ohos.intl` `Collator`（带 `compare('a','b') < 0` 探针，兼容单测宿主模拟对象）。
+  - [DesignIndex.ets](products/default/src/main/ets/pages/DesignIndex.ets)（**4756/4756 行**，净增 0 行）：`shelfNotes` 改用 `mtimeByPath.has(item.path)`（O(1)）。
+- **验证**：`devecocli check arkts` 9 文件 0 错误、`devecocli build` 成功、`audit-guard` `FAIL=0`；四模块单测全通过（`markdown` **113/113**、`vault` **44/44** 含 3,000 条大仓库建树与串行写锁恢复用例、`default` **101/101**）。**模拟器实测（`Mate 90 Pro` `127.0.0.1:5555`）**：导入 2,500 篇笔记 + 500 份 `.history/` 快照的 `stress_2500.zip`（708KB）→ `scanVault` 准确剪枝输出 `2500 notes` → 后台建满 2,500 篇索引同时支持顺畅滚动、切 `文件名 ↑/↓`（`note_01_001` ⇄ `note_25_100`）与秒开笔记（`Stress 1-27`）→ 冷启动首帧 ~200ms（`01:27:02.255`→`01:27:02.452`），抽屉准确显示 `25` 目录 × `100` 篇 = `2500`，`hilog` 全程 **0 `APP_FREEZE` / 0 `THREAD_BLOCK` / 0 `14800024`**。
+
+## 近期变更（2026-12-26，模拟器实测 `Documents/` 与自选目录仓库并修复 3 处真实缺陷）
+
+- **实测抓出的 3 个真实问题**：
+  1. **严重：`Documents/` 仓库创建/保存/重命名必败（`-13 EACCES`）**：在 `Huawei_2in1_Foldable` 授权 `READ_WRITE_DOCUMENTS_DIRECTORY` 后建库 `Doc2in1Test` 成功，但新建笔记与创建日记均报 `Failed to rename file with path ret -13` / `Permission denied`。根因：`SandboxRepoFs.writeText` 与 `SandboxRepoFs.rename` 缺少 `renameSync` 失败降级，而 HarmonyOS `Documents/` FUSE 禁止 `renameSync`（`UriRepoFs.writeAtomic` 已有降级故正常）。
+  2. **手机端 `文档` 入口误露**：`Mate 90 Pro` 上 `canIUse(FolderObtain)` 返回 `true`，但申请 `READ_WRITE_DOCUMENTS_DIRECTORY` 返回 `authResults=2`（手机不支持），随后静默回退创建沙箱仓库。
+  3. **新建弹窗开关误显**：选择 `应用内` / `自选目录` 时仍显示仅对 `文档` 生效的「使用已有文件夹」开关。
+- **修复**：
+  - [RepoFs.ets](features/vault/src/main/ets/manager/RepoFs.ets)：为 `SandboxRepoFs` 的 `writeText` 与 `writeBytes` 抽出统一 `writeAtomic`（写 `.tmp` → `fsync` → `renameSync` → 失败降级 `copyFileSync` → `finally` 清理 `.tmp`）；`SandboxRepoFs.rename` 补文件 `copy+unlink` 与目录递归 `moveDirFallback` 降级。
+  - [PublicVaultCreator.ets](products/default/src/main/ets/viewmodel/PublicVaultCreator.ets)：`isSupported()` 补充 `deviceInfo.deviceType !== 'phone'`。
+  - [DialogHost.ets](products/default/src/main/ets/view/design/DialogHost.ets)：`vault_use_existing` 仅在 `vaultLocation === VaultLocationKind.DOCUMENTS` 时展示，`vault_cloud_warning` 仅在非沙箱位置展示。
+- **验证**：`devecocli check arkts` 0 错误、`devecocli build` 成功、`audit-guard` `FAIL=0`；`2in1` 实测 `Doc2in1Test` 授权弹窗点击「允许」后成功创建 `日记/2026-12/2026-12-26.md`（零 `.tmp` 残留、零应用错误）；`Custom2in1Test` 经系统 FilePicker 选 `Documents/docs2`（含中文/空格/括号、空文件、`残留.md.tmp`）成功纳管并过滤 `.tmp`、创建嵌套日记成功、冷启动 `activated 1 custom vault permission(s)` 自动恢复、导出 zip 弹窗正常、删除仅移除应用登记且 `docs2/` 磁盘文件 100% 保留；`Mate 90 Pro` 新建弹窗已正确隐藏 `文档` 与无关开关。
+- **已知差异**：手机端（`Mate 90 Pro`）系统 FilePicker `selectMode: FOLDER` 在「浏览」模式下无直选底栏（需点右上角 `多选`），官方 `@ohos.file.picker` 亦注明部分目录选择选项仅 `2in1` 支持；真机 `nova 14 Ultra` 上线后建议复验。
+
+## 近期变更（2026-12-26，列表时间方案 A 绝对时间 + 自然日，并修复同步 `mtime` 修复漏调）
+
+- **问题**：
+  1. 首页列表原先使用相对时间（`N 分钟前 / N 小时前 / 48h 滑动昨天`），静态页面不定时刷新时会停住不走，且时间格式化逻辑在 `NoteActionHelper` 与 `RecentNotesPanel` 中重复实现。
+  2. `becdfb9` 中 `SyncMtimeHelper.applyRepairs` 仅被放入异常/取消断点路径 `persistPartialCheckpoint()`，**正常成功同步路径 `persistSyncState()` 漏调**，导致 `plan.mtimeRepairs` 静默丢弃；且 `SyncViewModel.onSyncComplete` 未感知修复事件。
+- **改动**：
+  - 新增纯工具类 [NoteTimeFormatter.ets](products/default/src/main/ets/viewmodel/NoteTimeFormatter.ets) 作为单一事实源：今天 `HH:mm`、严格自然日昨天（`new Date(y, m, d - 1)`）、当年 `MM-DD`、跨年 `YYYY-MM-DD`，零 60s 定时器；同步收敛 `effectiveNoteTimeMs` 与 `dayKeyOf`。
+  - [NoteActionHelper.ets](products/default/src/main/ets/view/design/NoteActionHelper.ets) 改为 `formatNoteDisplayTime`；[HomeNoteCards.ets](products/default/src/main/ets/view/design/HomeNoteCards.ets) 四类卡片接入 `@Param dayKey` 与统一格式化函数；[RecentNotesPanel.ets](products/default/src/main/ets/view/design/RecentNotesPanel.ets) 删除私有 `formatTime` 复用同一入口；三 locale `string.json` 同步清理未再引用的 `design_time_now` / `design_time_min` / `design_time_hour`（541/541/541）。
+  - [VaultViewModel.ets](products/default/src/main/ets/viewmodel/VaultViewModel.ets)（**3380/3380 行**）新增 `@Trace dayKey` 与 `refreshDayKey()` 并在 `refreshTree()` 调用；[DesignIndex.ets](products/default/src/main/ets/pages/DesignIndex.ets)（**4756/4756 行**）在 `onForeground` / `onPageShow` / `refreshDerivedViews` 刷新 `dayKey`，并在 3 处 `Repeat.key` 与 4 类卡片下传 `dayKey`（仅跨午夜变化一次）。
+  - [SyncModel.ets](features/domain/src/main/ets/model/SyncModel.ets) 新增 `SyncStatus.mtimesRepaired`；[SyncEngine.ets](features/sync/src/main/ets/engine/SyncEngine.ets)（**1530/1531 行**）在 `persistSyncState()` 构造 `finalEntries` 前调用 `SyncMtimeHelper.applyRepairs()` 并记录 `repaired=`；[SyncViewModel.ets](products/default/src/main/ets/viewmodel/SyncViewModel.ets) 在 `mtimesRepaired > 0` 时同样触发 `onSyncComplete`。
+  - 单测：[AbilityHardening.test.ets](products/default/src/test/AbilityHardening.test.ets) 新增自然日/跨午夜/48h 边界/跨年/未来偏移/`effectiveNoteTimeMs` 用例；[SyncEngine.test.ets](products/default/src/test/SyncEngine.test.ets) 新增 `FakeMtimeRepoFs` 校验 `applyRepairs` 成功与静默失败分支。
+  - [HomeNoteCards.ets](products/default/src/main/ets/view/design/HomeNoteCards.ets)：`HomeTimelineNoteRow` 新增容器宽度驱动的紧凑态（`.onAreaChange` 扣除多选框后 `< 320vp` 触发），隐藏重复标题前 2 字的 `36×42` 迷你封面、收紧间距/按钮并给徽章补 `textOverflow(Ellipsis)`，解决 `Mate X7` 展开窄左栏标题与 `Templates` 被挤成 `...`/`T` 的问题。
+- **验证**：`devecocli check arkts` 0 错误、`default` 单测 **100/100** 通过、`devecocli build` 成功、`audit-guard` `FAIL=0`；四台模拟器全覆盖重装实测通过：`Mate X7`（`5561` 展开浅色）紧凑态完整显示 `会议纪要`/`待办清单`/`读书笔记`/`项目计划` 与 `Templates` 徽章及 `00:15`；`Mate 90 Pro`（`5555` 暗色，实测 `00:08`/`昨天`/`2025-05-10`/`2024-03-15`）、`Huawei_2in1_Foldable`（`5559` 自由窗口浅色）、`MatePad Pro 13`（`5557` 平板浅色）均保持原设计无回归。真机 `nova 14 Ultra` 仍待上线验证 `Documents/` 下 `uri utimes` 日志与远端 `mtime`。
+
 ## 近期变更（2026-12-25，服务卡片「待办事项」升级：+ 新增待办到今日日记与四尺寸 Ceramic Washi 美学）
 
 - **方案**：HarmonyOS 桌面服务卡片不支持卡内弹键盘输入，按官方最佳实践实现：`+` 按钮通过 `postCardAction(router, { shortcutAction: 'quick_add_task' })` 拉起主应用轻量 `openCustomDialog` 自动聚焦输入框 → 写入当前仓库今日日记 `- [ ] xxx`（缺失则按仓库 `dailyNoteFolder` / `dailyNoteMonthlySubdir` 自动创建）→ 刷新索引 → `formProvider.updateForm` 即时推送更新至所有已添加桌面卡片。

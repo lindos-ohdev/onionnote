@@ -1,4 +1,5 @@
 import { RecentNoteItem, VaultViewModel } from '../../viewmodel/VaultViewModel';
+import { formatNoteDisplayTime } from './NoteActionHelper';
 
 /**
  * Material 3 最近访问浮层：顶部居中模态，按访问时间倒序列出笔记。
@@ -76,10 +77,12 @@ export struct RecentNotesPanel {
                       .layoutWeight(1)
                       .maxLines(1)
                       .textOverflow({ overflow: TextOverflow.Ellipsis })
-                    Text(this.formatTime(item.openedAt))
+                    Text(formatNoteDisplayTime(item.openedAt))
                       .fontSize(12)
                       .fontColor($r('app.color.design_text_secondary'))
                       .padding({ left: 8 })
+                      .maxLines(1)
+                      .flexShrink(0)
                   }
                   .width('100%')
                   .margin({ top: 2 })
@@ -106,18 +109,5 @@ export struct RecentNotesPanel {
       .width('100%')
       .height('100%')
       .alignItems(HorizontalAlign.Start)
-  }
-
-  /** 访问时间文案：今天只显示时间，其余显示月-日 时间。 */
-  private formatTime(stamp: number): string {
-    const date: Date = new Date(stamp);
-    const now: Date = new Date();
-    const pad = (value: number): string => value < 10 ? `0${value}` : `${value}`;
-    const time: string = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
-    if (date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() &&
-      date.getDate() === now.getDate()) {
-      return time;
-    }
-    return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${time}`;
   }
 }

@@ -489,7 +489,7 @@ struct DesignIndex {
     };
     AbilityContextHolder.onForeground = (): void => {
       if (this.initReady) {
-        this.checkExternalExtensionChanges();
+        this.vm.refreshDayKey(); this.checkExternalExtensionChanges();
       }
       if (this.initReady && this.syncReady &&
         this.syncVm.isActiveVaultAutoSyncReady(this.vm.currentVault.id)) {
@@ -518,7 +518,7 @@ struct DesignIndex {
 
   onPageShow(): void {
     if (this.initReady) {
-      this.consumeShortcutAction();
+      this.vm.refreshDayKey(); this.consumeShortcutAction();
       this.consumePendingOpenUri();
       this.checkExternalExtensionChanges();
     }
@@ -2015,14 +2015,14 @@ struct DesignIndex {
           Repeat<RecentNoteItem>(this.scopedNotes)
             .virtualScroll({ totalCount: this.scopedNotes.length })
             .key((item: RecentNoteItem, _index: number) => this.filesViewMode === 1 ?
-              `tl_${this.currentFolderPath}_${this.filesSortMode}_${item.path}_${this.vm.mtimeByPath.get(item.path) ?? 0}_${item.openedAt}_${this.isWide && this.vm.selectedPath === item.path ? 1 : 0}` :
-              `note_${this.currentFolderPath}_${this.filesSortMode}_${item.path}_${this.vm.mtimeByPath.get(item.path) ?? 0}_${item.openedAt}_${this.isWide && this.vm.selectedPath === item.path ? 1 : 0}`)
+              `tl_${this.vm.dayKey}_${this.currentFolderPath}_${this.filesSortMode}_${item.path}_${this.vm.mtimeByPath.get(item.path) ?? 0}_${item.openedAt}_${this.isWide && this.vm.selectedPath === item.path ? 1 : 0}` :
+              `note_${this.vm.dayKey}_${this.currentFolderPath}_${this.filesSortMode}_${item.path}_${this.vm.mtimeByPath.get(item.path) ?? 0}_${item.openedAt}_${this.isWide && this.vm.selectedPath === item.path ? 1 : 0}`)
             .templateId((_item: RecentNoteItem, _index: number): string =>
               this.filesViewMode === 1 ? 'timeline' : '')
             .each((ri: RepeatItem<RecentNoteItem>) => {
               ListItem() {
                 HomeRecentNoteCard({
-                  item: ri.item, mtimeSec: this.vm.mtimeByPath.get(ri.item.path) ?? 0,
+                  item: ri.item, mtimeSec: this.vm.mtimeByPath.get(ri.item.path) ?? 0, dayKey: this.vm.dayKey,
                   bookmarked: this.vm.isBookmarked(ri.item.path),
                   selected: this.isWide && this.vm.selectedPath === ri.item.path,
                   dailyNoteFolder: this.vm.dailyNoteFolder,
@@ -2039,7 +2039,7 @@ struct DesignIndex {
             .template('timeline', (ri: RepeatItem<RecentNoteItem>) => {
               ListItem() {
                 HomeTimelineNoteRow({
-                  item: ri.item, mtimeSec: this.vm.mtimeByPath.get(ri.item.path) ?? 0,
+                  item: ri.item, mtimeSec: this.vm.mtimeByPath.get(ri.item.path) ?? 0, dayKey: this.vm.dayKey,
                   index: ri.index,
                   bookmarked: this.vm.isBookmarked(ri.item.path),
                   selected: this.isWide && this.vm.selectedPath === ri.item.path,
@@ -2115,8 +2115,8 @@ struct DesignIndex {
           Repeat<RecentNoteItem>(this.bookmarkNotes)
             .virtualScroll({ totalCount: this.bookmarkNotes.length })
             .key((item: RecentNoteItem, _index: number) => this.filesViewMode === 1 ?
-              `bmtl_${this.filesSortMode}_${item.path}_${this.vm.mtimeByPath.get(item.path) ?? 0}_${item.openedAt}_${this.isWide && this.vm.selectedPath === item.path ? 1 : 0}` :
-              `bm_${this.filesSortMode}_${item.path}_${this.vm.mtimeByPath.get(item.path) ?? 0}_${item.openedAt}_${this.isWide && this.vm.selectedPath === item.path ? 1 : 0}`)
+              `bmtl_${this.vm.dayKey}_${this.filesSortMode}_${item.path}_${this.vm.mtimeByPath.get(item.path) ?? 0}_${item.openedAt}_${this.isWide && this.vm.selectedPath === item.path ? 1 : 0}` :
+              `bm_${this.vm.dayKey}_${this.filesSortMode}_${item.path}_${this.vm.mtimeByPath.get(item.path) ?? 0}_${item.openedAt}_${this.isWide && this.vm.selectedPath === item.path ? 1 : 0}`)
             .templateId((_item: RecentNoteItem, _index: number): string =>
               this.filesViewMode === 1 ? 'timeline' : '')
             .each((ri: RepeatItem<RecentNoteItem>) => {
@@ -2136,7 +2136,7 @@ struct DesignIndex {
             .template('timeline', (ri: RepeatItem<RecentNoteItem>) => {
               ListItem() {
                 HomeTimelineNoteRow({
-                  item: ri.item, mtimeSec: this.vm.mtimeByPath.get(ri.item.path) ?? 0,
+                  item: ri.item, mtimeSec: this.vm.mtimeByPath.get(ri.item.path) ?? 0, dayKey: this.vm.dayKey,
                   index: ri.index,
                   bookmarked: this.vm.isBookmarked(ri.item.path),
                   selected: this.isWide && this.vm.selectedPath === ri.item.path,
@@ -2210,13 +2210,13 @@ struct DesignIndex {
       Repeat<RecentNoteItem>(this.gridNotesForSource(onlyBookmarks ? 1 : 0))
         .virtualScroll({ totalCount: this.gridNotesForSource(onlyBookmarks ? 1 : 0).length })
         .key((item: RecentNoteItem, index: number) =>
-          `grid_${onlyBookmarks ? 1 : 0}_${this.currentFolderPath}_${this.filesSortMode}_${item.path}_${this.vm.mtimeByPath.get(item.path) ?? 0}_${item.openedAt}_${this.isWide && this.vm.selectedPath === item.path ? 1 : 0}`)
+          `grid_${this.vm.dayKey}_${onlyBookmarks ? 1 : 0}_${this.currentFolderPath}_${this.filesSortMode}_${item.path}_${this.vm.mtimeByPath.get(item.path) ?? 0}_${item.openedAt}_${this.isWide && this.vm.selectedPath === item.path ? 1 : 0}`)
         .templateId((item: RecentNoteItem, index: number): string =>
           (showFeatured && index === 0) ? 'featured' : '')
         .each((ri: RepeatItem<RecentNoteItem>) => {
           GridItem() {
             HomeBookCoverCard({
-              item: ri.item, mtimeSec: this.vm.mtimeByPath.get(ri.item.path) ?? 0,
+              item: ri.item, mtimeSec: this.vm.mtimeByPath.get(ri.item.path) ?? 0, dayKey: this.vm.dayKey,
               coverHeight: 130,
               bookmarked: this.vm.isBookmarked(ri.item.path),
               selected: this.isWide && this.vm.selectedPath === ri.item.path,
@@ -2232,7 +2232,7 @@ struct DesignIndex {
         .template('featured', (ri: RepeatItem<RecentNoteItem>) => {
           GridItem() {
             HomeFeaturedSpreadCard({
-              item: ri.item, mtimeSec: this.vm.mtimeByPath.get(ri.item.path) ?? 0,
+              item: ri.item, mtimeSec: this.vm.mtimeByPath.get(ri.item.path) ?? 0, dayKey: this.vm.dayKey,
               bookmarked: this.vm.isBookmarked(ri.item.path),
               selected: this.isWide && this.vm.selectedPath === ri.item.path,
               onOpen: (p: string): void => { this.openHomeNoteCard(p); },
@@ -2263,7 +2263,7 @@ struct DesignIndex {
     const result: RecentNoteItem[] = [];
     const seen: Set<string> = new Set<string>();
     for (const item of this.vm.recentNotes) {
-      if (!this.vm.vaultFiles.includes(item.path)) {
+      if (!this.vm.mtimeByPath.has(item.path)) {
         continue;
       }
       result.push(item);
@@ -4306,7 +4306,7 @@ struct DesignIndex {
 
   /** 需要时刷新搜索结果。 */
   private refreshDerivedViews(): void {
-    if (this.searchVm.searchMode === 1 ||
+    this.vm.refreshDayKey(); if (this.searchVm.searchMode === 1 ||
       this.searchVm.keyword.trim().length > 0 ||
       this.searchVm.activeTag.length > 0) {
       this.runSearch();

@@ -5,6 +5,7 @@ import { ExtensionBridge, ShareNotifyPayload, VaultPath } from '@ohos/vault';
 import { WysiwygTriggers } from '@ohos/markdown';
 import { ExternalLinkGuard, ExternalLinkValidation } from '../main/ets/viewmodel/ExternalLinkGuard';
 import { NoteSortPrefs } from '../main/ets/viewmodel/NoteSortPrefs';
+import { NoteTimeFormatter, NoteTimeLabel } from '../main/ets/viewmodel/NoteTimeFormatter';
 import { DrawerGestureHelper } from '../main/ets/viewmodel/DrawerGestureHelper';
 import { SyncHandoffHelper, SyncHandoffHint } from '../main/ets/viewmodel/SyncHandoffHelper';
 import { SyncViewModel } from '../main/ets/viewmodel/SyncViewModel';
@@ -372,10 +373,7 @@ export default function abilityHardeningTest() {
       expect(FormTaskHelper.normalizeDimension(4)).assertEqual(FormTaskHelper.DIM_4X4);
       expect(FormTaskHelper.normalizeDimension(99)).assertEqual(FormTaskHelper.DIM_2X2);
 
-      // 来源标签与星期
-      expect(FormTaskHelper.shortSourceLabel('日记/2026-12/2026-12-25.md', '2026-12-25')).assertEqual('今日日记');
-      expect(FormTaskHelper.shortSourceLabel('工作/项目计划.md', '2026-12-25')).assertEqual('项目计划');
-      expect(FormTaskHelper.shortSourceLabel('工作/非常长的笔记标题测试.md', '2026-12-25')).assertEqual('非常长的笔记…');
+      // 星期标签（桌面卡片右侧日期时间标签统一复用 NoteTimeFormatter，见下方用例）
       expect(FormTaskHelper.weekdayLabel(0)).assertEqual('周日');
       expect(FormTaskHelper.weekdayLabel(5)).assertEqual('周五');
 
@@ -410,6 +408,164 @@ export default function abilityHardeningTest() {
       // 摘要剥离 frontmatter、标题与任务行
       const raw: string = '---\ntitle: 测试\n---\n# 标题\n- [ ] 未完成任务\n> 今天状态不错\n继续推进。';
       expect(FormTaskHelper.formatDailySummary(raw, 40)).assertEqual('今天状态不错 继续推进。');
+    });
+
+    it('formats note times by local calendar day without relative timers', 0, () => {
+      const now: number = new Date(2026, 11, 25, 0, 5, 0).getTime();
+      expect(NoteTimeFormatter.dayKeyOf(now)).assertEqual('2026-12-25');
+
+      // 无效时间
+      const emptyZero: NoteTimeLabel = NoteTimeFormatter.format(0, now);
+      expect(emptyZero.isYesterday).assertFalse();
+      expect(emptyZero.text).assertEqual('');
+
+      // 今天：HH:mm 补零
+      const today: NoteTimeLabel = NoteTimeFormatter.format(new Date(2026, 11, 25, 0, 3, 0).getTime(), now);
+      expect(today.isYesterday).assertFalse();
+      expect(today.text).assertEqual('00:03');
+
+      // 严格自然日昨天：即使仅相隔 10 分钟（00:05 vs 23:55）也显示昨天
+      const yestCrossMidnight: NoteTimeLabel =
+        NoteTimeFormatter.format(new Date(2026, 11, 24, 23, 55, 0).getTime(), now);
+      expect(yestCrossMidnight.isYesterday).assertTrue();
+
+      // 前天但在 48 小时滑动窗口内：应显示 12-23，而不是昨天
+      const noonNow: number = new Date(2026, 11, 25, 10, 0, 0).getTime();
+      const twoDaysAgo: NoteTimeLabel =
+        NoteTimeFormatter.format(new Date(2026, 11, 23, 23, 55, 0).getTime(), noonNow);
+      expect(twoDaysAgo.isYesterday).assertFalse();
+      expect(twoDaysAgo.text).assertEqual('12-23');
+
+      // 跨年昨天：2026-01-01 看 2025-12-31
+      const newYear: number = new Date(2026, 0, 1, 9, 0, 0).getTime();
+      const lastYearEve: NoteTimeLabel =
+        NoteTimeFormatter.format(new Date(2025, 11, 31, 22, 0, 0).getTime(), newYear);
+      expect(lastYearEve.isYesterday).assertTrue();
+
+      // 跨年更早：YYYY-MM-DD
+      const prevYear: NoteTimeLabel =
+        NoteTimeFormatter.format(new Date(2025, 4, 9, 12, 0, 0).getTime(), now);
+      expect(prevYear.isYesterday).assertFalse();
+      expect(prevYear.text).assertEqual('2025-05-09');
+
+      // 未来时钟轻微超前：不误判昨天或负值
+      const future: NoteTimeLabel =
+        NoteTimeFormatter.format(new Date(2026, 11, 26, 8, 0, 0).getTime(), now);
+      expect(future.isYesterday).assertFalse();
+      expect(future.text).assertEqual('12-26');
+
+      // 有效时间戳选择：秒 / 毫秒 / 回退 openedAt
+      expect(NoteTimeFormatter.effectiveNoteTimeMs(1766650000, 123)).assertEqual(1766650000000);
+      expect(NoteTimeFormatter.effectiveNoteTimeMs(1766650000123, 123)).assertEqual(1766650000123);
+      expect(NoteTimeFormatter.effectiveNoteTimeMs(0, 1766650000500)).assertEqual(1766650000500);
+      // 极端值：非有限数/负数回退 openedAt；均非法归 0；精确 1e11 边界
+      expect(NoteTimeFormatter.effectiveNoteTimeMs(Number.NaN, 1766650000500)).assertEqual(1766650000500);
+      expect(NoteTimeFormatter.effectiveNoteTimeMs(Number.POSITIVE_INFINITY, 1766650000500)).assertEqual(1766650000500);
+      expect(NoteTimeFormatter.effectiveNoteTimeMs(-1, -5)).assertEqual(0);
+      expect(NoteTimeFormatter.effectiveNoteTimeMs(100000000000, 0)).assertEqual(100000000000000);
+      expect(NoteTimeFormatter.effectiveNoteTimeMs(100000000001, 0)).assertEqual(100000000001);
+
+      // 极端日历边界：午夜临界、闰年 2/29、平年 2/28、月末、跨年、未来与极值时间戳
+      expect(NoteTimeFormatter.format(Number.NaN, now).text).assertEqual('');
+      expect(NoteTimeFormatter.format(Number.POSITIVE_INFINITY, now).text).assertEqual('');
+      expect(NoteTimeFormatter.format(-1000, now).text).assertEqual('');
+      expect(NoteTimeFormatter.format(now, Number.NaN).text).assertEqual('');
+      expect(NoteTimeFormatter.dayKeyOf(new Date(2026, 0, 5, 9, 0, 0).getTime())).assertEqual('2026-01-05');
+
+      const midnightToday: number = new Date(2026, 11, 25, 0, 0, 0, 0).getTime();
+      expect(NoteTimeFormatter.format(new Date(2026, 11, 24, 23, 59, 59, 999).getTime(), midnightToday).isYesterday).assertTrue();
+      expect(NoteTimeFormatter.format(midnightToday, midnightToday).text).assertEqual('00:00');
+      expect(NoteTimeFormatter.format(new Date(2026, 11, 25, 23, 59, 59, 999).getTime(), midnightToday).text).assertEqual('23:59');
+
+      // 闰年 2024-02-29 与平年 2026-02-28
+      const leapMar1: number = new Date(2024, 2, 1, 8, 0, 0).getTime();
+      expect(NoteTimeFormatter.format(new Date(2024, 1, 29, 23, 0, 0).getTime(), leapMar1).isYesterday).assertTrue();
+      const leapFeb29: number = new Date(2024, 1, 29, 8, 0, 0).getTime();
+      expect(NoteTimeFormatter.format(new Date(2024, 1, 28, 23, 0, 0).getTime(), leapFeb29).isYesterday).assertTrue();
+      expect(NoteTimeFormatter.format(new Date(2024, 1, 28, 23, 0, 0).getTime(), leapMar1).text).assertEqual('02-28');
+      const nonLeapMar1: number = new Date(2026, 2, 1, 8, 0, 0).getTime();
+      expect(NoteTimeFormatter.format(new Date(2026, 1, 28, 12, 0, 0).getTime(), nonLeapMar1).isYesterday).assertTrue();
+
+      // 大小月末翻页与跨年更早
+      expect(NoteTimeFormatter.format(new Date(2026, 3, 30, 18, 0, 0).getTime(), new Date(2026, 4, 1, 6, 0, 0).getTime()).isYesterday).assertTrue();
+      expect(NoteTimeFormatter.format(new Date(2026, 6, 31, 18, 0, 0).getTime(), new Date(2026, 7, 1, 6, 0, 0).getTime()).isYesterday).assertTrue();
+      const dec30PrevYear: NoteTimeLabel = NoteTimeFormatter.format(new Date(2025, 11, 30, 23, 59, 0).getTime(), newYear);
+      expect(dec30PrevYear.isYesterday).assertFalse();
+      expect(dec30PrevYear.text).assertEqual('2025-12-30');
+
+      // 未来时间：同日未来 HH:mm、次年 YYYY-MM-DD、远古 1970、远未来 2999 与超范围 Date 安全降级
+      expect(NoteTimeFormatter.format(new Date(2026, 11, 25, 2, 30, 0).getTime(), now).text).assertEqual('02:30');
+      expect(NoteTimeFormatter.format(new Date(2027, 0, 1, 0, 0, 0).getTime(), now).text).assertEqual('2027-01-01');
+      expect(NoteTimeFormatter.format(new Date(1970, 0, 1, 12, 0, 0).getTime(), now).text).assertEqual('1970-01-01');
+      expect(NoteTimeFormatter.format(new Date(2999, 11, 31, 23, 59, 0).getTime(), now).text).assertEqual('2999-12-31');
+      // 1e20 是有限数但超出 JS Date 上界（8.64e15）：须安全返回空串而非 NaN-NaN-NaN
+      expect(NoteTimeFormatter.format(1e20, now).text).assertEqual('');
+      // 9999-12-31 在 Windows MSVC 本地测试 CRT 下可能为 Invalid Date，但在任意平台均不得抛异常或输出 NaN
+      const farLabel: NoteTimeLabel = NoteTimeFormatter.format(new Date(9999, 11, 31, 23, 59, 0).getTime(), now);
+      expect(farLabel.text.includes('NaN')).assertFalse();
+    });
+
+    it('handles extreme desktop service card task parsing, toggling, and appending', 0, () => {
+      // 1) 事件解析极端输入与越界拦截
+      expect(FormTaskHelper.parseFormEvent('')).assertNull();
+      expect(FormTaskHelper.parseFormEvent('null')).assertNull();
+      expect(FormTaskHelper.parseFormEvent('123')).assertNull();
+      expect(FormTaskHelper.parseFormEvent('"hello"')).assertNull();
+      expect(FormTaskHelper.parseFormEvent(JSON.stringify({ action: 'toggle_task', path: 'a\\..\\b.md', rawLine: '- [ ] x' }))).assertNull();
+      expect(FormTaskHelper.parseFormEvent(JSON.stringify({ action: 'toggle_task', path: '/etc/passwd', rawLine: '- [ ] x' }))).assertNull();
+      expect(FormTaskHelper.parseFormEvent(JSON.stringify({ action: 'toggle_task', path: '.history/a.md', rawLine: '- [ ] x' }))).assertNull();
+      expect(FormTaskHelper.parseFormEvent(JSON.stringify({ action: 'toggle_task', path: 'ok.md', rawLine: '' }))).assertNull();
+      expect(FormTaskHelper.isToggleScopeEvent('')).assertFalse();
+      expect(FormTaskHelper.isToggleScopeEvent('null')).assertFalse();
+
+      // 2) 双向勾选：缩进子任务、CRLF、大写 [X]、正则特殊字符与空行拦截（TaskMetadata.toggle 勾选时追加 ✅ YYYY-MM-DD）
+      const crlfDoc: string = '# 日记\r\n  - [ ] 检查 $1 $$ (a+b)\r\n- [X] 已完成项\r\n';
+      const checked: string | null = FormTaskHelper.applyFormTaskToggleAny(crlfDoc, '  - [ ] 检查 $1 $$ (a+b)\r');
+      expect(checked !== null).assertTrue();
+      expect(checked!.includes('  - [x] 检查 $1 $$ (a+b) ✅ ')).assertTrue();
+      expect(checked!.indexOf('\r\n') > 0 && checked!.indexOf('\n') === checked!.indexOf('\r\n') + 1).assertTrue();
+      const unchecked: string | null = FormTaskHelper.applyFormTaskToggleAny(checked!, '- [X] 已完成项');
+      expect(unchecked !== null).assertTrue();
+      expect(unchecked!.includes('- [ ] 已完成项\r\n')).assertTrue();
+      expect(FormTaskHelper.applyFormTaskToggleAny(crlfDoc, '- [ ]')).assertNull();
+      expect(FormTaskHelper.applyFormTaskToggleAny(crlfDoc, '- [ ] 不存在')).assertNull();
+      expect(FormTaskHelper.applyFormTaskToggle('', '- [ ] x')).assertNull();
+
+      // 3) appendTaskToDailyNote：忽略 ~~~ / ``` 代码块伪标题、多级补建、insertTop、$ 字符与标签去重
+      expect(FormTaskHelper.appendTaskToDailyNote('', '   \n\t  ', '2026-12-26')).assertNull();
+      const withFences: string =
+        '# 2026-12-26\n\n~~~\n## 待办事项\n伪标题\n~~~\n\n```\n## 待办事项\n代码块伪标题\n```\n\n## 待办事项\n- [ ] 旧任务\n';
+      const appendedBottom: string | null = FormTaskHelper.appendTaskToDailyNote(
+        withFences, '价格 $1 $$ $&\n换行', '2026-12-26', '#c++', '待办事项', false
+      );
+      expect(appendedBottom !== null).assertTrue();
+      expect(appendedBottom!.includes('伪标题\n~~~\n')).assertTrue();
+      expect(appendedBottom!.endsWith('- [ ] 旧任务\n- [ ] #c++ 价格 $1 $$ $& 换行\n')).assertTrue();
+
+      const appendedTop: string | null = FormTaskHelper.appendTaskToDailyNote(
+        withFences, '#task 置顶任务', '2026-12-26', 'task', '待办事项', true
+      );
+      expect(appendedTop !== null).assertTrue();
+      expect(appendedTop!.includes('## 待办事项\n- [ ] #task 置顶任务\n- [ ] 旧任务\n')).assertTrue();
+
+      // 部分命中多级路径：在已有父标题下补建子标题
+      const partialDoc: string = '# 2026-12-26\r\n\r\n## 工作\r\n- 普通项\r\n';
+      const partialOut: string | null = FormTaskHelper.appendTaskToDailyNote(
+        partialDoc, '写周报', '2026-12-26', '', '工作/今日新增', false
+      );
+      expect(partialOut !== null).assertTrue();
+      expect(partialOut!.includes('### 今日新增\r\n- [ ] 写周报\r\n')).assertTrue();
+
+      // 4) 标签/标题规范化与模板/摘要极端输入
+      expect(FormTaskHelper.normalizeTaskTag('')).assertEqual('');
+      expect(FormTaskHelper.normalizeTaskTag('   #   ')).assertEqual('');
+      expect(FormTaskHelper.normalizeTaskTag('todo extra')).assertEqual('#todo');
+      expect(FormTaskHelper.parseHeadingPath('///待办//子项///').join('/')).assertEqual('待办/子项');
+      expect(FormTaskHelper.parseHeadingPath('   ').join('/')).assertEqual('待办事项');
+      expect(FormTaskHelper.isTemplatePath('TEMPLATES/a.md')).assertTrue();
+      expect(FormTaskHelper.isTemplatePath('a/template/b.md')).assertTrue();
+      expect(FormTaskHelper.formatDailySummary('---\n未闭合\n# 标题\n- [ ] 任务', 20)).assertEqual('--- 未闭合');
+      expect(FormTaskHelper.formatDailySummary('一二三四五六七八九十', 5)).assertEqual('一二三四五…');
     });
   });
 }

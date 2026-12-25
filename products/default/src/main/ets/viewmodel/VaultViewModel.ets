@@ -10,12 +10,12 @@ import { BacklinkItem, BookmarkCodec, BookmarkDocument, CalendarDay, DataViewRes
 import { DesignMotion, Logger } from '@ohos/common';
 import { FrontmatterSerializer, MarkdownParser, TaskMetadata } from '@ohos/markdown';
 import { AttachmentResolver, BlockDao, BookmarkStorage, DbHelper, DiffLine, ExtensionBridge,
-  FileHistory, FileStatInfo, HistorySnapshot, IndexPipeline, LinkDao, LinkRewriter, NoteDao,
+  FileHistory, FileStatInfo, FsMeta, HistorySnapshot, IndexPipeline, LinkDao, LinkRewriter, NoteDao,
   NoteResolver, TagDao, TemplateEngine, TemplateRenderResult, TemplateSettings,
-  TemplateStorage, TrashFolderResult, TrashMoveRecord, VaultBackupInfo, VaultManager, VaultPath }
-  from '@ohos/vault';
+  TemplateStorage, TrashFolderResult, TrashMoveRecord, VaultBackupInfo, VaultManager, VaultPath,
+  VaultTreeScanner, VaultTreeSnapshot } from '@ohos/vault';
 import { AbilityContextHolder } from '../defaultability/AbilityContextHolder';
-import { ExternalLinkGuard, ExternalLinkValidation } from './ExternalLinkGuard';
+import { ExternalLinkGuard, ExternalLinkValidation } from './ExternalLinkGuard'; import { NoteTimeFormatter } from './NoteTimeFormatter';
 import { CustomFontImportResult, TypographyFontHelper } from './TypographyFontHelper';
 import { VaultQueryService } from './VaultQueryService';
 
@@ -79,6 +79,10 @@ export class VaultViewModel {
   @Trace treeItems: FlatFileNode[] = [];
   /** 全仓库笔记 path → 最后修改时间（秒）映射（首页笔记列表排序用）。 */
   @Trace mtimeByPath: Map<string, number> = new Map<string, number>();
+  private fileStatCache: Map<string, FsMeta> = new Map<string, FsMeta>();
+  private indexRunGen: number = 0;
+  @Trace dayKey: string = NoteTimeFormatter.dayKeyOf();
+  public refreshDayKey(): void { const k: string = NoteTimeFormatter.dayKeyOf(); if (k !== this.dayKey) { this.dayKey = k; } }
   /** 根级目录摘要（首页文件页展示）。 */
   @Trace rootFolders: RootFolderSummary[] = [];
   @Trace selectedPath: string = '';
@@ -630,18 +634,16 @@ export class VaultViewModel {
       ExtensionBridge.saveActiveVaultId(this.context, vault.id);
     }
     this.loadTemplateSettings(vault);
+    this.indexRunGen++;
     await this.loadNewNoteSettings(vault);
     await this.refreshTree();
-    try {
-      await this.ensureIndexed(vault);
-    } catch (error) {
-      LOG.error('ensureIndexed failed during selectVault');
-    }
     await this.loadRecentNotes();
     await this.loadBookmarks();
     this.refreshBackups();
     await this.autoBackupIfNeeded();
     this.indexRevision++;
+    // 后台增量索引（12ms 时间片让帧 + 代际取消），不阻塞大仓库首屏打开与阅读交互。
+    this.ensureIndexed(vault).catch((): void => { LOG.error('ensureIndexed failed during selectVault'); });
   }
 
   /** 为尚未建立索引的笔记补建索引。 */
@@ -664,73 +666,59 @@ export class VaultViewModel {
   public async syncIndex(vault: VaultInfo): Promise<void> {
     const context: common.Context | null = this.context;
     const manager: VaultManager | null = this.manager;
-    if (context === null || manager === null) {
-      return;
-    }
-    const notes: NoteRow[] = await NoteDao.listByVault(context, vault.id);
+    if (context === null || manager === null) { return; }
+    const runGen: number = ++this.indexRunGen;
+    const vaultId: number = vault.id;
+    const notes: NoteRow[] = await NoteDao.listByVault(context, vaultId);
+    if (runGen !== this.indexRunGen || this.currentVault.id !== vaultId) { return; }
     const known: Record<string, NoteRow> = {};
-    for (const note of notes) {
-      known[note.path] = note;
+    for (const note of notes) { known[note.path] = note; }
+    let files: string[] = this.vaultFiles;
+    let statMap: Map<string, FsMeta> = this.fileStatCache;
+    if (statMap.size === 0 && files.length === 0) {
+      const snap: VaultTreeSnapshot = await manager.buildSnapshot(vault);
+      files = snap.files; statMap = snap.stats;
     }
-    const files: string[] = await manager.listVaultFiles(vault);
-    const fileSet: Record<string, boolean> = {};
-    for (const path of files) {
-      fileSet[path] = true;
-    }
-    // 解析表整批构建一次：首同步时全部文件都要建索引，
-    // 逐篇 indexNote 内部各自全表扫描会把首同步推成 O(N²)。
+    const fileSet: Set<string> = new Set<string>(files);
     const resolver: Map<string, string> = IndexPipeline.buildResolverFromNotes(notes);
-    // FTS 自愈：历史版本存在 FTS 行缺失（ftsReady 误判 false 期间未写入），
-    // 对缺失行强制重建，保证全文检索可命中全部笔记。
     const ftsReady: boolean = DbHelper.isFtsReady();
     const ftsIds: Set<number> = ftsReady ? await NoteDao.listFtsRowIds(context) : new Set<number>();
-    // 一次 GROUP BY 取全仓库块计数，替代逐篇 COUNT 的串行查询。
-    const blockCounts: Map<number, number> = await BlockDao.countsForVault(context, vault.id);
+    const blockCounts: Map<number, number> = await BlockDao.countsForVault(context, vaultId);
+    if (runGen !== this.indexRunGen || this.currentVault.id !== vaultId) { return; }
     let changed: number = 0;
+    let lastYieldMs: number = Date.now();
     for (const path of files) {
-      if (!VaultPath.isMarkdown(path)) {
-        continue;
-      }
-      // 隐藏目录（.history/.trash/.obsidian/.onionnote）与根级 conflicts/ 均不进入笔记索引。
-      if (VaultPath.isHiddenPath(path) || path === 'conflicts' || path.startsWith('conflicts/')) {
-        continue;
-      }
+      if (runGen !== this.indexRunGen || this.currentVault.id !== vaultId) { return; }
+      if (!VaultPath.isMarkdown(path) || VaultPath.isHiddenPath(path) ||
+        path === 'conflicts' || path.startsWith('conflicts/')) { continue; }
       const row: NoteRow | undefined = known[path];
       if (row === undefined) {
-        try {
-          await this.indexNoteByPath(vault, path, resolver);
-          changed++;
-        } catch (error) {
-          LOG.warn(`syncIndex skip note: ${path}`);
-        }
-        continue;
-      }
-      const stat: FileStatInfo | null = manager.statFile(vault, path);
-      if (stat === null) {
-        continue;
-      }
-      const blockCount: number = blockCounts.get(row.id) ?? 0;
-      if (blockCount === 0 || stat.mtime !== row.mtime || stat.size !== row.size ||
-        (ftsReady && !ftsIds.has(row.id))) {
-        try {
-          await this.indexNoteByPath(vault, path, resolver);
-          changed++;
-        } catch (error) {
-          LOG.warn(`syncIndex rebuild failed: ${path}`);
+        try { await this.indexNoteByPath(vault, path, resolver); changed++; }
+        catch (error) { LOG.warn(`syncIndex skip note: ${path}`); }
+      } else {
+        const cached: FsMeta | undefined = statMap.get(path);
+        const stat: FileStatInfo | null = cached !== undefined
+          ? { mtime: cached.mtime, size: cached.size } : manager.statFile(vault, path);
+        if (stat !== null && ((blockCounts.get(row.id) ?? 0) === 0 || stat.mtime !== row.mtime ||
+          stat.size !== row.size || (ftsReady && !ftsIds.has(row.id)))) {
+          try { await this.indexNoteByPath(vault, path, resolver); changed++; }
+          catch (error) { LOG.warn(`syncIndex rebuild failed: ${path}`); }
         }
       }
+      if (Date.now() - lastYieldMs >= 12) { await VaultTreeScanner.yieldToUi(); lastYieldMs = Date.now(); }
     }
-    // 清理幽灵行与历史版本误索引的隐藏目录 / conflicts/ 残留行。
     for (const note of notes) {
-      if (fileSet[note.path] !== true || VaultPath.isHiddenPath(note.path) ||
+      if (runGen !== this.indexRunGen || this.currentVault.id !== vaultId) { return; }
+      if (!fileSet.has(note.path) || VaultPath.isHiddenPath(note.path) ||
         note.path === 'conflicts' || note.path.startsWith('conflicts/')) {
-        await NoteDao.removeByPath(context, vault.id, note.path);
+        await NoteDao.removeByPath(context, vaultId, note.path);
         changed++;
       }
     }
-    if (changed > 0) {
+    if (changed > 0 && runGen === this.indexRunGen && this.currentVault.id === vaultId) {
       LOG.info(`sync index rebuilt ${changed} note(s)`);
       this.dataViewCache.clear();
+      await this.refreshAllTags();
       this.indexRevision++;
     }
   }
@@ -2238,36 +2226,18 @@ export class VaultViewModel {
     }
   }
 
-  /** 重建文件树并刷新附件文件列表。 */
+  /** 重建文件树、元数据缓存与扁平文件列表（单遍 TaskPool/分片扫描）。 */
   private async refreshTree(): Promise<void> {
     const manager: VaultManager | null = this.manager;
-    if (manager === null) {
-      return;
-    }
-    this.tree = await manager.buildTree(this.currentVault);
-    this.mtimeByPath = VaultViewModel.buildMtimeMap(this.tree);
+    if (manager === null) { return; }
+    const snap: VaultTreeSnapshot = await manager.buildSnapshot(this.currentVault);
+    this.tree = snap.tree; this.refreshDayKey();
+    this.mtimeByPath = snap.mtimeMap; this.fileStatCache = snap.stats;
     this.refreshTreeItems();
-    this.vaultFiles = await manager.listVaultFiles(this.currentVault);
+    this.vaultFiles = snap.files;
     this.folderCounts = null;
     this.refreshRootFolders();
     await this.refreshAllTags();
-  }
-
-  /** 遍历完整文件树，收集 path → mtime（秒）映射（含未展开目录）。 */
-  private static buildMtimeMap(nodes: FileNode[]): Map<string, number> {
-    const map: Map<string, number> = new Map<string, number>();
-    VaultViewModel.collectMtime(nodes, map);
-    return map;
-  }
-
-  private static collectMtime(nodes: FileNode[], output: Map<string, number>): void {
-    for (const node of nodes) {
-      if (node.isDir) {
-        VaultViewModel.collectMtime(node.children, output);
-      } else {
-        output.set(node.path, node.mtime);
-      }
-    }
   }
 
   /** 将当前仓库目录树按给定展开路径集合平铺为左侧抽屉目录列表。 */
@@ -2410,8 +2380,10 @@ export class VaultViewModel {
     try {
       const refs: TagRef[] = await TagDao.listAll(context, this.currentVault.id);
       const names: string[] = [];
+      const seenTags: Set<string> = new Set<string>();
       for (const ref of refs) {
-        if (ref.tag.length > 0 && !names.includes(ref.tag)) {
+        if (ref.tag.length > 0 && !seenTags.has(ref.tag)) {
+          seenTags.add(ref.tag);
           names.push(ref.tag);
         }
       }
@@ -3258,29 +3230,26 @@ export class VaultViewModel {
   public async rescanVault(): Promise<void> {
     const manager: VaultManager | null = this.manager;
     const context: common.Context | null = this.context;
-    if (manager === null || context === null) {
-      return;
-    }
-    // 文件树直接读文件系统：先刷新让同步拉取的新笔记立即可见，
-    // 不必等待下方全量扫描与逐篇索引（720 篇约需十几秒）完成。
+    if (manager === null || context === null) { return; }
+    const runGen: number = ++this.indexRunGen;
+    const vaultId: number = this.currentVault.id;
     await this.refreshTree();
+    if (runGen !== this.indexRunGen || this.currentVault.id !== vaultId) { return; }
     await manager.scanVault(this.currentVault);
-    const notes: NoteRow[] = await NoteDao.listByVault(context, this.currentVault.id);
-    // 解析表整批构建一次：循环内 note 表不再变化（scanVault 已登记全部文件），
-    // 逐篇复用避免每篇一次全表扫描（720 篇仓库重建从 O(N²) 次查询降为 O(N)）。
+    const notes: NoteRow[] = await NoteDao.listByVault(context, vaultId);
     const resolver: Map<string, string> = IndexPipeline.buildResolverFromNotes(notes);
+    let lastYieldMs: number = Date.now();
     for (const note of notes) {
-      // 单篇笔记读取/解析/索引失败不中断整批：本方法常以 fire-and-forget 方式
-      // 在同步完成后调用，任何一处抛错都会静默吞掉后续的树刷新，导致笔记不出现。
+      if (runGen !== this.indexRunGen || this.currentVault.id !== vaultId) { return; }
       try {
         const content: string = await manager.readNote(this.currentVault, note.path);
         const document: MdDocument = MarkdownParser.parse(content);
         await IndexPipeline.indexNote(context, note, document, resolver);
-      } catch (error) {
-        LOG.warn(`rescan index note failed: ${note.path}`);
-      }
+      } catch (error) { LOG.warn(`rescan index note failed: ${note.path}`); }
+      if (Date.now() - lastYieldMs >= 12) { await VaultTreeScanner.yieldToUi(); lastYieldMs = Date.now(); }
     }
-    await this.refreshTree();
+    if (runGen !== this.indexRunGen || this.currentVault.id !== vaultId) { return; }
+    await this.refreshAllTags();
     await this.refreshOpenNoteFromDisk();
     await this.refreshNoteInfo();
     this.indexRevision++;

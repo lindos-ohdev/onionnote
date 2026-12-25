@@ -1109,18 +1109,6 @@
       "value": "还没有笔记，点按右下角 + 开始创作"
     },
     {
-      "name": "design_time_now",
-      "value": "刚刚"
-    },
-    {
-      "name": "design_time_min",
-      "value": "%d 分钟前"
-    },
-    {
-      "name": "design_time_hour",
-      "value": "%d 小时前"
-    },
-    {
       "name": "design_time_yesterday",
       "value": "昨天"
     },

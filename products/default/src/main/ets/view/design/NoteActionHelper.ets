@@ -7,6 +7,7 @@ import { VaultInfo } from '@ohos/domain';
 import { TrashMoveRecord, VaultPath } from '@ohos/vault';
 import { Logger } from '@ohos/common';
 import { noteTitleFromPath } from '../../viewmodel/EditorTextUtils';
+import { NoteTimeFormatter, NoteTimeLabel } from '../../viewmodel/NoteTimeFormatter';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
 
 const LOG: Logger = new Logger('OnionNoteAction');
@@ -388,31 +389,11 @@ export function isDailyNotePath(path: string, dailyFolder: string = VaultPath.DA
   return VaultPath.isDailyNotePath(path, dailyFolder);
 }
 
-/** 最近访问的相对时间文案。 */
-export function formatNoteRelativeTime(openedAt: number): ResourceStr {
-  if (openedAt <= 0) {
-    return '';
-  }
-  const diffMs: number = Date.now() - openedAt;
-  const minuteMs: number = 60 * 1000;
-  const hourMs: number = 60 * minuteMs;
-  const dayMs: number = 24 * hourMs;
-  if (diffMs < minuteMs) {
-    return $r('app.string.design_time_now');
-  }
-  if (diffMs < hourMs) {
-    return $r('app.string.design_time_min', Math.floor(diffMs / minuteMs));
-  }
-  if (diffMs < dayMs) {
-    return $r('app.string.design_time_hour', Math.floor(diffMs / hourMs));
-  }
-  if (diffMs < 2 * dayMs) {
+/** 笔记展示时间文案（方案 A：今天 HH:mm / 昨天 / 当年 MM-DD / 跨年 YYYY-MM-DD，零定时器）。 */
+export function formatNoteDisplayTime(tsMs: number, nowMs: number = Date.now()): ResourceStr {
+  const label: NoteTimeLabel = NoteTimeFormatter.format(tsMs, nowMs);
+  if (label.isYesterday) {
     return $r('app.string.design_time_yesterday');
   }
-  const date: Date = new Date(openedAt);
-  const pad = (value: number): string => value < 10 ? `0${value}` : `${value}`;
-  if (date.getFullYear() !== new Date().getFullYear()) {
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-  }
-  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return label.text;
 }

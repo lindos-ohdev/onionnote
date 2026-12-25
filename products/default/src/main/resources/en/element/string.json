@@ -1109,18 +1109,6 @@
       "value": "No notes yet. Tap + to start writing."
     },
     {
-      "name": "design_time_now",
-      "value": "Just now"
-    },
-    {
-      "name": "design_time_min",
-      "value": "%dm ago"
-    },
-    {
-      "name": "design_time_hour",
-      "value": "%dh ago"
-    },
-    {
       "name": "design_time_yesterday",
       "value": "Yesterday"
     },

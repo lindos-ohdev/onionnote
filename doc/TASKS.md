@@ -19,6 +19,46 @@
 
 ## 进行中
 
+### [2026-12-26] 大仓库（数千篇笔记）防冻屏与性能优化
+- 状态：已完成
+- 目标：根治仓库有数千篇笔记时的主线程阻塞与冻屏（`APP_FREEZE`）风险，确保打开、滑动、排序、读写与后台索引全程流畅不卡顿。
+- 范围：`VaultTreeScanner.ets`（新增）、`RepoFs.ets`、`VaultManager.ets`、`DbHelper.ets`、`NoteDao.ets`、`IndexPipeline.ets`、`features/vault/Index.ets`、`NoteSortPrefs.ets`、`VaultViewModel.ets`、`DesignIndex.ets`、`LocalUnit.test.ets`。
+- 方案要点（对照华为官方文档《多线程操作密集型关系型数据库和文件读写》与 `Interface (Transaction)`、`AGENTS.md` 红线 16/19）：
+  - **一阶根因消除**：① 消除 `refreshTree`→`listVaultFiles`→`syncIndex`→逐文件 `statFile` 的 4 重同步遍历；② `IndexPipeline.indexNote` 合并为单写事务（数十次 autocommit fsync → 1 次）；③ `skipHidden` 在目录遍历期直接剪枝 `.history/`、`.trash/` 等隐藏目录；④ `UriRepoFs.list` 优先走 `statSync(path)`（3 syscall → 1 syscall）。
+  - **二阶/三阶防回归**：① `VaultTreeScanner.scanPathOffThread` 仅接收纯原始路径/参数并返回纯字段 POD 数组（零 HAR 单例依赖，规避 faqs-arkts-47），URI 仓库自动降级为 12ms 时间片迭代让帧；② `DbHelper.runExclusiveWrite` / `runInTransaction` 串行化全部写事务，杜绝后台索引与用户保存并发触发 `14800024`；③ `scanVault` 改为差异更新（不再先清空整表，避免中途被杀丢索引）并对未变更文件跳过 `sha256` 重算；④ `VaultViewModel` 引入 `indexRunGen` 代际取消令牌，切库/重扫立即中止旧批次，且 `selectVault` 改为首屏立即可用 + 后台 12ms 时间片增量索引；⑤ `refreshAllTags` 改 `Set` O(T)、`DesignIndex.shelfNotes` 改 `mtimeByPath.has` O(1)、`NoteSortPrefs` 缓存 `intl.Collator`（带运行时探针兜底单测宿主）。
+- 分步清单：
+  - [x] 全链路审计定位 9 处阻塞/冗余 I/O 热点并查阅华为官方并发与事务文档
+  - [x] 新建 `VaultTreeScanner.ets` 并改造 `RepoFs`/`VaultManager`/`DbHelper`/`NoteDao`/`IndexPipeline`/`NoteSortPrefs`/`VaultViewModel`/`DesignIndex`
+  - [x] 补充 3,000 条大仓库建树与串行写锁恢复单测（4 模块单测全绿）
+  - [x] `Mate 90 Pro` 导入 2,500 篇笔记 + 500 份 `.history/` 隐藏快照实测冷启动/滚动/排序/开篇/抽屉与后台索引
+- 最新进度：2026-12-26 全部完成：`check arkts` 9 文件 0 错误、`devecocli build` 成功、`audit-guard` `FAIL=0`、`markdown` **113/113** / `vault` **44/44** / `default` **101/101** 全通过；`Mate 90 Pro` 实测 `imported`（2,500 篇，500 份隐藏快照全剪枝）冷启动首帧 ~200ms、快速滑动与 `文件名 ↑/↓` 瞬时响应、后台建满 2,500 篇索引全程 0 `APP_FREEZE` / 0 `THREAD_BLOCK` / 0 `14800024`。
+
+### [2026-12-26] 模拟器端到端实测 Documents/ 与自选目录仓库全流程及极端条件
+- 状态：已完成
+- 目标：在 `Mate 90 Pro`（`127.0.0.1:5555`）与 `Huawei_2in1_Foldable`（`127.0.0.1:5559`）模拟器上完整点击系统授权/文件选择器弹窗，端到端实测 `文档`（`Documents/`）与 `自选目录`（`userDir`）两类仓库。
+- 范围：`features/vault/src/main/ets/manager/RepoFs.ets`、`products/default/src/main/ets/viewmodel/PublicVaultCreator.ets`、`products/default/src/main/ets/view/design/DialogHost.ets`。
+- 分步清单：
+  - [x] 核查 `VaultManager` / `RepoFs` / 授权持久化代码路径与 debug profile ACL（已确认含 `READ_WRITE_DOCUMENTS_DIRECTORY` 与 `FILE_ACCESS_PERSIST`）
+  - [x] 实测 `文档`（`Documents/`）弹窗授权、`mkdir`、写笔记、冷启动与 `renameSync`（抓到 `Documents/` 下 `-13 EACCES` 致命 Bug 并修复）
+  - [x] 实测 `自选目录`（系统文件选择器弹窗）选目录建库（含中文/空格/括号、空文件、`.tmp` 过滤）、嵌套写日记、冷启动持久化（`activated 1 custom vault permission(s)`）
+  - [x] 实测删除 `userDir` 仓库专用提示文案且磁盘原始文件 100% 保留；核查 `Mate 90 Pro` 手机端 `文档` 误露问题并修复
+  - [x] 汇总实测报告并更新 `doc/DEVELOPMENT.md`
+- 风险与回滚：三处修复均为最小范围防御性回退/门控；待真机 `nova 14 Ultra` 复验 `自选目录`（手机端 `DocumentSelectMode.FOLDER` 在模拟器上 `浏览` 视图无直选底栏，仅右上角菜单 `多选` 可勾选）与 `Documents/` `utimes` 日志。
+- 最新进度：2026-12-26 00:47 已完成全部实测与修复回归：`devecocli check arkts` 0 错误、`devecocli build` 成功、`audit-guard` `FAIL=0`；`2in1` 上 `Doc2in1Test` 创建 `日记/2026-12/2026-12-26.md` 成功且零 `.tmp` 残留；`Custom2in1Test` 冷启动恢复授权、删除不删 `docs2/` 原文件均验证通过；`Mate 90 Pro` 新建弹窗已正确隐藏 `文档` 与无关 `使用已有文件夹` 开关。
+
+### [2026-12-25] 列表时间改为方案 A（绝对时间 + 自然日）并修复同步 mtime 修复遗漏
+- 状态：已完成
+- 目标：将笔记列表时间统一改为方案 A（今天 `HH:mm` / 昨天 / 当年 `MM-DD` / 跨年 `YYYY-MM-DD`，零 60s 常驻定时器，仅在 `onForeground`/`onPageShow`/同步/保存刷新 `dayKey`），并修复 `becdfb9` 中 `SyncMtimeHelper.applyRepairs` 漏调于正常提交路径 `persistSyncState()` 的 Bug。
+- 范围：`NoteTimeFormatter.ets`（新增）、`NoteActionHelper.ets`、`HomeNoteCards.ets`、`RecentNotesPanel.ets`、`VaultViewModel.ets`、`DesignIndex.ets`（0 净增）、`string.json`×3、`SyncModel.ets`、`SyncEngine.ets`、`SyncViewModel.ets`、`AbilityHardening.test.ets`、`SyncEngine.test.ets`。**不做**：改动 `PullSyncIndicator` 的「上次同步」相对时间。
+- 方案要点：新建无 UI 依赖的 `NoteTimeFormatter.ets` 作为单一事实源；严格按自然日（`new Date(y, m, d - 1)`）判断「昨天」，消除 48h 滑动窗口误差；`VaultViewModel` 维护 `@Trace dayKey`（由 `refreshTree` / `onForeground` / `onPageShow` / `refreshDerivedViews` 刷新）并通过 `@Param dayKey` 下传四类卡片，确保跨午夜时 `Repeat.virtualScroll` 正常刷新；在 `SyncEngine.persistSyncState()` 采集 `finalEntries` 前调用 `SyncMtimeHelper.applyRepairs()` 并把 `mtimesRepaired` 接入 `SyncViewModel.onSyncComplete`。
+- 分步清单：
+  - [x] 核查现有时间格式化分散点与 `SyncMtimeHelper.applyRepairs` 调用链（发现仅在 `persistPartialCheckpoint` 调用，成功路径漏调）
+  - [x] 新建 `NoteTimeFormatter.ets` 并修复 `SyncModel`/`SyncEngine`/`SyncViewModel`
+  - [x] 收敛 `NoteActionHelper`、`HomeNoteCards`、`RecentNotesPanel` 并接线 `VaultViewModel`/`DesignIndex`/三 locale `string.json`
+  - [x] 补充单元测试，运行 `check arkts`、单测、`devecocli build`、`audit-guard` 与模拟器验证
+- 风险与回滚：`DesignIndex.ets`（4756/4756）、`VaultViewModel.ets`（3380/3380）、`SyncEngine.ets`（1530/1531）均严守基线；真机 `Documents/` 仓库是否允许 `fileIo.utimes` 以及 WebDAV 远端自身是否保留旧 `mtime` 仍需真机实测日志确认（`utimes` 失败时不会写脏 `sync_state`）。
+- 最新进度：2026-12-26 00:21 已完成列表时间方案 A、同步 `mtime` 修复与 `HomeTimelineNoteRow` 窄容器紧凑态（`< 320vp` 隐藏冗余迷你封面并收紧间距/按钮，零改 `DesignIndex.ets`）。`check arkts` 0 错误、`default` 单测 **100/100** 通过、`devecocli build` 成功、`audit-guard` `FAIL=0`；四台模拟器全覆盖实测通过：`Mate X7` 窄左栏标题（`会议纪要`/`待办清单`/`读书笔记`/`项目计划`）与 `Templates` 徽章完整展示，`Mate 90 Pro` / `Huawei_2in1_Foldable` / `MatePad Pro 13` 宽形态保持原样零回归。待真机 `nova 14 Ultra` 无线调试上线后确认 `repaired=` 与 `uri utimes` 日志。
+
 ### [2026-12-25] 服务卡片「待办事项」升级（+ 新增待办到今日日记 + 四尺寸 Ceramic Washi 美学）
 - 状态：已完成
 - 目标：在桌面服务卡片增加「+ 新增待办事项」入口（一键拉起主应用轻量弹窗，写入今日日记并立即刷新桌面卡片），并将 `OnionNoteCard` 全部 4 种尺寸（`1*2`/`2*2`/`2*4`/`4*4`）升级为 Ceramic Washi 纸感美学与大触控热区圆环勾选。

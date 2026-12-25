@@ -1,8 +1,9 @@
 import { VaultPath } from '@ohos/vault';
 import { MoreDotsIcon } from '@ohos/common';
+import { NoteTimeFormatter } from '../../viewmodel/NoteTimeFormatter';
 import { RecentNoteItem } from '../../viewmodel/VaultViewModel';
 import {
-  formatNoteRelativeTime,
+  formatNoteDisplayTime,
   isDailyNotePath,
   ItemLongPressModifier,
   noteCoverColor,
@@ -41,19 +42,11 @@ struct CardMoreDotsButton {
   }
 }
 
-/** 统一获取卡片展示时间戳（毫秒）：优先真实文件 mtime（含云端同步回写），无则回退本地 openedAt。 */
-function effectiveNoteTimeMs(mtimeSec: number, openedAtMs: number): number {
-  if (mtimeSec > 0) {
-    return mtimeSec > 100000000000 ? mtimeSec : mtimeSec * 1000;
-  }
-  return openedAtMs;
-}
-
 function resolveTimelinePrimaryBadge(item: RecentNoteItem, fallbackIdx: number, mtimeSec: number = 0): string {
   if (item.title.length >= 10 && item.title.charAt(4) === '-' && item.title.charAt(7) === '-') {
     return item.title.substring(8, 10);
   }
-  const tsMs: number = effectiveNoteTimeMs(mtimeSec, item.openedAt);
+  const tsMs: number = NoteTimeFormatter.effectiveNoteTimeMs(mtimeSec, item.openedAt);
   if (tsMs > 0) {
     const d: Date = new Date(tsMs);
     const day: number = d.getDate();
@@ -74,7 +67,7 @@ function resolveTimelineSecondaryBadge(item: RecentNoteItem, mtimeSec: number = 
       return $r('app.string.timeline_month_fmt', monthNum);
     }
   }
-  const tsMs: number = effectiveNoteTimeMs(mtimeSec, item.openedAt);
+  const tsMs: number = NoteTimeFormatter.effectiveNoteTimeMs(mtimeSec, item.openedAt);
   if (tsMs > 0) {
     const d: Date = new Date(tsMs);
     return $r('app.string.timeline_month_fmt', d.getMonth() + 1);
@@ -108,6 +101,7 @@ function createNoteLongPressModifier(
 export struct HomeRecentNoteCard {
   @Param item: RecentNoteItem = new RecentNoteItem();
   @Param mtimeSec: number = 0;
+  @Param dayKey: string = '';
   @Param bookmarked: boolean = false;
   @Param selected: boolean = false;
   @Param selectionMode: boolean = false;
@@ -171,10 +165,12 @@ export struct HomeRecentNoteCard {
               .width(14)
               .height(14)
           }
-          if (effectiveNoteTimeMs(this.mtimeSec, this.item.openedAt) > 0) {
-            Text(formatNoteRelativeTime(effectiveNoteTimeMs(this.mtimeSec, this.item.openedAt)))
+          if (NoteTimeFormatter.effectiveNoteTimeMs(this.mtimeSec, this.item.openedAt) > 0) {
+            Text(this.dayKey.length >= 0 ? formatNoteDisplayTime(NoteTimeFormatter.effectiveNoteTimeMs(this.mtimeSec, this.item.openedAt)) : '')
               .fontSize(11.5)
               .fontColor(noteTintFg(this.item.path))
+              .maxLines(1)
+              .flexShrink(0)
           }
         }
         .width('100%')
@@ -334,6 +330,7 @@ export struct HomeBookmarkNoteCard {
 export struct HomeTimelineNoteRow {
   @Param item: RecentNoteItem = new RecentNoteItem();
   @Param mtimeSec: number = 0;
+  @Param dayKey: string = '';
   @Param index: number = 0;
   @Param bookmarked: boolean = false;
   @Param selected: boolean = false;
@@ -356,9 +353,11 @@ export struct HomeTimelineNoteRow {
     },
     (): void => { this.onLongPressEnd(); }
   );
+  /** 容器宽度驱动的紧凑态（< 320vp，适配折叠展开窄左栏、小窗分屏与多选模式）。 */
+  @Local isCompact: boolean = false;
 
   build() {
-    Row({ space: 12 }) {
+    Row({ space: this.isCompact ? 8 : 12 }) {
       if (this.selectionMode) {
         Text(this.checked ? '✓' : '')
           .fontSize(12)
@@ -372,38 +371,40 @@ export struct HomeTimelineNoteRow {
       }
       Column({ space: 2 }) {
         Text(resolveTimelinePrimaryBadge(this.item, this.index, this.mtimeSec))
-          .fontSize(22)
+          .fontSize(this.isCompact ? 19 : 22)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.design_text_primary'))
         Text(resolveTimelineSecondaryBadge(this.item, this.mtimeSec))
           .fontSize(11)
           .fontColor($r('app.color.design_text_secondary'))
       }
-      .width(44)
+      .width(this.isCompact ? 36 : 44)
       .alignItems(HorizontalAlign.Start)
       .padding({ top: 4 })
 
-      Column({ space: 10 }) {
-        Row({ space: 10 }) {
-          Column() {
-            Text(this.item.title.length > 0 ?
-              this.item.title.substring(0, Math.min(2, this.item.title.length)) : 'MD')
-              .fontSize(11)
-              .fontWeight(FontWeight.Bold)
-              .fontColor($r('app.color.design_cover_text'))
-              .maxLines(1)
+      Column({ space: this.isCompact ? 8 : 10 }) {
+        Row({ space: this.isCompact ? 6 : 10 }) {
+          if (!this.isCompact) {
+            Column() {
+              Text(this.item.title.length > 0 ?
+                this.item.title.substring(0, Math.min(2, this.item.title.length)) : 'MD')
+                .fontSize(11)
+                .fontWeight(FontWeight.Bold)
+                .fontColor($r('app.color.design_cover_text'))
+                .maxLines(1)
+            }
+            .width(36)
+            .height(42)
+            .borderRadius(8)
+            .justifyContent(FlexAlign.Center)
+            .alignItems(HorizontalAlign.Center)
+            .backgroundColor(noteCoverColor(this.item.path))
+            .border({ width: 1, color: $r('app.color.design_stroke') })
           }
-          .width(36)
-          .height(42)
-          .borderRadius(8)
-          .justifyContent(FlexAlign.Center)
-          .alignItems(HorizontalAlign.Center)
-          .backgroundColor(noteCoverColor(this.item.path))
-          .border({ width: 1, color: $r('app.color.design_stroke') })
 
           Column({ space: 4 }) {
             Text(this.item.title)
-              .fontSize(16)
+              .fontSize(this.isCompact ? 15 : 16)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.design_text_primary'))
               .maxLines(1)
@@ -412,10 +413,11 @@ export struct HomeTimelineNoteRow {
               .fontSize(11)
               .fontWeight(FontWeight.Medium)
               .fontColor(noteTintFg(this.item.path))
-              .padding({ left: 8, right: 8, top: 2, bottom: 2 })
+              .padding({ left: this.isCompact ? 6 : 8, right: this.isCompact ? 6 : 8, top: 2, bottom: 2 })
               .borderRadius(8)
               .backgroundColor(noteTintPill(this.item.path))
               .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
           }
           .alignItems(HorizontalAlign.Start)
           .layoutWeight(1)
@@ -429,15 +431,15 @@ export struct HomeTimelineNoteRow {
                 .width(18)
                 .height(18)
             }
-            .width(32)
-            .height(32)
+            .width(this.isCompact ? 28 : 32)
+            .height(this.isCompact ? 28 : 32)
             .onClick(() => {
               this.onToggleBookmark(this.item.path);
             })
 
             CardMoreDotsButton({
               tintColor: noteTintFg(this.item.path),
-              compact: false,
+              compact: this.isCompact,
               onTap: (x: number, y: number): void => {
                 this.onMore(this.item.path, x, y);
               }
@@ -458,16 +460,18 @@ export struct HomeTimelineNoteRow {
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .layoutWeight(1)
-          if (effectiveNoteTimeMs(this.mtimeSec, this.item.openedAt) > 0) {
-            Text(formatNoteRelativeTime(effectiveNoteTimeMs(this.mtimeSec, this.item.openedAt)))
+          if (NoteTimeFormatter.effectiveNoteTimeMs(this.mtimeSec, this.item.openedAt) > 0) {
+            Text(this.dayKey.length >= 0 ? formatNoteDisplayTime(NoteTimeFormatter.effectiveNoteTimeMs(this.mtimeSec, this.item.openedAt)) : '')
               .fontSize(11)
               .fontColor(noteTintFg(this.item.path))
+              .maxLines(1)
+              .flexShrink(0)
           }
         }
         .width('100%')
       }
       .layoutWeight(1)
-      .padding(14)
+      .padding(this.isCompact ? 10 : 14)
       .borderRadius(18)
       .backgroundColor(noteTintBg(this.item.path))
       .border({
@@ -487,6 +491,16 @@ export struct HomeTimelineNoteRow {
     }
     .width('100%')
     .alignItems(VerticalAlign.Top)
+    .onAreaChange((_oldVal: Area, newVal: Area): void => {
+      const w: number = Number(newVal.width);
+      if (w > 0) {
+        const effective: number = w - (this.selectionMode ? 28 : 0);
+        const next: boolean = effective < 320;
+        if (next !== this.isCompact) {
+          this.isCompact = next;
+        }
+      }
+    })
   }
 }
 
@@ -495,6 +509,7 @@ export struct HomeTimelineNoteRow {
 export struct HomeBookCoverCard {
   @Param item: RecentNoteItem = new RecentNoteItem();
   @Param mtimeSec: number = 0;
+  @Param dayKey: string = '';
   @Param coverHeight: number = 130;
   @Param bookmarked: boolean = false;
   @Param selected: boolean = false;
@@ -593,7 +608,8 @@ export struct HomeBookCoverCard {
         .width('100%')
 
       Row({ space: 4 }) {
-        Text(effectiveNoteTimeMs(this.mtimeSec, this.item.openedAt) > 0 ? formatNoteRelativeTime(effectiveNoteTimeMs(this.mtimeSec, this.item.openedAt)) : this.item.path)
+        Text(NoteTimeFormatter.effectiveNoteTimeMs(this.mtimeSec, this.item.openedAt) > 0 ?
+          (this.dayKey.length >= 0 ? formatNoteDisplayTime(NoteTimeFormatter.effectiveNoteTimeMs(this.mtimeSec, this.item.openedAt)) : '') : this.item.path)
           .fontSize(11)
           .fontColor($r('app.color.design_text_secondary'))
           .maxLines(1)
@@ -630,6 +646,7 @@ export struct HomeBookCoverCard {
 export struct HomeFeaturedSpreadCard {
   @Param item: RecentNoteItem = new RecentNoteItem();
   @Param mtimeSec: number = 0;
+  @Param dayKey: string = '';
   @Param bookmarked: boolean = false;
   @Param selected: boolean = false;
   @Event onOpen: (path: string) => void = (_path: string): void => {};
@@ -740,7 +757,8 @@ export struct HomeFeaturedSpreadCard {
         .width('100%')
 
       Row({ space: 4 }) {
-        Text(effectiveNoteTimeMs(this.mtimeSec, this.item.openedAt) > 0 ? formatNoteRelativeTime(effectiveNoteTimeMs(this.mtimeSec, this.item.openedAt)) : noteFolderBadge(this.item.path))
+        Text(NoteTimeFormatter.effectiveNoteTimeMs(this.mtimeSec, this.item.openedAt) > 0 ?
+          (this.dayKey.length >= 0 ? formatNoteDisplayTime(NoteTimeFormatter.effectiveNoteTimeMs(this.mtimeSec, this.item.openedAt)) : '') : noteFolderBadge(this.item.path))
           .fontSize(11)
           .fontColor($r('app.color.design_text_secondary'))
           .maxLines(1)
