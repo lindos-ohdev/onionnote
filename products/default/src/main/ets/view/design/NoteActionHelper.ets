@@ -411,5 +411,8 @@ export function formatNoteRelativeTime(openedAt: number): ResourceStr {
   }
   const date: Date = new Date(openedAt);
   const pad = (value: number): string => value < 10 ? `0${value}` : `${value}`;
+  if (date.getFullYear() !== new Date().getFullYear()) {
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  }
   return `${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }

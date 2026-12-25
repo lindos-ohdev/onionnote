@@ -41,12 +41,21 @@ struct CardMoreDotsButton {
   }
 }
 
-function resolveTimelinePrimaryBadge(item: RecentNoteItem, fallbackIdx: number): string {
+/** 统一获取卡片展示时间戳（毫秒）：优先真实文件 mtime（含云端同步回写），无则回退本地 openedAt。 */
+function effectiveNoteTimeMs(mtimeSec: number, openedAtMs: number): number {
+  if (mtimeSec > 0) {
+    return mtimeSec > 100000000000 ? mtimeSec : mtimeSec * 1000;
+  }
+  return openedAtMs;
+}
+
+function resolveTimelinePrimaryBadge(item: RecentNoteItem, fallbackIdx: number, mtimeSec: number = 0): string {
   if (item.title.length >= 10 && item.title.charAt(4) === '-' && item.title.charAt(7) === '-') {
     return item.title.substring(8, 10);
   }
-  if (item.openedAt > 0) {
-    const d: Date = new Date(item.openedAt);
+  const tsMs: number = effectiveNoteTimeMs(mtimeSec, item.openedAt);
+  if (tsMs > 0) {
+    const d: Date = new Date(tsMs);
     const day: number = d.getDate();
     return day < 10 ? `0${day}` : `${day}`;
   }
@@ -58,15 +67,16 @@ function resolveTimelinePrimaryBadge(item: RecentNoteItem, fallbackIdx: number):
   return seq < 10 ? `0${seq}` : `${seq}`;
 }
 
-function resolveTimelineSecondaryBadge(item: RecentNoteItem): ResourceStr {
+function resolveTimelineSecondaryBadge(item: RecentNoteItem, mtimeSec: number = 0): ResourceStr {
   if (item.title.length >= 10 && item.title.charAt(4) === '-' && item.title.charAt(7) === '-') {
     const monthNum: number = Number.parseInt(item.title.substring(5, 7));
     if (!Number.isNaN(monthNum) && monthNum >= 1 && monthNum <= 12) {
       return $r('app.string.timeline_month_fmt', monthNum);
     }
   }
-  if (item.openedAt > 0) {
-    const d: Date = new Date(item.openedAt);
+  const tsMs: number = effectiveNoteTimeMs(mtimeSec, item.openedAt);
+  if (tsMs > 0) {
+    const d: Date = new Date(tsMs);
     return $r('app.string.timeline_month_fmt', d.getMonth() + 1);
   }
   return $r('app.string.more_stat_notes');
@@ -97,6 +107,7 @@ function createNoteLongPressModifier(
 @ComponentV2
 export struct HomeRecentNoteCard {
   @Param item: RecentNoteItem = new RecentNoteItem();
+  @Param mtimeSec: number = 0;
   @Param bookmarked: boolean = false;
   @Param selected: boolean = false;
   @Param selectionMode: boolean = false;
@@ -160,8 +171,8 @@ export struct HomeRecentNoteCard {
               .width(14)
               .height(14)
           }
-          if (this.item.openedAt > 0) {
-            Text(formatNoteRelativeTime(this.item.openedAt))
+          if (effectiveNoteTimeMs(this.mtimeSec, this.item.openedAt) > 0) {
+            Text(formatNoteRelativeTime(effectiveNoteTimeMs(this.mtimeSec, this.item.openedAt)))
               .fontSize(11.5)
               .fontColor(noteTintFg(this.item.path))
           }
@@ -223,6 +234,7 @@ export struct HomeRecentNoteCard {
 @ComponentV2
 export struct HomeBookmarkNoteCard {
   @Param item: RecentNoteItem = new RecentNoteItem();
+  @Param mtimeSec: number = 0;
   @Param selected: boolean = false;
   @Event onOpen: (path: string) => void = (_path: string): void => {};
   @Event onToggleBookmark: (path: string) => void = (_path: string): void => {};
@@ -321,6 +333,7 @@ export struct HomeBookmarkNoteCard {
 @ComponentV2
 export struct HomeTimelineNoteRow {
   @Param item: RecentNoteItem = new RecentNoteItem();
+  @Param mtimeSec: number = 0;
   @Param index: number = 0;
   @Param bookmarked: boolean = false;
   @Param selected: boolean = false;
@@ -358,11 +371,11 @@ export struct HomeTimelineNoteRow {
           .border({ width: 1, color: $r('app.color.design_stroke') })
       }
       Column({ space: 2 }) {
-        Text(resolveTimelinePrimaryBadge(this.item, this.index))
+        Text(resolveTimelinePrimaryBadge(this.item, this.index, this.mtimeSec))
           .fontSize(22)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.design_text_primary'))
-        Text(resolveTimelineSecondaryBadge(this.item))
+        Text(resolveTimelineSecondaryBadge(this.item, this.mtimeSec))
           .fontSize(11)
           .fontColor($r('app.color.design_text_secondary'))
       }
@@ -445,8 +458,8 @@ export struct HomeTimelineNoteRow {
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .layoutWeight(1)
-          if (this.item.openedAt > 0) {
-            Text(formatNoteRelativeTime(this.item.openedAt))
+          if (effectiveNoteTimeMs(this.mtimeSec, this.item.openedAt) > 0) {
+            Text(formatNoteRelativeTime(effectiveNoteTimeMs(this.mtimeSec, this.item.openedAt)))
               .fontSize(11)
               .fontColor(noteTintFg(this.item.path))
           }
@@ -481,6 +494,7 @@ export struct HomeTimelineNoteRow {
 @ComponentV2
 export struct HomeBookCoverCard {
   @Param item: RecentNoteItem = new RecentNoteItem();
+  @Param mtimeSec: number = 0;
   @Param coverHeight: number = 130;
   @Param bookmarked: boolean = false;
   @Param selected: boolean = false;
@@ -579,7 +593,7 @@ export struct HomeBookCoverCard {
         .width('100%')
 
       Row({ space: 4 }) {
-        Text(this.item.openedAt > 0 ? formatNoteRelativeTime(this.item.openedAt) : this.item.path)
+        Text(effectiveNoteTimeMs(this.mtimeSec, this.item.openedAt) > 0 ? formatNoteRelativeTime(effectiveNoteTimeMs(this.mtimeSec, this.item.openedAt)) : this.item.path)
           .fontSize(11)
           .fontColor($r('app.color.design_text_secondary'))
           .maxLines(1)
@@ -615,6 +629,7 @@ export struct HomeBookCoverCard {
 @ComponentV2
 export struct HomeFeaturedSpreadCard {
   @Param item: RecentNoteItem = new RecentNoteItem();
+  @Param mtimeSec: number = 0;
   @Param bookmarked: boolean = false;
   @Param selected: boolean = false;
   @Event onOpen: (path: string) => void = (_path: string): void => {};
@@ -725,7 +740,7 @@ export struct HomeFeaturedSpreadCard {
         .width('100%')
 
       Row({ space: 4 }) {
-        Text(this.item.openedAt > 0 ? formatNoteRelativeTime(this.item.openedAt) : noteFolderBadge(this.item.path))
+        Text(effectiveNoteTimeMs(this.mtimeSec, this.item.openedAt) > 0 ? formatNoteRelativeTime(effectiveNoteTimeMs(this.mtimeSec, this.item.openedAt)) : noteFolderBadge(this.item.path))
           .fontSize(11)
           .fontColor($r('app.color.design_text_secondary'))
           .maxLines(1)

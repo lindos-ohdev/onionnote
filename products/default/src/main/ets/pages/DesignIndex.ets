@@ -2015,14 +2015,14 @@ struct DesignIndex {
           Repeat<RecentNoteItem>(this.scopedNotes)
             .virtualScroll({ totalCount: this.scopedNotes.length })
             .key((item: RecentNoteItem, _index: number) => this.filesViewMode === 1 ?
-              `tl_${this.currentFolderPath}_${this.filesSortMode}_${item.path}_${item.openedAt}_${this.isWide && this.vm.selectedPath === item.path ? 1 : 0}` :
-              `note_${this.currentFolderPath}_${this.filesSortMode}_${item.path}_${item.openedAt}_${this.isWide && this.vm.selectedPath === item.path ? 1 : 0}`)
+              `tl_${this.currentFolderPath}_${this.filesSortMode}_${item.path}_${this.vm.mtimeByPath.get(item.path) ?? 0}_${item.openedAt}_${this.isWide && this.vm.selectedPath === item.path ? 1 : 0}` :
+              `note_${this.currentFolderPath}_${this.filesSortMode}_${item.path}_${this.vm.mtimeByPath.get(item.path) ?? 0}_${item.openedAt}_${this.isWide && this.vm.selectedPath === item.path ? 1 : 0}`)
             .templateId((_item: RecentNoteItem, _index: number): string =>
               this.filesViewMode === 1 ? 'timeline' : '')
             .each((ri: RepeatItem<RecentNoteItem>) => {
               ListItem() {
                 HomeRecentNoteCard({
-                  item: ri.item,
+                  item: ri.item, mtimeSec: this.vm.mtimeByPath.get(ri.item.path) ?? 0,
                   bookmarked: this.vm.isBookmarked(ri.item.path),
                   selected: this.isWide && this.vm.selectedPath === ri.item.path,
                   dailyNoteFolder: this.vm.dailyNoteFolder,
@@ -2039,7 +2039,7 @@ struct DesignIndex {
             .template('timeline', (ri: RepeatItem<RecentNoteItem>) => {
               ListItem() {
                 HomeTimelineNoteRow({
-                  item: ri.item,
+                  item: ri.item, mtimeSec: this.vm.mtimeByPath.get(ri.item.path) ?? 0,
                   index: ri.index,
                   bookmarked: this.vm.isBookmarked(ri.item.path),
                   selected: this.isWide && this.vm.selectedPath === ri.item.path,
@@ -2115,14 +2115,14 @@ struct DesignIndex {
           Repeat<RecentNoteItem>(this.bookmarkNotes)
             .virtualScroll({ totalCount: this.bookmarkNotes.length })
             .key((item: RecentNoteItem, _index: number) => this.filesViewMode === 1 ?
-              `bmtl_${this.filesSortMode}_${item.path}_${item.openedAt}_${this.isWide && this.vm.selectedPath === item.path ? 1 : 0}` :
-              `bm_${this.filesSortMode}_${item.path}_${item.openedAt}_${this.isWide && this.vm.selectedPath === item.path ? 1 : 0}`)
+              `bmtl_${this.filesSortMode}_${item.path}_${this.vm.mtimeByPath.get(item.path) ?? 0}_${item.openedAt}_${this.isWide && this.vm.selectedPath === item.path ? 1 : 0}` :
+              `bm_${this.filesSortMode}_${item.path}_${this.vm.mtimeByPath.get(item.path) ?? 0}_${item.openedAt}_${this.isWide && this.vm.selectedPath === item.path ? 1 : 0}`)
             .templateId((_item: RecentNoteItem, _index: number): string =>
               this.filesViewMode === 1 ? 'timeline' : '')
             .each((ri: RepeatItem<RecentNoteItem>) => {
               ListItem() {
                 HomeBookmarkNoteCard({
-                  item: ri.item,
+                  item: ri.item, mtimeSec: this.vm.mtimeByPath.get(ri.item.path) ?? 0,
                   selected: this.isWide && this.vm.selectedPath === ri.item.path,
                   onOpen: (p: string): void => { this.openHomeNoteCard(p); },
                   onToggleBookmark: (p: string): void => { this.toggleHomeBookmarkCard(p); },
@@ -2136,7 +2136,7 @@ struct DesignIndex {
             .template('timeline', (ri: RepeatItem<RecentNoteItem>) => {
               ListItem() {
                 HomeTimelineNoteRow({
-                  item: ri.item,
+                  item: ri.item, mtimeSec: this.vm.mtimeByPath.get(ri.item.path) ?? 0,
                   index: ri.index,
                   bookmarked: this.vm.isBookmarked(ri.item.path),
                   selected: this.isWide && this.vm.selectedPath === ri.item.path,
@@ -2210,13 +2210,13 @@ struct DesignIndex {
       Repeat<RecentNoteItem>(this.gridNotesForSource(onlyBookmarks ? 1 : 0))
         .virtualScroll({ totalCount: this.gridNotesForSource(onlyBookmarks ? 1 : 0).length })
         .key((item: RecentNoteItem, index: number) =>
-          `grid_${onlyBookmarks ? 1 : 0}_${this.currentFolderPath}_${this.filesSortMode}_${item.path}_${item.openedAt}_${this.isWide && this.vm.selectedPath === item.path ? 1 : 0}`)
+          `grid_${onlyBookmarks ? 1 : 0}_${this.currentFolderPath}_${this.filesSortMode}_${item.path}_${this.vm.mtimeByPath.get(item.path) ?? 0}_${item.openedAt}_${this.isWide && this.vm.selectedPath === item.path ? 1 : 0}`)
         .templateId((item: RecentNoteItem, index: number): string =>
           (showFeatured && index === 0) ? 'featured' : '')
         .each((ri: RepeatItem<RecentNoteItem>) => {
           GridItem() {
             HomeBookCoverCard({
-              item: ri.item,
+              item: ri.item, mtimeSec: this.vm.mtimeByPath.get(ri.item.path) ?? 0,
               coverHeight: 130,
               bookmarked: this.vm.isBookmarked(ri.item.path),
               selected: this.isWide && this.vm.selectedPath === ri.item.path,
@@ -2232,7 +2232,7 @@ struct DesignIndex {
         .template('featured', (ri: RepeatItem<RecentNoteItem>) => {
           GridItem() {
             HomeFeaturedSpreadCard({
-              item: ri.item,
+              item: ri.item, mtimeSec: this.vm.mtimeByPath.get(ri.item.path) ?? 0,
               bookmarked: this.vm.isBookmarked(ri.item.path),
               selected: this.isWide && this.vm.selectedPath === ri.item.path,
               onOpen: (p: string): void => { this.openHomeNoteCard(p); },
