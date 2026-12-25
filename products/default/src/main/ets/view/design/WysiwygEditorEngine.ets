@@ -1069,6 +1069,11 @@ export class WysiwygEditorEngine {
       this.emitImmediateChange();
       return;
     }
+    if (action === 'codeblock') {
+      this.toggleBlockKind(WysiwygBlockKind.CODE);
+      this.emitImmediateChange();
+      return;
+    }
     if (action === 'indent') {
       if (this.indentActiveLines(1)) {
         this.emitImmediateChange();

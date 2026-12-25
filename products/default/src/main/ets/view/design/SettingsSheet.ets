@@ -4,6 +4,7 @@ import { VaultViewModel } from '../../viewmodel/VaultViewModel';
 import { SystemFontPicker } from './SystemFontPicker';
 import { LanguagePicker } from './LanguagePicker';
 import { QuickTaskTagSetting } from './QuickTaskTagSetting';
+import { EditorToolbarSetting } from './EditorToolbarSetting';
 
 export enum SettingsSheetMode {
   NONE = -1,
@@ -492,6 +493,7 @@ export struct SettingsSheet {
             .border({ width: 1, color: $r('app.color.design_stroke') })
 
             QuickTaskTagSetting()
+            EditorToolbarSetting()
 
             this.sectionLabel($r('app.string.settings_editor_interaction_section'))
 

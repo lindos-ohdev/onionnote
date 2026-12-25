@@ -1239,6 +1239,13 @@ export struct EditorPane {
       this.replaceEditorText(edit.text, edit.selEnd);
       return;
     }
+    if (syntax === 'codeblock') {
+      const edit: SourceTextEdit =
+        SourceFormatActions.insertPairAtCaret(this.vm.draftBuffer, caret, '```\n', '\n```');
+      this.pushToolbarUndoSnapshot();
+      this.replaceEditorText(edit.text, edit.selEnd);
+      return;
+    }
     if (syntax === 'indent' || syntax === 'outdent') {
       const selStart: number = this.sourceSelEnd > this.sourceSelStart ? this.sourceSelStart : caret;
       const selEnd: number = this.sourceSelEnd > this.sourceSelStart ? this.sourceSelEnd : caret;
