@@ -1,4 +1,5 @@
 export { SyncEngine, SyncDecision } from './src/main/ets/engine/SyncEngine';
+export { SyncMtimeHelper } from './src/main/ets/engine/SyncMtimeHelper';
 export { ConflictResolver } from './src/main/ets/engine/ConflictResolver';
 export { isFatalSyncError } from './src/main/ets/engine/SyncErrorPolicy';
 export { WebDavProvider } from './src/main/ets/provider/WebDavProvider';

@@ -459,7 +459,7 @@ export class SyncViewModel {
           if (restored && this.onSettingsRestored !== null) { this.onSettingsRestored(vid); }
         }).catch((): void => {});
       }
-      if (this.onSyncComplete !== null && (session.status.pendingDownloads > 0 ||
+      if (this.onSyncComplete !== null && (userInitiated || session.status.pendingDownloads > 0 ||
         session.status.pendingTrashed > 0 || session.conflicts.length > 0 ||
         session.status.bookmarksUpdated)) {
         this.onSyncComplete(vault.id);

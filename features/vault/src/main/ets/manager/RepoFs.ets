@@ -289,8 +289,9 @@ export class SandboxRepoFs extends RepoFs {
   public utimes(rel: string, mtimeMs: number): void {
     try {
       fileIo.utimes(this.abs(rel), mtimeMs);
-    } catch (_e) {
-      // 忽略：mtime 回写失败不影响内容正确性
+    } catch (error) {
+      const err = error as BusinessError;
+      LOG.warn(`sandbox utimes failed, code=${err.code}, rel=${rel}`);
     }
   }
 

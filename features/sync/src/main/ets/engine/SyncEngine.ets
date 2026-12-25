@@ -8,6 +8,7 @@ import { Logger } from '@ohos/common';
 import { BookmarkStorage, FileHistory, FsMeta, RepoFs, RepoFsFactory, SyncBaseline, SyncBaselineRow, SyncStateDao, VaultManager, VaultPath } from '@ohos/vault';
 import { ConflictResolver } from './ConflictResolver';
 import { SyncTempFile } from './SyncTempFile';
+import { SyncMtimeHelper } from './SyncMtimeHelper';
 import { isFatalSyncError } from './SyncErrorPolicy';
 import { WebDavProvider } from '../provider/WebDavProvider';
 import { MAX_SYNC_FILE_BYTES, SyncOversizedError } from '../SyncLimits';
@@ -97,6 +98,7 @@ class SyncExecutionPlan {
   localTrashes: RemoteEntry[] = [];
   keptLocalDeleted: RemoteEntry[] = [];
   verifiedEqualEntries: RemoteEntry[] = [];
+  mtimeRepairs: Array<[RemoteEntry, RemoteEntry]> = [];
   /** 规划阶段收集并哈希好的本地条目快照（persistSyncState 复用，避免全库二次 sha256）。 */
   localEntries: RemoteEntry[] = [];
   /** 本地超限跳过的文件：persistSyncState 须结转其清单与基线，不得因全量覆写丢失。 */
@@ -486,6 +488,7 @@ export class SyncEngine {
       const decision: SyncDecision = SyncEngine.decideLocalEntry(
         local, remote, baseline, SyncFileFilter.isMarkdown(local.path), plan.targetKey);
       if (decision === SyncDecision.NONE) {
+        if (remote !== undefined && SyncMtimeHelper.shouldRepairMtime(local.mtime, remote.mtime)) { plan.mtimeRepairs.push([local, remote]); }
         continue;
       }
       if (decision === SyncDecision.PUSH_NEW || decision === SyncDecision.PUSH_CHANGED) {
@@ -506,6 +509,7 @@ export class SyncEngine {
           const remoteText: string = await provider.readRemote(local.path);
           const localText: string = repo.readText(local.path);
           if (remoteText === localText) {
+            if (SyncMtimeHelper.shouldRepairMtime(local.mtime, remote.mtime)) { plan.mtimeRepairs.push([local, remote]); }
             plan.verifiedEqualEntries.push(local);
             continue;
           }
@@ -548,6 +552,7 @@ export class SyncEngine {
             throw error as Error;
           }
           if (preloadedTemp === null) {
+            if (SyncMtimeHelper.shouldRepairMtime(local.mtime, remote.mtime)) { plan.mtimeRepairs.push([local, remote]); }
             plan.verifiedEqualEntries.push(local);
             continue;
           }
@@ -996,6 +1001,7 @@ export class SyncEngine {
         rowMap.delete(path);
       });
 
+      SyncMtimeHelper.applyRepairs(repo, plan.mtimeRepairs, plan.verifiedEqualEntries);
       for (const eq of plan.verifiedEqualEntries) {
         rowMap.set(eq.path, SyncEngine.buildSyncedBaselineRow(
           eq.path, eq.etag, eq.mtime, eq.size,
@@ -1446,9 +1452,7 @@ export class SyncEngine {
     // utimes 接口要求毫秒：PROPFIND 的 mtime 为毫秒可直接传入；
     // PROPFIND 不可用服务器的清单回退路径 mtime 为秒（stat.mtime），
     // 直接当毫秒会把时间错设到 1970 年附近，宁可不回写。
-    if (entry.mtime > 100000000000) {
-      repo.utimes(entry.path, entry.mtime);
-    }
+    SyncMtimeHelper.applyRemoteMtime(repo, entry);
   }
 
   /**

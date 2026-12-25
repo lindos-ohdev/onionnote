@@ -1,7 +1,7 @@
 import { describe, it, expect } from '@ohos/hypium';
 import { RemoteEntry, SyncFileFilter, SyncPathGuard, SyncSafetyReason } from '@ohos/domain';
 import { SyncBaseline } from '@ohos/vault';
-import { SyncDecision, SyncEngine, isFatalSyncError } from '@ohos/sync';
+import { SyncDecision, SyncEngine, SyncMtimeHelper, isFatalSyncError } from '@ohos/sync';
 import { MAX_SYNC_FILE_BYTES, STREAM_HARD_CAP_BYTES, SyncOversizedError,
   isDeclaredOverCap, isStreamOverCap } from '@ohos/sync';
 
@@ -272,6 +272,20 @@ export default function syncEngineTest() {
       expect(isFatalSyncError('网络错误：HTTPS 证书校验失败(错误码 2300060) [PROPFIND /dav]')).assertTrue();
       expect(isFatalSyncError('notes/a.md: webdav PUT push failed with code 400')).assertFalse();
       expect(isFatalSyncError('webdav GET readRemote failed with code 404')).assertFalse();
+    });
+
+    it('normalizes remote mtime units and repairs only significant drift', 0, () => {
+      // 毫秒原样保留、秒自动乘以 1000、无效值返回 0
+      expect(SyncMtimeHelper.toMtimeMs(1766650000123)).assertEqual(1766650000123);
+      expect(SyncMtimeHelper.toMtimeMs(1766650000)).assertEqual(1766650000000);
+      expect(SyncMtimeHelper.toMtimeMs(0)).assertEqual(0);
+      expect(SyncMtimeHelper.toMtimeMs(12345)).assertEqual(0);
+      // 60 秒以内视为舍入抖动不修；仅当远端严格更早超过 60 秒时修复（防 PUT 上传时间覆盖本地旧笔记）
+      expect(SyncMtimeHelper.shouldRepairMtime(1766650000, 1766650030000)).assertFalse();
+      expect(SyncMtimeHelper.shouldRepairMtime(1766650000, 1766650060)).assertFalse();
+      expect(SyncMtimeHelper.shouldRepairMtime(1766650120, 1766650000000)).assertTrue();
+      expect(SyncMtimeHelper.shouldRepairMtime(1766650000, 1766653600)).assertFalse();
+      expect(SyncMtimeHelper.shouldRepairMtime(1766650000, 0)).assertFalse();
     });
   });
 }
