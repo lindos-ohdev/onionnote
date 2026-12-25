@@ -31,6 +31,9 @@ export default class DefaultAbility extends UIAbility {
     }
     const actionRaw: Object | undefined = params['shortcutAction'];
     if (typeof actionRaw === 'string' && actionRaw.length > 0) {
+      const notePathRaw: Object | undefined = params['notePath'];
+      AbilityContextHolder.pendingShortcutNotePath =
+        typeof notePathRaw === 'string' ? notePathRaw.trim() : '';
       AbilityContextHolder.pendingShortcutAction = actionRaw;
       if (AbilityContextHolder.onShortcutAction !== null) {
         AbilityContextHolder.onShortcutAction();

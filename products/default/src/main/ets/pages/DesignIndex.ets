@@ -55,6 +55,8 @@ import { WorkspaceView, WorkspaceBackSignal } from '../view/design/WorkspaceView
 import { OnboardView } from '../view/design/OnboardView';
 import { CreateVaultRequest, DesignDialogHandle, DesignDialogKind, DialogHostParams } from '../view/design/DialogHost';
 import { openBatchMoveDialog } from '../view/design/BatchMoveDialog';
+import { openQuickAddTaskDialog } from '../view/design/QuickAddTaskDialog';
+import { appendQuickTaskToToday } from '../form/FormQuickAddService';
 import { SearchResultHeader } from '../view/design/SearchResultHeader';
 import { NoteShareCard, ShareCardController } from '../view/design/NoteShareCard';
 import { ShareNoteAction } from '../viewmodel/ShareNoteAction';
@@ -3764,10 +3766,27 @@ struct DesignIndex {
   /** 消费桌面长按快捷方式注入的动作（quick_note / daily_note / search）。 */
   private consumeShortcutAction(): void {
     const action: string = AbilityContextHolder.pendingShortcutAction;
+    const notePath: string = AbilityContextHolder.pendingShortcutNotePath;
     if (action.length === 0) {
       return;
     }
     AbilityContextHolder.pendingShortcutAction = '';
+    AbilityContextHolder.pendingShortcutNotePath = '';
+    if (action === 'quick_add_task') {
+      const ctx = this.getUIContext().getHostContext();
+      if (ctx !== undefined && this.vm.currentVault.id > 0) {
+        openQuickAddTaskDialog(this.getUIContext(), (text: string): void => {
+          appendQuickTaskToToday(ctx, this.vm.currentVault, this.vm.dailyNoteFolder, this.vm.dailyNoteMonthlySubdir, text)
+            .then((ok: boolean): void => { if (ok) { this.vm.refreshAfterSyncChanges().catch((): void => {}); this.toast('已添加到今日日记'); } })
+            .catch((): void => { this.toast('添加待办失败'); });
+        });
+      }
+      return;
+    }
+    if (action === 'open_note' && notePath.length > 0) {
+      this.vm.openNote(notePath).then((): void => { this.openWorkspace({}); }).catch((): void => {});
+      return;
+    }
     if (action === 'quick_note') {
       this.createNoteAndJump();
       return;

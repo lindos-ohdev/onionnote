@@ -8,8 +8,10 @@ import { common } from '@kit.AbilityKit';
 export class AbilityContextHolder {
   /** 当前 UIAbility 上下文；未注册时为 undefined。 */
   public static context: common.UIAbilityContext | undefined = undefined;
-  /** 桌面长按快捷方式待消费动作（quick_note / daily_note / search）。 */
+  /** 桌面长按快捷方式/服务卡片待消费动作（quick_note / daily_note / search / quick_add_task / open_note）。 */
   public static pendingShortcutAction: string = '';
+  /** 服务卡片跳转指定笔记时携带的相对路径。 */
+  public static pendingShortcutNotePath: string = '';
   /** 热启动快捷方式动作回调（由 DesignIndex 注册）。 */
   public static onShortcutAction: (() => void) | null = null;
   /** 外部文件管理器或其他应用传入的待打开文件 URI。 */

@@ -283,5 +283,33 @@ export default function abilityHardeningTest() {
       expect(DrawerGestureHelper.computeProgress(140, 280)).assertEqual(0.5);
       expect(DrawerGestureHelper.computeProgress(0, 0)).assertEqual(0);
     });
+
+    it('supports form card quick task append, dimensions, source label, and summary', 0, () => {
+      // 追加待办到今日日记（空文件自动加标题，已有内容自动补换行，纯空白拒绝）
+      expect(FormTaskHelper.appendTaskToDailyNote('', '买牛奶', '2026-12-25'))
+        .assertEqual('# 2026-12-25\n\n- [ ] 买牛奶\n');
+      expect(FormTaskHelper.appendTaskToDailyNote('# 2026-12-25\n正文', '写周报', '2026-12-25'))
+        .assertEqual('# 2026-12-25\n正文\n- [ ] 写周报\n');
+      expect(FormTaskHelper.appendTaskToDailyNote('# 2026-12-25\n', '开会\n评审', '2026-12-25'))
+        .assertEqual('# 2026-12-25\n- [ ] 开会 评审\n');
+      expect(FormTaskHelper.appendTaskToDailyNote('x', '   ', '2026-12-25')).assertNull();
+
+      // 尺寸规范化
+      expect(FormTaskHelper.normalizeDimension(1)).assertEqual(FormTaskHelper.DIM_1X2);
+      expect(FormTaskHelper.normalizeDimension('2*4')).assertEqual(FormTaskHelper.DIM_2X4);
+      expect(FormTaskHelper.normalizeDimension(4)).assertEqual(FormTaskHelper.DIM_4X4);
+      expect(FormTaskHelper.normalizeDimension(99)).assertEqual(FormTaskHelper.DIM_2X2);
+
+      // 来源标签与星期
+      expect(FormTaskHelper.shortSourceLabel('日记/2026-12/2026-12-25.md', '2026-12-25')).assertEqual('今日日记');
+      expect(FormTaskHelper.shortSourceLabel('工作/项目计划.md', '2026-12-25')).assertEqual('项目计划');
+      expect(FormTaskHelper.shortSourceLabel('工作/非常长的笔记标题测试.md', '2026-12-25')).assertEqual('非常长的笔记…');
+      expect(FormTaskHelper.weekdayLabel(0)).assertEqual('周日');
+      expect(FormTaskHelper.weekdayLabel(5)).assertEqual('周五');
+
+      // 摘要剥离 frontmatter、标题与任务行
+      const raw: string = '---\ntitle: 测试\n---\n# 标题\n- [ ] 未完成任务\n> 今天状态不错\n继续推进。';
+      expect(FormTaskHelper.formatDailySummary(raw, 40)).assertEqual('今天状态不错 继续推进。');
+    });
   });
 }

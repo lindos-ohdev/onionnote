@@ -2,12 +2,14 @@ interface RawCardTaskItem {
   path?: string;
   rawLine?: string;
   text?: string;
+  source?: string;
 }
 
 class CardTaskItem {
   path: string = '';
   rawLine: string = '';
   text: string = '';
+  source: string = '';
 }
 
 interface CardMessageParams {
@@ -23,6 +25,7 @@ interface CardMessageAction {
 
 interface CardRouterParams {
   shortcutAction: string;
+  notePath?: string;
 }
 
 interface CardRouterAction {
@@ -34,22 +37,30 @@ interface CardRouterAction {
 const cardStorage: LocalStorage = new LocalStorage();
 
 /**
- * 桌面服务卡片页面（基于 LocalStorage + @LocalStorageProp + postCardAction）：
- * - 实时绑定 FormExtensionAbility 推送的今日日记摘要与 RDB 未完成待办；
- * - 点击待办项发送 message 事件，直接回写源笔记并重建派生索引；
- * - 点击标题/日记摘要通过 router 拉起应用进入今日日记。
+ * 桌面服务卡片页面（Ceramic Washi 瓷纸莫兰迪美学，V1 @Component + @LocalStorageProp）：
+ * - 完整适配 1*2 / 2*2 / 2*4 / 4*4 四种官方尺寸；
+ * - 点击右上/左栏「+」按钮 → router 拉起应用轻量「快速新增待办」弹窗写入今日日记；
+ * - 点击待办左侧 28vp 大热区圆环 → message 直接勾选回写源笔记并即时刷新；
+ * - 点击待办文案或日记摘要 → router 直达对应源笔记 / 今日日记。
+ * - 全部颜色均走 app.color.* 资源，自动适配系统深浅色。
  */
 @Entry(cardStorage)
 @Component
 struct FormCard {
-  @LocalStorageProp('title') title: string = '洋葱笔记';
-  @LocalStorageProp('dailyNote') dailyNote: string = '加载中…';
+  @LocalStorageProp('title') title: string = '今日待办';
+  @LocalStorageProp('vaultName') vaultName: string = '洋葱笔记';
+  @LocalStorageProp('todayDay') todayDay: string = '';
+  @LocalStorageProp('todayMonth') todayMonth: string = '';
+  @LocalStorageProp('weekday') weekday: string = '';
+  @LocalStorageProp('dimension') dimension: string = '2*2';
+  @LocalStorageProp('dailyNote') dailyNote: string = '今天还没有写日记';
+  @LocalStorageProp('taskCount') taskCount: number = 0;
   @LocalStorageProp('taskItemsJson') taskItemsJson: string = '[]';
   @LocalStorageProp('updatedAt') updatedAt: string = '';
 
-  private parseTaskItems(): CardTaskItem[] {
+  private parseTaskItems(maxCount: number): CardTaskItem[] {
     const items: CardTaskItem[] = [];
-    if (this.taskItemsJson.length === 0) {
+    if (this.taskItemsJson.length === 0 || maxCount <= 0) {
       return items;
     }
     try {
@@ -58,17 +69,19 @@ struct FormCard {
         return items;
       }
       for (const raw of parsed) {
-        if (items.length >= 4) {
+        if (items.length >= maxCount) {
           break;
         }
         const path: string = typeof raw.path === 'string' ? raw.path : '';
         const rawLine: string = typeof raw.rawLine === 'string' ? raw.rawLine : '';
         const text: string = typeof raw.text === 'string' ? raw.text : '';
+        const source: string = typeof raw.source === 'string' ? raw.source : '';
         if (path.length > 0 && rawLine.length > 0 && text.length > 0) {
           const item: CardTaskItem = new CardTaskItem();
           item.path = path;
           item.rawLine = rawLine;
           item.text = text;
+          item.source = source;
           items.push(item);
         }
       }
@@ -77,8 +90,10 @@ struct FormCard {
     return items;
   }
 
-  private openDailyNote(): void {
-    const routerParams: CardRouterParams = { shortcutAction: 'daily_note' };
+  private openRouter(shortcutAction: string, notePath?: string): void {
+    const routerParams: CardRouterParams = notePath !== undefined && notePath.length > 0
+      ? { shortcutAction: shortcutAction, notePath: notePath }
+      : { shortcutAction: shortcutAction };
     const action: CardRouterAction = {
       action: 'router',
       abilityName: 'DefaultAbility',
@@ -100,70 +115,394 @@ struct FormCard {
     postCardAction(this, action);
   }
 
-  build() {
-    Column({ space: 6 }) {
+  private dayLabel(): string {
+    return this.todayDay.length > 0 ? this.todayDay : '·';
+  }
+
+  private countBadgeText(): string {
+    return this.taskCount > 0 ? `${this.taskCount}` : '0';
+  }
+
+  @Builder
+  addCircleButton(size: number) {
+    Row() {
+      Text('+')
+        .fontSize(size >= 30 ? 18 : 15)
+        .fontWeight(FontWeight.Medium)
+        .fontColor($r('app.color.design_on_accent'))
+        .lineHeight(size >= 30 ? 18 : 15)
+    }
+    .width(size)
+    .height(size)
+    .borderRadius(size / 2)
+    .backgroundColor($r('app.color.design_accent'))
+    .justifyContent(FlexAlign.Center)
+    .alignItems(VerticalAlign.Center)
+    .onClick(() => {
+      this.openRouter('quick_add_task');
+    })
+  }
+
+  @Builder
+  dateBadge(size: number) {
+    Column() {
+      Text(this.dayLabel())
+        .fontSize(size >= 28 ? 13 : 11)
+        .fontWeight(FontWeight.Bold)
+        .fontColor($r('app.color.design_tint_violet_fg'))
+        .lineHeight(size >= 28 ? 15 : 13)
+    }
+    .width(size)
+    .height(size)
+    .borderRadius(size >= 28 ? 9 : 7)
+    .backgroundColor($r('app.color.design_tint_violet_pill'))
+    .justifyContent(FlexAlign.Center)
+    .alignItems(HorizontalAlign.Center)
+  }
+
+  @Builder
+  taskRow(item: CardTaskItem, showSource: boolean, compact: boolean) {
+    Row({ space: 2 }) {
+      // 大触控热区（26–28vp），视觉圆环保持精致 15vp
       Row() {
-        Text(this.title.length > 0 ? this.title : '洋葱笔记')
+        Row()
+          .width(compact ? 14 : 15)
+          .height(compact ? 14 : 15)
+          .borderRadius(compact ? 7 : 7.5)
+          .border({ width: 1.5, color: $r('app.color.design_accent') })
+          .backgroundColor($r('app.color.design_surface_solid'))
+      }
+      .width(compact ? 24 : 26)
+      .height(compact ? 24 : 26)
+      .justifyContent(FlexAlign.Center)
+      .alignItems(VerticalAlign.Center)
+      .flexShrink(0)
+      .onClick(() => {
+        this.toggleTask(item);
+      })
+
+      Text(item.text)
+        .fontSize(compact ? 11.5 : 12.5)
+        .fontColor($r('app.color.design_text_primary'))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .layoutWeight(1)
+        .onClick(() => {
+          this.openRouter('open_note', item.path);
+        })
+
+      if (showSource && item.source.length > 0) {
+        Text(item.source)
+          .fontSize(9.5)
+          .fontColor($r('app.color.design_tint_violet_fg'))
+          .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+          .borderRadius(6)
+          .backgroundColor($r('app.color.design_tint_violet_bg'))
+          .maxLines(1)
+          .flexShrink(0)
+      }
+    }
+    .width('100%')
+    .padding({ left: 2, right: 8, top: compact ? 2 : 4, bottom: compact ? 2 : 4 })
+    .borderRadius(compact ? 8 : 10)
+    .backgroundColor($r('app.color.design_surface_solid'))
+    .border({ width: 0.5, color: $r('app.color.design_stroke') })
+    .alignItems(VerticalAlign.Center)
+  }
+
+  @Builder
+  emptyTaskState(hintText: string) {
+    Column({ space: 4 }) {
+      Text('今日待办已清空')
+        .fontSize(12)
+        .fontWeight(FontWeight.Medium)
+        .fontColor($r('app.color.design_text_primary'))
+      Text(hintText)
+        .fontSize(10.5)
+        .fontColor($r('app.color.design_text_secondary'))
+        .maxLines(2)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+    }
+    .width('100%')
+    .layoutWeight(1)
+    .justifyContent(FlexAlign.Center)
+    .alignItems(HorizontalAlign.Center)
+    .padding({ left: 6, right: 6 })
+    .borderRadius(12)
+    .backgroundColor($r('app.color.design_tint_sage_bg'))
+    .onClick(() => {
+      this.openRouter('quick_add_task');
+    })
+  }
+
+  // ==================== 1*2 迷你快捷条 ====================
+  @Builder
+  layout1x2() {
+    Row({ space: 10 }) {
+      this.dateBadge(32)
+      Column({ space: 2 }) {
+        Text('今日待办')
+          .fontSize(12.5)
+          .fontWeight(FontWeight.Bold)
+          .fontColor($r('app.color.design_text_primary'))
+          .maxLines(1)
+        Text(this.taskCount > 0 ? `${this.taskCount} 项未完成` : '已全部清空')
+          .fontSize(10.5)
+          .fontColor($r('app.color.design_text_secondary'))
+          .maxLines(1)
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+      .onClick(() => {
+        this.openRouter('daily_note');
+      })
+      this.addCircleButton(30)
+    }
+    .width('100%')
+    .height('100%')
+    .padding({ left: 12, right: 12 })
+    .alignItems(VerticalAlign.Center)
+    .backgroundColor($r('app.color.design_bg'))
+  }
+
+  // ==================== 2*2 标准方卡 ====================
+  @Builder
+  layout2x2() {
+    Column({ space: 6 }) {
+      Row({ space: 6 }) {
+        this.dateBadge(22)
+        Text('待办')
           .fontSize(13)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.design_text_primary'))
           .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .layoutWeight(1)
-        if (this.updatedAt.length > 0) {
-          Text(this.updatedAt.length >= 5 ? this.updatedAt.substring(this.updatedAt.length - 5) : this.updatedAt)
-            .fontSize(9)
-            .fontColor($r('app.color.design_text_secondary'))
-        }
+        Text(this.countBadgeText())
+          .fontSize(10)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.design_tint_violet_fg'))
+          .padding({ left: 5, right: 5, top: 1, bottom: 1 })
+          .borderRadius(6)
+          .backgroundColor($r('app.color.design_tint_violet_pill'))
+        Blank()
+        this.addCircleButton(24)
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
       .onClick(() => {
-        this.openDailyNote();
+        this.openRouter('daily_note');
       })
 
-      if (this.parseTaskItems().length > 0) {
+      if (this.parseTaskItems(3).length > 0) {
         Column({ space: 4 }) {
-          ForEach(this.parseTaskItems(), (item: CardTaskItem) => {
-            Row({ space: 6 }) {
-              Row()
-                .width(12)
-                .height(12)
-                .borderRadius(3)
-                .border({ width: 1.5, color: $r('app.color.design_accent') })
-              Text(item.text)
-                .fontSize(11)
-                .fontColor($r('app.color.design_text_primary'))
-                .maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-                .layoutWeight(1)
-            }
-            .width('100%')
-            .alignItems(VerticalAlign.Center)
-            .onClick(() => {
-              this.toggleTask(item);
-            })
-          }, (item: CardTaskItem, idx: number): string => `${idx}_${item.path}_${item.rawLine}`)
+          ForEach(this.parseTaskItems(3), (item: CardTaskItem) => {
+            this.taskRow(item, false, true)
+          }, (item: CardTaskItem, idx: number): string => `2x2_${idx}_${item.path}_${item.rawLine}`)
         }
         .width('100%')
         .layoutWeight(1)
       } else {
-        Text(this.dailyNote.length > 0 ? this.dailyNote : '今天还没有写日记')
-          .fontSize(11)
-          .fontColor($r('app.color.design_text_secondary'))
-          .maxLines(3)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .width('100%')
-          .layoutWeight(1)
-          .onClick(() => {
-            this.openDailyNote();
-          })
+        this.emptyTaskState('点右上角 + 记一条')
       }
     }
     .width('100%')
     .height('100%')
-    .alignItems(HorizontalAlign.Start)
-    .padding(10)
+    .padding(11)
     .backgroundColor($r('app.color.design_bg'))
+  }
+
+  // ==================== 2*4 横向宽卡 ====================
+  @Builder
+  layout2x4() {
+    Row({ space: 10 }) {
+      // 左栏：品牌瓷纸日期区 + 新增待办胶囊
+      Column() {
+        Column({ space: 2 }) {
+          Text(this.todayMonth.length > 0 ? `${this.todayMonth} ${this.weekday}` : '今日')
+            .fontSize(10.5)
+            .fontColor($r('app.color.design_tint_violet_fg'))
+            .maxLines(1)
+          Text(this.dayLabel())
+            .fontSize(30)
+            .fontWeight(FontWeight.Bold)
+            .fontColor($r('app.color.design_text_primary'))
+            .lineHeight(34)
+          Text(this.taskCount > 0 ? `${this.taskCount} 项待办` : '已清空')
+            .fontSize(10.5)
+            .fontColor($r('app.color.design_text_secondary'))
+        }
+        .width('100%')
+        .alignItems(HorizontalAlign.Start)
+        .onClick(() => {
+          this.openRouter('daily_note');
+        })
+
+        Blank()
+
+        Row({ space: 4 }) {
+          Text('+')
+            .fontSize(14)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.design_on_accent'))
+          Text('新建待办')
+            .fontSize(11)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.design_on_accent'))
+            .maxLines(1)
+        }
+        .width('100%')
+        .height(28)
+        .borderRadius(14)
+        .backgroundColor($r('app.color.design_accent'))
+        .justifyContent(FlexAlign.Center)
+        .alignItems(VerticalAlign.Center)
+        .onClick(() => {
+          this.openRouter('quick_add_task');
+        })
+      }
+      .width('34%')
+      .height('100%')
+      .padding(11)
+      .borderRadius(14)
+      .backgroundColor($r('app.color.design_tint_violet_bg'))
+
+      // 右栏：待办清单
+      Column({ space: 5 }) {
+        if (this.parseTaskItems(4).length > 0) {
+          ForEach(this.parseTaskItems(4), (item: CardTaskItem) => {
+            this.taskRow(item, false, true)
+          }, (item: CardTaskItem, idx: number): string => `2x4_${idx}_${item.path}_${item.rawLine}`)
+        } else {
+          this.emptyTaskState('点击左侧「新建待办」写入今日日记')
+        }
+      }
+      .layoutWeight(1)
+      .height('100%')
+      .justifyContent(FlexAlign.Start)
+    }
+    .width('100%')
+    .height('100%')
+    .padding(11)
+    .backgroundColor($r('app.color.design_bg'))
+  }
+
+  // ==================== 4*4 全能大卡 ====================
+  @Builder
+  layout4x4() {
+    Column({ space: 10 }) {
+      // 顶栏：日期 + 仓库名 + 新建待办胶囊
+      Row({ space: 8 }) {
+        this.dateBadge(32)
+        Column({ space: 1 }) {
+          Row({ space: 6 }) {
+            Text('今日待办')
+              .fontSize(15)
+              .fontWeight(FontWeight.Bold)
+              .fontColor($r('app.color.design_text_primary'))
+            Text(this.countBadgeText())
+              .fontSize(10.5)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.design_tint_violet_fg'))
+              .padding({ left: 6, right: 6, top: 1, bottom: 1 })
+              .borderRadius(6)
+              .backgroundColor($r('app.color.design_tint_violet_pill'))
+          }
+          Text(`${this.vaultName}${this.todayMonth.length > 0 ? ' · ' + this.todayMonth + this.todayDay + '日 ' + this.weekday : ''}`)
+            .fontSize(10.5)
+            .fontColor($r('app.color.design_text_secondary'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
+        .onClick(() => {
+          this.openRouter('daily_note');
+        })
+
+        Row({ space: 4 }) {
+          Text('+')
+            .fontSize(15)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.design_on_accent'))
+          Text('新增待办')
+            .fontSize(11.5)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.design_on_accent'))
+        }
+        .height(30)
+        .padding({ left: 11, right: 11 })
+        .borderRadius(15)
+        .backgroundColor($r('app.color.design_accent'))
+        .justifyContent(FlexAlign.Center)
+        .alignItems(VerticalAlign.Center)
+        .flexShrink(0)
+        .onClick(() => {
+          this.openRouter('quick_add_task');
+        })
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+
+      // 中段：今日日记柔和纸感引文条
+      Row({ space: 8 }) {
+        Column()
+          .width(3)
+          .height(28)
+          .borderRadius(2)
+          .backgroundColor($r('app.color.design_cover_ochre'))
+        Text(this.dailyNote.length > 0 ? this.dailyNote : '今天还没有写日记，点此记录')
+          .fontSize(11.5)
+          .fontColor($r('app.color.design_text_secondary'))
+          .maxLines(2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .layoutWeight(1)
+      }
+      .width('100%')
+      .padding({ left: 10, right: 10, top: 8, bottom: 8 })
+      .borderRadius(12)
+      .backgroundColor($r('app.color.design_tint_ochre_bg'))
+      .alignItems(VerticalAlign.Center)
+      .onClick(() => {
+        this.openRouter('daily_note');
+      })
+
+      // 待办清单（最多 7 条，带来源标签）
+      if (this.parseTaskItems(7).length > 0) {
+        Column({ space: 5 }) {
+          ForEach(this.parseTaskItems(7), (item: CardTaskItem) => {
+            this.taskRow(item, true, false)
+          }, (item: CardTaskItem, idx: number): string => `4x4_${idx}_${item.path}_${item.rawLine}`)
+        }
+        .width('100%')
+        .layoutWeight(1)
+      } else {
+        this.emptyTaskState('点击右上角「+ 新增待办」写入今日日记')
+      }
+
+      if (this.updatedAt.length > 0) {
+        Row() {
+          Text(`更新于 ${this.updatedAt}`)
+            .fontSize(9.5)
+            .fontColor($r('app.color.design_text_secondary'))
+        }
+        .width('100%')
+        .justifyContent(FlexAlign.End)
+      }
+    }
+    .width('100%')
+    .height('100%')
+    .padding(14)
+    .backgroundColor($r('app.color.design_bg'))
+  }
+
+  build() {
+    if (this.dimension === '1*2') {
+      this.layout1x2()
+    } else if (this.dimension === '2*4') {
+      this.layout2x4()
+    } else if (this.dimension === '4*4') {
+      this.layout4x4()
+    } else {
+      this.layout2x2()
+    }
   }
 }

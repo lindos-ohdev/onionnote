@@ -18,6 +18,19 @@
 | v0.6.0 | **查询引擎 RDB 化、代码高亮、书签、本地快照备份与多端生态**：Dataview/日历 RDB 批量加速、列表项文本与标签入库、原生代码块语法着色、置顶书签、本地定时/一键快照备份恢复、2in1 键盘快捷键与桌面长按快捷方式 |
 | v1.0.0 | **全端质感打磨、同步安全无感化、系统打开方式与 1.0 正式发布**：首页默认素雅 5 色莫兰迪纸感列表与原地目录穿透面包屑、透明毛玻璃三页签底栏、按年月分卷日记（`日记/YYYY-MM/YYYY-MM-DD.md`）、自适应大纲浮层与多行编辑工具栏、WebDAV 干跑安全闸门/断点落盘/`.trash/` 软删与新建仓库自签名开关、系统 `.md`「打开方式」只读预览与一键导入、Ceramic Washi 分层应用图标、`md_*` 资源解耦与全模块单测通过 |
 
+## 近期变更（2026-12-25，服务卡片「待办事项」升级：+ 新增待办到今日日记与四尺寸 Ceramic Washi 美学）
+
+- **方案**：HarmonyOS 桌面服务卡片不支持卡内弹键盘输入，按官方最佳实践实现：`+` 按钮通过 `postCardAction(router, { shortcutAction: 'quick_add_task' })` 拉起主应用轻量 `openCustomDialog` 自动聚焦输入框 → 写入当前仓库今日日记 `- [ ] xxx`（缺失则按仓库 `dailyNoteFolder` / `dailyNoteMonthlySubdir` 自动创建）→ 刷新索引 → `formProvider.updateForm` 即时推送更新至所有已添加桌面卡片。
+- **改动**：
+  - [FormTaskHelper.ets](products/default/src/main/ets/form/FormTaskHelper.ets)：新增 `appendTaskToDailyNote`、`normalizeDimension`、`shortSourceLabel`、`weekdayLabel`、`formatDailySummary` 纯函数。
+  - 新增 [FormRefreshService.ets](products/default/src/main/ets/form/FormRefreshService.ets) 收敛 `FormCardData` 构建与 `active_form_ids` / `form_dim_<id>` 持久化（单一事实源）；[FormExtensionAbility.ets](products/default/src/main/ets/form/FormExtensionAbility.ets) 瘦身委托并补 `onRemoveForm` 清理。
+  - 新增 [FormQuickAddService.ets](products/default/src/main/ets/form/FormQuickAddService.ets) 负责追加待办到今日日记、刷新索引并触发全量卡片刷新。
+  - [FormCard.ets](products/default/src/main/ets/form/cards/FormCard.ets)：V1 `@Component` + `@LocalStorageProp` 全面适配 `1*2`/`2*2`/`2*4`/`4*4` 四尺寸 Ceramic Washi 视觉，零硬编码色值（全部复用 `app.color.*`），大触控热区圆环勾选与正文点击（`open_note`）分离。
+  - 新增 [QuickAddTaskDialog.ets](products/default/src/main/ets/view/design/QuickAddTaskDialog.ets)，并在 [AbilityContextHolder.ets](products/default/src/main/ets/defaultability/AbilityContextHolder.ets)、[DefaultAbility.ets](products/default/src/main/ets/defaultability/DefaultAbility.ets)、[DesignIndex.ets](products/default/src/main/ets/pages/DesignIndex.ets)（**4754/4756 行**）完成 `quick_add_task` / `open_note` 最小接线。
+  - [form_config.json](products/default/src/main/resources/base/profile/form_config.json)：修复卡片描述乱码为 `"今日日记与待办事项速览"`。
+  - [AbilityHardening.test.ets](products/default/src/test/AbilityHardening.test.ets)：新增 `supports form card quick task append, dimensions, source label, and summary` 单测。
+- **验证**：`devecocli check arkts` 0 错误、`default` 单测 **98/98** 通过、`devecocli build` 成功（`21s`）、`audit-guard` `FAIL=0`（仅存量大文件 WARN）。待真机/模拟器将卡片手动添加到桌面复验。
+
 ## 近期变更（2026-12-24，v1.6.9 小版本发布）
 
 - **发布范围**：将 `v1.6.8`（`1000810`）后至 `f7d880b` 的 18 个提交以 `v1.6.9`（`versionCode: 1000811`、`buildVersion: "24"`）发布——含 userDir 自选目录仓库与 `RepoFs` 全量收口（原子写/安全删除/真实路径读写/位置展示）、笔记与搜索全选批量移动、`RichEditor` 重入栈溢出根治、默认「最近修改」排序与双向持久化（#13）、抽屉过冲冻结与窄屏侧栏越界修复、同步网络错误可诊断化（#12）、DB 迁移失败不抬升 `user_version` 与升级数据风险加固、两轮全仓 review 遗留项清理（`c3d2a27`/`1eec8b1`）。

@@ -19,6 +19,11 @@ interface RawFormEvent {
  * 桌面服务卡片纯逻辑辅助（无 AbilityKit 运行时依赖，可独立单测）。
  */
 export class FormTaskHelper {
+  public static readonly DIM_1X2: string = '1*2';
+  public static readonly DIM_2X2: string = '2*2';
+  public static readonly DIM_2X4: string = '2*4';
+  public static readonly DIM_4X4: string = '4*4';
+
   /** 解析卡片交互消息；仅放行合法相对路径的 toggle_task 事件。 */
   public static parseFormEvent(message: string): FormTaskToggleEvent | null {
     const trimmed: string = message.trim();
@@ -82,5 +87,94 @@ export class FormTaskHelper {
       }
     }
     return null;
+  }
+
+  /** 向今日日记文本末尾安全追加一条待办 `- [ ] xxx`；纯空白返回 null。 */
+  public static appendTaskToDailyNote(existingContent: string, taskText: string, todayKey: string): string | null {
+    const clean: string = taskText.replace(/\r?\n/g, ' ').trim();
+    if (clean.length === 0) {
+      return null;
+    }
+    const line: string = `- [ ] ${clean}`;
+    if (existingContent.trim().length === 0) {
+      return `# ${todayKey}\n\n${line}\n`;
+    }
+    const endsWithNewline: boolean = existingContent.endsWith('\n');
+    const sep: string = endsWithNewline ? '' : '\n';
+    return `${existingContent}${sep}${line}\n`;
+  }
+
+  /** 将 HarmonyOS FormDimension 枚举值（1..4）或字符串规范化为尺寸编码。 */
+  public static normalizeDimension(raw: Object | undefined | null): string {
+    if (raw === 1 || raw === '1' || raw === '1*2') {
+      return FormTaskHelper.DIM_1X2;
+    }
+    if (raw === 3 || raw === '3' || raw === '2*4') {
+      return FormTaskHelper.DIM_2X4;
+    }
+    if (raw === 4 || raw === '4' || raw === '4*4') {
+      return FormTaskHelper.DIM_4X4;
+    }
+    return FormTaskHelper.DIM_2X2;
+  }
+
+  /** 生成紧凑的待办来源标签（用于 4*4 大卡显示）。 */
+  public static shortSourceLabel(path: string, todayKey: string): string {
+    const norm: string = path.replace(/\\/g, '/');
+    if (todayKey.length > 0 && norm.indexOf(todayKey) >= 0) {
+      return '今日日记';
+    }
+    const base: string = VaultPath.basename(norm);
+    const noExt: string = base.endsWith('.md') ? base.substring(0, base.length - 3) : base;
+    if (noExt.length > 6) {
+      return `${noExt.substring(0, 6)}…`;
+    }
+    return noExt;
+  }
+
+  /** 返回中文短星期名（0=周日 .. 6=周六）。 */
+  public static weekdayLabel(dayIndex: number): string {
+    const labels: string[] = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+    if (dayIndex < 0 || dayIndex >= labels.length) {
+      return '';
+    }
+    return labels[dayIndex];
+  }
+
+  /** 从 Markdown 笔记正文提取干净的卡片摘要（剥离 frontmatter / 标题符号 / 多余空行）。 */
+  public static formatDailySummary(raw: string, maxLen: number = 96): string {
+    if (raw.length === 0) {
+      return '';
+    }
+    let body: string = raw.replace(/\r\n/g, '\n');
+    if (body.startsWith('---\n')) {
+      const endIdx: number = body.indexOf('\n---\n', 4);
+      if (endIdx >= 0) {
+        body = body.substring(endIdx + 5);
+      }
+    }
+    const lines: string[] = body.split('\n');
+    const kept: string[] = [];
+    for (const line of lines) {
+      const trimmed: string = line.trim();
+      if (trimmed.length === 0) {
+        continue;
+      }
+      if (trimmed.startsWith('#')) {
+        continue;
+      }
+      if (/^[-*+]\s+\[[ xX]\]\s*/.test(trimmed)) {
+        continue;
+      }
+      kept.push(trimmed.replace(/^>\s?/, ''));
+      if (kept.join(' ').length >= maxLen) {
+        break;
+      }
+    }
+    const joined: string = kept.join(' ').trim();
+    if (joined.length > maxLen) {
+      return `${joined.substring(0, maxLen)}…`;
+    }
+    return joined;
   }
 }

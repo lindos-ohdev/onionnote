@@ -2,7 +2,7 @@
   "forms": [
     {
       "name": "OnionNoteCard",
-      "description": "今日日记与待办任务速览",
+      "description": "今日日记与待办事项速览",
       "src": "./ets/form/cards/FormCard.ets",
       "uiSyntax": "arkts",
       "window": {

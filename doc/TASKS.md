@@ -19,6 +19,20 @@
 
 ## 进行中
 
+### [2026-12-25] 服务卡片「待办事项」升级（+ 新增待办到今日日记 + 四尺寸 Ceramic Washi 美学）
+- 状态：已完成
+- 目标：在桌面服务卡片增加「+ 新增待办事项」入口（一键拉起主应用轻量弹窗，写入今日日记并立即刷新桌面卡片），并将 `OnionNoteCard` 全部 4 种尺寸（`1*2`/`2*2`/`2*4`/`4*4`）升级为 Ceramic Washi 纸感美学与大触控热区圆环勾选。
+- 范围：`form_config.json`、`FormTaskHelper.ets`、`FormExtensionAbility.ets`、`cards/FormCard.ets`、新增 `FormRefreshService.ets`、`FormQuickAddService.ets` 与 `QuickAddTaskDialog.ets`、`AbilityContextHolder.ets`、`DefaultAbility.ets`、`DesignIndex.ets`（最小接线）、`AbilityHardening.test.ets`。
+- 方案要点：HarmonyOS 服务卡片不支持卡内弹键盘输入，采用官方最佳实践：`+` 按钮 `postCardAction(router, { shortcutAction: 'quick_add_task' })` 秒拉起 `openCustomDialog` 输入弹窗（自动聚焦）→ `FormTaskHelper.appendTaskToDailyNote` 写入今日日记 `- [ ] xxx` → 索引刷新 → `formProvider.updateForm` 即时刷新所有已添加卡片。卡片数据构建抽离至 `FormRefreshService.ets`（单一事实源），卡片 UI 严格保持 V1 `@Component` + `@LocalStorageProp` 且零硬编码颜色（复用 `app.color.*` 深浅双模式色板）。
+- 分步清单：
+  - [x] 核查现有卡片代码、`shortcutAction` 路由、今日日记路径 API 与色板资源
+  - [x] 增强 `FormTaskHelper.ets`、新增 `FormRefreshService.ets` 与 `FormQuickAddService.ets`、更新 `FormExtensionAbility.ets` 与修复 `form_config.json` 乱码
+  - [x] 重设计 `FormCard.ets`（`1*2` / `2*2` / `2*4` / `4*4` 四尺寸 Ceramic Washi 视觉 + 大热区圆环勾选）
+  - [x] 新增 `QuickAddTaskDialog.ets`，在 `AbilityContextHolder`/`DefaultAbility`/`DesignIndex` 最小接线 `quick_add_task` 与 `open_note`
+  - [x] 补充单元测试、`devecocli check arkts`、`default` 单测、`devecocli build` 与 `audit-guard` 核验
+- 风险与回滚：保持 `DesignIndex.ets` ≤ 4756（实际 `4754/4756`）；卡片桌面交互须真机/模拟器手动添加到桌面后最终复验。
+- 最新进度：2026-12-25 已完成。`devecocli check arkts` 0 错误、`default` 单测 **98/98** 通过（新增 `supports form card quick task append, dimensions, source label, and summary`）、`devecocli build` 成功（`21s`）、`audit-guard` `FAIL=0`（仅存量大文件 WARN）。待真机/模拟器将卡片手动添加到桌面做视觉与交互复验。
+
 ### [2026-12-24] 发布 v1.6.9 小版本
 - 状态：已完成
 - 目标：将 v1.6.8 之后 18 个提交作为 v1.6.9 发布（GitHub Release 仅未签名 hap + AGC 发布签名 app），并完成发布前回归。
@@ -31,7 +45,7 @@
   - [x] 提交 Release commit（`7ca683a`）+ 打 tag `v1.6.9` + 推送
   - [x] 创建 GitHub Release 并上传未签名 `onionnote-1.6.9-unsigned.hap`（`2,437,638` 字节）
 - 风险与回滚：Release 签名材料在仓库外，产物已校验无敏感条目；回滚点 = 删除 tag/Release 并还原版本号提交。
-- 最新进度：2026-12-25 已完成。`v1.6.9` GitHub Release 已附未签名 `.hap`；`onionnote-1.6.9-release-signed.app` 已用新 Release Profile（`oninonnoterelease20261224Release.p7b`，含 `READ_WRITE_DOCUMENTS_DIRECTORY` 与 `FILE_ACCESS_PERSIST` 双 ACL）重签并校验通过（`1,179,922` 字节），待手动上传 AGC。
+- 最新进度：2026-12-25 已完成。`v1.6.9` GitHub Release 已附未签名 `.hap`；`onionnote-1.6.9-release-signed.app` 已用新 Release Profile（`oninonnoterelease20261224Release.p7b`，含 `READ_WRITE_DOCUMENTS_DIRECTORY` 与 `FILE_ACCESS_PERSIST` 双 ACL）重签并校验通过（`1,179,922` 字节），已由用户上传 AGC。
 
 ### [2026-12-24] Issue #12 跟进：加强同步网络类失败的原因提示
 - 状态：已完成
