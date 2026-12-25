@@ -3,7 +3,7 @@
  *
  * 支持的语法子集：
  * - `graph TD` / `TB` / `BT` / `LR` / `RL` 与 `flowchart` 声明方向
- * - `A[文本]`、`A(文本)`、`A{文本}`、`A((文本))` 节点定义（支持外层引号 `["文本"]` 与内层引号）
+ * - `A[文本]`、`A(文本)`、`A([文本])`、`A{文本}`、`A((文本))` 节点定义（支持外层引号 `["文本"]` 与内层引号）
  * - `A --> B`、`A -->|标签| B`、`A --- B` 连线
  * - `%%` 开头的注释行忽略
  */
@@ -93,9 +93,9 @@ export class MermaidFlow {
         continue;
       }
       // 捕获组：1=起点标识 2=起点形状 3=连线标签 4=终点标识 5=终点形状
-      // 形状交替中 ((x)) 必须放在 (x) 之前，否则 ((x)) 会被 (x) 先行截断导致整行不匹配。
+      // 形状交替中 ((x)) 与 ([x]) 必须放在 (x) 之前，否则会被 (x) 先行截断导致残留括号或匹配失败。
       const edge: RegExpExecArray | null =
-        /^([A-Za-z0-9_]+)(\(\([^\)]*\)\)|\[[^\]]*\]|\([^\)]*\)|\{[^\}]*\})?\s*(?:-->|---)\s*(?:\|([^|]*)\|\s*)?([A-Za-z0-9_]+)(\(\([^\)]*\)\)|\[[^\]]*\]|\([^\)]*\)|\{[^\}]*\})?$/
+        /^([A-Za-z0-9_]+)(\(\([^\)]*\)\)|\(\[[^\]]*\]\)|\[[^\]]*\]|\([^\)]*\)|\{[^\}]*\})?\s*(?:-->|---)\s*(?:\|([^|]*)\|\s*)?([A-Za-z0-9_]+)(\(\([^\)]*\)\)|\(\[[^\]]*\]\)|\[[^\]]*\]|\([^\)]*\)|\{[^\}]*\})?$/
           .exec(raw);
       if (edge !== null) {
         started = true;
@@ -116,7 +116,7 @@ export class MermaidFlow {
         continue;
       }
       const single: RegExpExecArray | null =
-        /^([A-Za-z0-9_]+)\s*(\(\([^\)]*\)\)|\[[^\]]*\]|\([^\)]*\)|\{[^\}]*\})$/.exec(raw);
+        /^([A-Za-z0-9_]+)\s*(\(\([^\)]*\)\)|\(\[[^\]]*\]\)|\[[^\]]*\]|\([^\)]*\)|\{[^\}]*\})$/.exec(raw);
       if (single !== null) {
         started = true;
         const id: string = single[1];
@@ -230,6 +230,8 @@ export class MermaidFlow {
   private static labelOf(shape: string): string {
     let inner: string = '';
     if (shape.startsWith('((') && shape.endsWith('))') && shape.length >= 4) {
+      inner = shape.substring(2, shape.length - 2).trim();
+    } else if (shape.startsWith('([') && shape.endsWith('])') && shape.length >= 4) {
       inner = shape.substring(2, shape.length - 2).trim();
     } else {
       const open: number = shape.indexOf('[');

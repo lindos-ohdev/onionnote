@@ -781,6 +781,26 @@ export default function markdownParserTest() {
       expect(graph.nodes[1].x > graph.nodes[0].x + graph.nodes[0].nodeWidth).assertTrue();
     });
 
+    it('parsesMermaidStadiumNodesWithQuotesAndParens', 0, () => {
+      const src = [
+        'graph TD',
+        'S(["开始"]) --> A([步骤一])',
+        'A --> B(["阶段 (v1)"])',
+        'B --> C([说"完成"])',
+        'C --> D((结束))'
+      ].join('\n');
+      const graph = MermaidFlow.parse(src);
+      expect(graph.valid).assertTrue();
+      expect(graph.nodes.length).assertEqual(5);
+      expect(graph.nodes[0].label).assertEqual('开始');
+      expect(graph.nodes[0].shape).assertEqual('rounded');
+      expect(graph.nodes[1].label).assertEqual('步骤一');
+      expect(graph.nodes[2].label).assertEqual('阶段 (v1)');
+      expect(graph.nodes[3].label).assertEqual('说"完成"');
+      expect(graph.nodes[4].label).assertEqual('结束');
+      expect(graph.nodes[4].shape).assertEqual('circle');
+    });
+
     it('rendersMathToPlainText', 0, () => {
       expect(MathRenderer.toPlain('a^2 + b^2 = c^2')).assertEqual('a² + b² = c²');
       expect(MathRenderer.toPlain('\\frac{1}{2}')).assertEqual('(1)/(2)');
