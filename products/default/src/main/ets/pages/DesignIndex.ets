@@ -249,7 +249,7 @@ struct DesignIndex {
   /** 自动同步周期定时器句柄。 */
   private autoSyncTimer: number = -1;
   @Local pullRefreshing: boolean = false;
-  @Local pullStatus: RefreshStatus = RefreshStatus.Inactive;
+  @Local pullStatus: RefreshStatus = RefreshStatus.Inactive; @Local pullDwell: boolean = false;
   private lastPullAt: number = 0;
   /** 工作台返回键信号（NavDestination onBackPressed → WorkspaceView 返回链）。 */
   private workspaceBackSignal: WorkspaceBackSignal = new WorkspaceBackSignal();
@@ -1939,7 +1939,7 @@ struct DesignIndex {
   }
 
   @Builder pullSyncHeader() { Column().width(1).height(0) }
-  @Builder pullSyncPill() { PullSyncIndicator({ topPadVp: this.filesContentTopPadVp, status: this.pullStatus, lastSyncAt: this.syncVm.status.lastSyncAt, configured: this.syncVm.serverUrl.trim().length > 0 }) }
+  @Builder pullSyncPill() { PullSyncIndicator({ topPadVp: this.filesContentTopPadVp, status: this.pullStatus, lastSyncAt: this.syncVm.status.lastSyncAt, configured: this.syncVm.serverUrl.trim().length > 0, onDwellChange: (active: boolean): void => { this.getUIContext().animateTo({ duration: 180, curve: Curve.EaseOut }, (): void => { this.pullDwell = active; }); } }) }
   private triggerPullSync(): void {
     const now: number = Date.now();
     this.pullRefreshing = true;
@@ -2075,7 +2075,7 @@ struct DesignIndex {
         .contentEndOffset(this.listBottomInsetVp)
         .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP })
       }
-      }.width('100%').height('100%')
+      }.width('100%').height('100%').translate({ y: this.pullDwell ? 40 : 0 })
     }
     .refreshOffset(42).pullToRefresh(true).onStateChange((state: RefreshStatus): void => { this.pullStatus = state; }).onRefreshing((): void => { this.triggerPullSync(); }).width('100%').height('100%')
     this.pullSyncPill()
@@ -2158,7 +2158,7 @@ struct DesignIndex {
         .contentEndOffset(this.listBottomInsetVp)
         .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP })
       }
-      }.width('100%').height('100%')
+      }.width('100%').height('100%').translate({ y: this.pullDwell ? 40 : 0 })
     }
     .refreshOffset(42).pullToRefresh(true)
     .onStateChange((state: RefreshStatus): void => { this.pullStatus = state; })

@@ -13,9 +13,12 @@ export struct PullSyncIndicator {
   @Param status: RefreshStatus = RefreshStatus.Inactive;
   @Param lastSyncAt: number = 0;
   @Param configured: boolean = true;
+  /** 完成后 2 秒停留态变化通知外层平滑下移列表，避免胶囊遮挡排序栏。 */
+  @Event onDwellChange: (active: boolean) => void = (_active: boolean): void => {};
 
   @Local displayStatus: RefreshStatus = RefreshStatus.Inactive;
   private hideTimer: number = -1;
+  private dwellEmitted: boolean = false;
 
   aboutToAppear(): void {
     this.displayStatus = this.status;
@@ -23,6 +26,15 @@ export struct PullSyncIndicator {
 
   aboutToDisappear(): void {
     this.clearHideTimer();
+    this.emitDwell(false);
+  }
+
+  private emitDwell(active: boolean): void {
+    if (this.dwellEmitted === active) {
+      return;
+    }
+    this.dwellEmitted = active;
+    this.onDwellChange(active);
   }
 
   @Monitor('status')
@@ -31,6 +43,7 @@ export struct PullSyncIndicator {
       this.status === RefreshStatus.Refresh) {
       this.clearHideTimer();
       this.displayStatus = this.status;
+      this.emitDwell(false);
       return;
     }
     // 无论系统是否继续派发 Inactive，一进入 Done（或 Refresh→Inactive）立即启动 2 秒倒计时隐藏
@@ -38,10 +51,12 @@ export struct PullSyncIndicator {
       (this.status === RefreshStatus.Inactive &&
         (this.displayStatus === RefreshStatus.Refresh || this.displayStatus === RefreshStatus.Done))) {
       this.displayStatus = RefreshStatus.Done;
+      this.emitDwell(true);
       if (this.hideTimer < 0) {
         this.hideTimer = setTimeout((): void => {
           this.hideTimer = -1;
           this.displayStatus = RefreshStatus.Inactive;
+          this.emitDwell(false);
         }, 2000);
       }
       return;
@@ -49,6 +64,7 @@ export struct PullSyncIndicator {
     // 未触发同步直接松手（Drag → Inactive）时立即隐藏
     this.clearHideTimer();
     this.displayStatus = RefreshStatus.Inactive;
+    this.emitDwell(false);
   }
 
   private clearHideTimer(): void {
@@ -176,8 +192,9 @@ export struct PullSyncIndicator {
       .height(30)
       .padding({ left: 12, right: 12 })
       .borderRadius(15)
-      .backgroundColor($r('app.color.design_elevated'))
+      .backgroundColor($r('app.color.design_surface_solid'))
       .border({ width: 0.5, color: $r('app.color.design_stroke') })
+      .shadow({ radius: 10, color: $r('app.color.design_shadow'), offsetY: 3 })
       .alignItems(VerticalAlign.Center)
     }
     .width('100%')
