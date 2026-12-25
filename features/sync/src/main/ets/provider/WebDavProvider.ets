@@ -7,8 +7,8 @@ import { Logger } from '@ohos/common';
 import { STREAM_HARD_CAP_BYTES, SyncOversizedError, isDeclaredOverCap, isStreamOverCap } from '../SyncLimits';
 import { PropfindItem, WebDavFileRaw, WebDavManifestRaw, assertMultistatusPayload,
   buildBaseUrl, computeRetryDelayMs, contentLengthOf, describeCode, describeNetworkError,
-  destinationPathOf, dirnameOf, encodePath, etagOf, headerValueOf, hrefToRelative, isNetworkErrorCode,
-  isNonRetryableNetworkCode, isRetryableStatus, isTransientHttpCode, lastNameOf, parseManifest,
+  destinationPathOf, dirnameOf, encodePath, etagOf, extractLastModifiedMs, headerValueOf, hrefToRelative, isNetworkErrorCode,
+  isNonRetryableNetworkCode, isRetryableStatus, isTransientHttpCode, lastNameOf, mergeManifestEntry, parseManifest,
   parseMultistatus, trimTrailingSlashes, urlPathOf } from './WebDavProtocol';
 
 const LOG: Logger = new Logger('OnionNoteWebDav');
@@ -42,6 +42,7 @@ class PropfindUnsupportedError extends Error {
 class StreamFetchOutcome {
   responseCode: number = 0;
   totalBytes: number = 0;
+  lastModifiedMs: number = 0;
 }
 
 /**
@@ -118,22 +119,10 @@ export class WebDavProvider implements SyncProvider {
     }
     const realEntries: RemoteEntry[] = propResult.entries;
     // 以 PROPFIND 的真实文件为准；清单提供已知内容哈希，用于三方比较。
-    const hashByPath: Map<string, string> = new Map<string, string>();
-    for (const entry of manifestEntries) {
-      hashByPath.set(entry.path, entry.etag);
-    }
+    const manifestByPath: Map<string, RemoteEntry> = new Map<string, RemoteEntry>();
+    for (const entry of manifestEntries) { manifestByPath.set(entry.path, entry); }
     const result: RemoteEntry[] = [];
-    for (const real of realEntries) {
-      const entry: RemoteEntry = new RemoteEntry();
-      entry.path = real.path;
-      const known: string | undefined = hashByPath.get(real.path);
-      entry.etag = known === undefined ? '' : known;
-      entry.size = real.size;
-      entry.mtime = real.mtime;
-      entry.serverTag = real.serverTag;
-      entry.isDir = false;
-      result.push(entry);
-    }
+    for (const real of realEntries) { result.push(mergeManifestEntry(real, manifestByPath.get(real.path))); }
     LOG.info(`webdav list: manifest=${manifestEntries.length}, real=${realEntries.length}`);
     return result;
   }
@@ -151,8 +140,7 @@ export class WebDavProvider implements SyncProvider {
 
   public async pull(entry: RemoteEntry, destPath: string): Promise<void> {
     WebDavProvider.assertSafeSyncPath(entry.path);
-    const url: string = `${this.baseUrl}/${encodePath(entry.path)}`;
-    await this.streamToPath(url, destPath, 'webdav pull');
+    await this.streamToPath(`${this.baseUrl}/${encodePath(entry.path)}`, destPath, 'webdav pull', entry);
   }
 
   public async push(localPath: string, entry: RemoteEntry): Promise<string> {
@@ -185,8 +173,7 @@ export class WebDavProvider implements SyncProvider {
   /** 拉取远端二进制文件（图片等附件）到本地沙箱路径。 */
   public async pullBinary(entry: RemoteEntry, destPath: string): Promise<void> {
     WebDavProvider.assertSafeSyncPath(entry.path);
-    const url: string = `${this.baseUrl}/${encodePath(entry.path)}`;
-    await this.streamToPath(url, destPath, 'webdav pullBinary');
+    await this.streamToPath(`${this.baseUrl}/${encodePath(entry.path)}`, destPath, 'webdav pullBinary', entry);
   }
 
   /** 推送本地二进制文件（图片等附件），返回上传后的服务器版本标识。 */
@@ -543,7 +530,7 @@ export class WebDavProvider implements SyncProvider {
   private static manifestKeyOfRaw(files: WebDavFileRaw[]): string {
     const pairs: string[] = [];
     for (const item of files) {
-      pairs.push(`${item.path ?? ''}\t${item.hash ?? ''}`);
+      pairs.push(`${item.path ?? ''}\t${(item.hash ?? '').toLowerCase()}`);
     }
     pairs.sort();
     return pairs.join('\n');
@@ -552,7 +539,7 @@ export class WebDavProvider implements SyncProvider {
   private static manifestKeyOfEntries(entries: RemoteEntry[]): string {
     const pairs: string[] = [];
     for (const item of entries) {
-      pairs.push(`${item.path}\t${item.etag}`);
+      pairs.push(`${item.path}\t${item.etag.toLowerCase()}`);
     }
     pairs.sort();
     return pairs.join('\n');
@@ -678,7 +665,7 @@ export class WebDavProvider implements SyncProvider {
       entry.etag = '';
       entry.size = it.size;
       const parsedMtime: number = Date.parse(it.mtime);
-      entry.mtime = Number.isNaN(parsedMtime) ? 0 : parsedMtime;
+      entry.mtime = Number.isNaN(parsedMtime) || parsedMtime <= 0 ? 0 : parsedMtime;
       entry.serverTag = it.etag.length > 0 ? it.etag : `${entry.mtime}~${entry.size}`;
       entry.isDir = false;
       files.push(entry);
@@ -760,7 +747,7 @@ export class WebDavProvider implements SyncProvider {
       entry.etag = '';
       entry.size = it.size;
       const parsedMtime: number = Date.parse(it.mtime);
-      entry.mtime = Number.isNaN(parsedMtime) ? 0 : parsedMtime;
+      entry.mtime = Number.isNaN(parsedMtime) || parsedMtime <= 0 ? 0 : parsedMtime;
       entry.serverTag = it.etag.length > 0 ? it.etag : `${entry.mtime}~${entry.size}`;
       entry.isDir = false;
       result.files.push(entry);
@@ -948,7 +935,7 @@ export class WebDavProvider implements SyncProvider {
    * 谎报体积/无 Content-Length（chunked）的服务端同样被兜住。
    * 瞬时错误（429/5xx/网络异常）沿用全抖动退避重试，每次尝试重建临时文件。
    */
-  private async streamToPath(url: string, destPath: string, action: string): Promise<void> {
+  private async streamToPath(url: string, destPath: string, action: string, entry?: RemoteEntry): Promise<void> {
     if (this.baseUrl.length === 0) {
       throw new Error('webdav provider is not connected');
     }
@@ -982,6 +969,7 @@ export class WebDavProvider implements SyncProvider {
         fileIo.closeSync(file);
         closed = true;
         fileIo.renameSync(tempPath, destPath);
+        if (entry !== undefined && entry.mtime <= 0 && outcome.lastModifiedMs > 0) { entry.mtime = outcome.lastModifiedMs; }
         return;
       } catch (error) {
         if (!closed) {
@@ -1033,7 +1021,9 @@ export class WebDavProvider implements SyncProvider {
         if (isDeclaredOverCap(declared)) {
           fuseBytes = declared;
           httpRequest.destroy();
+          return;
         }
+        outcome.lastModifiedMs = extractLastModifiedMs(header);
       });
       httpRequest.on('dataReceive', (chunk: ArrayBuffer): void => {
         if (fuseBytes > 0) {

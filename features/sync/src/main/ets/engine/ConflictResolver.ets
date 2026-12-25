@@ -3,6 +3,7 @@ import { SyncPathGuard, VaultInfo } from '@ohos/domain';
 import { Logger } from '@ohos/common';
 import { FsMeta, RepoFs, RepoFsFactory } from '@ohos/vault';
 import { SyncTempFile } from './SyncTempFile';
+import { SyncMtimeHelper } from './SyncMtimeHelper';
 
 const LOG: Logger = new Logger('OnionNoteConflict');
 
@@ -109,7 +110,7 @@ export class ConflictResolver {
       }
       try {
         const itemHash: string = await hash.hash(repo.locate(meta.relPath), 'sha256');
-        if (itemHash === targetHash) {
+        if (SyncMtimeHelper.sameHash(itemHash, targetHash)) {
           return meta.relPath;
         }
       } catch (error) {

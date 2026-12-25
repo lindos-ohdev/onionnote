@@ -336,6 +336,97 @@ export default function syncEngineTest() {
       expect(verified.length).assertEqual(1);
       expect(verified[0].path).assertEqual('a.md');
     });
+
+    it('recoversRealManifestMtimeOnlyWhenSha256MatchesAndHandlesExtremeFallbacks', 0, () => {
+      // 1) WebDAV PUT 把 PROPFIND getlastmodified 重置为上传时刻，但清单记录了旧 mtime 且 sha256 一致 -> 还原旧时间
+      const putOverwritten: RemoteEntry = makeEntry('old.md', 'sha-same');
+      putOverwritten.mtime = 1798223000000; // 2026-12-26 上传时刻（ms）
+      putOverwritten.manifestMtime = 1710493200; // 2024-03-15 真实修改时间（秒）
+      expect(SyncMtimeHelper.resolveRemoteMtimeMs(putOverwritten, 'sha-same')).assertEqual(1710493200000);
+      // 大小写不敏感匹配（HarmonyOS CoreFileKit hash.hash 输出大写 hex，其它客户端/服务端常为小写）
+      expect(SyncMtimeHelper.resolveRemoteMtimeMs(putOverwritten, 'SHA-SAME')).assertEqual(1710493200000);
+      expect(SyncMtimeHelper.shouldRepairMtime(1798223000, putOverwritten.mtime, putOverwritten, 'sha-same')).assertTrue();
+
+      // 2) 外部编辑（即使同字节数）导致 sha256 不匹配 -> 严禁回退使用过期清单时间
+      expect(SyncMtimeHelper.resolveRemoteMtimeMs(putOverwritten, 'sha-different')).assertEqual(1798223000000);
+      expect(SyncMtimeHelper.shouldRepairMtime(1798223000, putOverwritten.mtime, putOverwritten, 'sha-different')).assertFalse();
+
+      // 3) PROPFIND 时间缺失（0/NaN） -> 回退清单 mtime（兼容秒/毫秒）
+      const missingProp: RemoteEntry = makeEntry('nop.md', '');
+      missingProp.mtime = 0;
+      missingProp.manifestMtime = 1746844200; // 2025-05-10 秒级
+      expect(SyncMtimeHelper.resolveRemoteMtimeMs(missingProp, '')).assertEqual(1746844200000);
+
+      // 4) 无任何合法时间 -> 返回 0，applyRemoteMtime 不抛错不改动磁盘
+      const noTime: RemoteEntry = makeEntry('none.md', '');
+      noTime.mtime = NaN;
+      noTime.manifestMtime = 0;
+      const mtimes: Map<string, number> = new Map<string, number>([['none.md', 1798223000]]);
+      const repo: FakeMtimeRepoFs = new FakeMtimeRepoFs(mtimes, new Set<string>(['ro.md']));
+      expect(SyncMtimeHelper.applyRemoteMtime(repo, noTime, '')).assertEqual(0);
+      expect(mtimes.get('none.md')).assertEqual(1798223000);
+
+      // 5) 磁盘 utimes 静默失效（如只读/FUSE） -> 不抛错，正常返回目标时间供诊断
+      mtimes.set('ro.md', 1798223000);
+      const roEntry: RemoteEntry = makeEntry('ro.md', 'sha-same');
+      roEntry.mtime = 1798223000000;
+      roEntry.manifestMtime = 1710493200;
+      expect(SyncMtimeHelper.applyRemoteMtime(repo, roEntry, 'sha-same')).assertEqual(1710493200000);
+      expect(mtimes.get('ro.md')).assertEqual(1798223000);
+
+      // 6) applyRepairs 使用清单校验时间自愈已同步旧笔记
+      mtimes.set('heal.md', 1798223000);
+      const healLocal: RemoteEntry = makeEntry('heal.md', 'sha-heal');
+      healLocal.mtime = 1798223000;
+      const healRemote: RemoteEntry = makeEntry('heal.md', 'sha-heal');
+      healRemote.mtime = 1798223000000;
+      healRemote.manifestMtime = 1710493200;
+      const verifiedOut: RemoteEntry[] = [];
+      expect(SyncMtimeHelper.applyRepairs(repo, [[healLocal, healRemote]], verifiedOut)).assertEqual(1);
+      expect(healLocal.mtime).assertEqual(1710493200);
+    });
+
+    it('comparesContentHashesCaseInsensitivelyAcrossSyncDecisionsAndRejectsEmpty', 0, () => {
+      // 空哈希绝不能误判为内容相同
+      expect(SyncMtimeHelper.sameHash('', '')).assertFalse();
+      expect(SyncMtimeHelper.sameHash('', 'abc')).assertFalse();
+      expect(SyncMtimeHelper.sameHash('ABC', 'abc')).assertTrue();
+
+      const local: RemoteEntry = makeEntry('a.md', 'AABBCC');
+      const remote: RemoteEntry = makeEntry('a.md', 'aabbcc');
+      const base: SyncBaseline = makeBaseline('AABBCC');
+      base.targetKey = 'tk';
+      expect(SyncEngine.decideLocalEntry(local, remote, base, true, 'tk')).assertEqual(SyncDecision.NONE);
+
+      // 仅本地改动（baseline 为小写，remote 为大写）-> PUSH_CHANGED
+      const localEdited: RemoteEntry = makeEntry('a.md', 'DDEEFF');
+      const remoteOld: RemoteEntry = makeEntry('a.md', 'AABBCC');
+      const baseLower: SyncBaseline = makeBaseline('aabbcc');
+      expect(SyncEngine.decideLocalEntry(localEdited, remoteOld, baseLower, true, 'tk'))
+        .assertEqual(SyncDecision.PUSH_CHANGED);
+
+      // 仅远端改动（baseline 为大写，local 为小写）-> PULL_CHANGED
+      const localOld: RemoteEntry = makeEntry('a.md', 'aabbcc');
+      const remoteEdited: RemoteEntry = makeEntry('a.md', 'ddeeff');
+      expect(SyncEngine.decideLocalEntry(localOld, remoteEdited, base, true, 'tk'))
+        .assertEqual(SyncDecision.PULL_CHANGED);
+
+      // 远端删除且本地哈希与基线大小写不同但内容一致 -> TRASH_LOCAL
+      expect(SyncEngine.decideLocalEntry(localOld, undefined, base, true, 'tk'))
+        .assertEqual(SyncDecision.TRASH_LOCAL);
+
+      // 双端哈希均为空 -> 退回 CHECK_CONTENT，不得误判 NONE
+      const emptyLocal: RemoteEntry = makeEntry('a.md', '');
+      const emptyRemote: RemoteEntry = makeEntry('a.md', '');
+      expect(SyncEngine.decideLocalEntry(emptyLocal, emptyRemote, undefined, true, 'tk'))
+        .assertEqual(SyncDecision.CHECK_CONTENT);
+
+      // 墓碑 local_deleted：仅大小写不同不应误复活 PULL_NEW
+      const tomb: SyncBaseline = makeBaseline('AABBCC');
+      tomb.state = 'local_deleted';
+      expect(SyncEngine.decideRemoteOnly(remote, tomb, 'tk')).assertEqual(SyncDecision.SKIP_DELETED_LOCAL);
+      expect(SyncEngine.decideRemoteOnly(remoteEdited, tomb, 'tk')).assertEqual(SyncDecision.PULL_NEW);
+    });
   });
 }
 

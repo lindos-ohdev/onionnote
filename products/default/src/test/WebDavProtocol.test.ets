@@ -2,8 +2,8 @@ import { describe, it, expect } from '@ohos/hypium';
 import { RemoteEntry } from '@ohos/domain';
 import { PropfindItem, assertMultistatusPayload, buildBaseUrl, contentLengthOf,
   decodePathSafe, describeCode, describeNetworkError, destinationPathOf, dirnameOf,
-  encodePath, etagOf, headerValueOf, hrefToRelative, isNonRetryableNetworkCode,
-  isSafeRelativePath, isTransientHttpCode, isTransientNetworkCode, lastNameOf,
+  encodePath, etagOf, extractLastModifiedMs, headerValueOf, hrefToRelative, isNonRetryableNetworkCode,
+  isSafeRelativePath, isTransientHttpCode, isTransientNetworkCode, lastNameOf, mergeManifestEntry,
   networkErrorHint, parseManifest, parseMultistatus, urlPathOf } from '@ohos/sync';
 
 /** 模拟 netstack BusinessError 的最小结构（仅 code/message 参与文案生成）。 */
@@ -320,6 +320,53 @@ export default function webDavProtocolTest() {
         .assertEqual('/webdav/obsidian/.trash/a.md');
       expect(destinationPathOf('https://dav.example.com', 'notes/a.md'))
         .assertEqual('/notes/a.md');
+    });
+
+    it('extracts Last-Modified header and merges manifest mtime safely', 0, () => {
+      const h1: Record<string, string> = { 'Last-Modified': 'Sat, 10 May 2025 10:30:00 GMT' };
+      expect(extractLastModifiedMs(h1)).assertEqual(Date.parse('Sat, 10 May 2025 10:30:00 GMT'));
+      const h2: Record<string, string> = { 'last-modified': 'invalid-date' };
+      expect(extractLastModifiedMs(h2)).assertEqual(0);
+      const hEmpty: Record<string, string> = {};
+      expect(extractLastModifiedMs(hEmpty)).assertEqual(0);
+
+      // PROPFIND 缺失 mtime 时回退 manifestMtime（秒级自动转毫秒）
+      const realNoMtime: RemoteEntry = new RemoteEntry();
+      realNoMtime.path = 'a.md';
+      realNoMtime.size = 100;
+      realNoMtime.mtime = 0;
+      realNoMtime.serverTag = '"tag-1"';
+      const man: RemoteEntry = new RemoteEntry();
+      man.path = 'a.md';
+      man.etag = 'sha-abc';
+      man.mtime = 1710493200;
+      const merged1: RemoteEntry = mergeManifestEntry(realNoMtime, man);
+      expect(merged1.etag).assertEqual('sha-abc');
+      expect(merged1.serverTag).assertEqual('"tag-1"');
+      expect(merged1.manifestMtime).assertEqual(1710493200);
+      expect(merged1.mtime).assertEqual(1710493200000);
+
+      // PROPFIND 有 mtime 时保留 PROPFIND 值并透传 manifestMtime 供 sha256 校验
+      const realWithMtime: RemoteEntry = new RemoteEntry();
+      realWithMtime.path = 'a.md';
+      realWithMtime.size = 100;
+      realWithMtime.mtime = 1798223000000;
+      realWithMtime.serverTag = '"tag-2"';
+      const merged2: RemoteEntry = mergeManifestEntry(realWithMtime, man);
+      expect(merged2.mtime).assertEqual(1798223000000);
+      expect(merged2.manifestMtime).assertEqual(1710493200);
+      expect(merged2.serverTag).assertEqual('"tag-2"');
+
+      // 极端时间戳（NaN / 负值 / 浮点）安全归零或取整
+      const realBad: RemoteEntry = new RemoteEntry();
+      realBad.path = 'bad.md';
+      realBad.mtime = -500;
+      const manBad: RemoteEntry = new RemoteEntry();
+      manBad.path = 'bad.md';
+      manBad.mtime = NaN;
+      const mergedBad: RemoteEntry = mergeManifestEntry(realBad, manBad);
+      expect(mergedBad.mtime).assertEqual(0);
+      expect(mergedBad.manifestMtime).assertEqual(0);
     });
   });
 }

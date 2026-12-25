@@ -5,9 +5,9 @@ export { isFatalSyncError } from './src/main/ets/engine/SyncErrorPolicy';
 export { WebDavProvider } from './src/main/ets/provider/WebDavProvider';
 export { PropfindItem, WebDavFileRaw, WebDavManifestRaw, assertMultistatusPayload,
   buildBaseUrl, computeRetryDelayMs, contentLengthOf, decodePathSafe, describeCode,
-  describeNetworkError, destinationPathOf, dirnameOf, encodePath, etagOf, headerValueOf,
+  describeNetworkError, destinationPathOf, dirnameOf, encodePath, etagOf, extractLastModifiedMs, headerValueOf,
   hrefToRelative, isNetworkErrorCode, isNonRetryableNetworkCode, isRetryableStatus,
-  isSafeRelativePath, isTransientHttpCode, isTransientNetworkCode, lastNameOf,
+  isSafeRelativePath, isTransientHttpCode, isTransientNetworkCode, lastNameOf, mergeManifestEntry,
   networkErrorHint, parseManifest, parseMultistatus, trimTrailingSlashes,
   urlPathOf, xmlUnescape } from './src/main/ets/provider/WebDavProtocol';
 export { MAX_SYNC_FILE_BYTES, STREAM_HARD_CAP_BYTES, SyncOversizedError,

@@ -55,6 +55,8 @@ export class RemoteEntry {
   etag: string = '';
   /** 服务器原生版本标识（PROPFIND etag 或 mtime~size），用于检测清单之外的外部修改 */
   serverTag: string = '';
+  /** 清单（.onionnote/manifest.json）记录的原始文件 mtime（秒或毫秒），用于在服务端重置 getlastmodified 时按 sha256 校验还原。 */
+  manifestMtime: number = 0;
 }
 
 /** 同步状态。 */

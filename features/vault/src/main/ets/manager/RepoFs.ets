@@ -339,11 +339,14 @@ export class SandboxRepoFs extends RepoFs {
   }
 
   public utimes(rel: string, mtimeMs: number): void {
+    if (!Number.isFinite(mtimeMs) || mtimeMs <= 0) {
+      return;
+    }
     try {
-      fileIo.utimes(this.abs(rel), mtimeMs);
+      fileIo.utimes(this.abs(rel), Math.floor(mtimeMs));
     } catch (error) {
       const err = error as BusinessError;
-      LOG.warn(`sandbox utimes failed, code=${err.code}, rel=${rel}`);
+      LOG.warn(`sandbox utimes failed, code=${err.code}, msg=${err.message}, rel=${rel}`);
     }
   }
 
@@ -728,12 +731,19 @@ export class UriRepoFs extends RepoFs {
   }
 
   public utimes(rel: string, mtimeMs: number): void {
+    if (!Number.isFinite(mtimeMs) || mtimeMs <= 0) {
+      return;
+    }
     const path: string = this.pathOf(rel);
+    if (path.length === 0) {
+      LOG.warn(`uri utimes skipped (no raw path): rel=${rel}`);
+      return;
+    }
     try {
-      fileIo.utimes(path.length > 0 ? path : this.uri(rel), mtimeMs);
+      fileIo.utimes(path, Math.floor(mtimeMs));
     } catch (error) {
       const err = error as BusinessError;
-      LOG.warn(`uri utimes failed, code=${err.code}, rel=${rel}`);
+      LOG.warn(`uri utimes failed, code=${err.code}, msg=${err.message}, rel=${rel}`);
     }
   }
 

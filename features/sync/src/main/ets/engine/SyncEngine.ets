@@ -488,7 +488,7 @@ export class SyncEngine {
       const decision: SyncDecision = SyncEngine.decideLocalEntry(
         local, remote, baseline, SyncFileFilter.isMarkdown(local.path), plan.targetKey);
       if (decision === SyncDecision.NONE) {
-        if (remote !== undefined && SyncMtimeHelper.shouldRepairMtime(local.mtime, remote.mtime)) { plan.mtimeRepairs.push([local, remote]); }
+        if (remote !== undefined && SyncMtimeHelper.shouldRepairMtime(local.mtime, remote.mtime, remote, local.etag)) { plan.mtimeRepairs.push([local, remote]); }
         continue;
       }
       if (decision === SyncDecision.PUSH_NEW || decision === SyncDecision.PUSH_CHANGED) {
@@ -509,7 +509,7 @@ export class SyncEngine {
           const remoteText: string = await provider.readRemote(local.path);
           const localText: string = repo.readText(local.path);
           if (remoteText === localText) {
-            if (SyncMtimeHelper.shouldRepairMtime(local.mtime, remote.mtime)) { plan.mtimeRepairs.push([local, remote]); }
+            if (SyncMtimeHelper.shouldRepairMtime(local.mtime, remote.mtime, remote, local.etag)) { plan.mtimeRepairs.push([local, remote]); }
             plan.verifiedEqualEntries.push(local);
             continue;
           }
@@ -552,7 +552,7 @@ export class SyncEngine {
             throw error as Error;
           }
           if (preloadedTemp === null) {
-            if (SyncMtimeHelper.shouldRepairMtime(local.mtime, remote.mtime)) { plan.mtimeRepairs.push([local, remote]); }
+            if (SyncMtimeHelper.shouldRepairMtime(local.mtime, remote.mtime, remote, local.etag)) { plan.mtimeRepairs.push([local, remote]); }
             plan.verifiedEqualEntries.push(local);
             continue;
           }
@@ -1278,13 +1278,13 @@ export class SyncEngine {
       // 其他服务器/目录的基线不能证明“当前远端删过它”，否则切换目标后远端暂缺
       // 的文件会被整批误判为“他端删除”而移入回收站。
       if (baseline !== undefined && baseline.state === 'synced' &&
-        baseline.fileHash === local.etag &&
+        SyncMtimeHelper.sameHash(baseline.fileHash, local.etag) &&
         currentTargetKey.length > 0 && baseline.targetKey === currentTargetKey) {
         return SyncDecision.TRASH_LOCAL;
       }
       return SyncDecision.PUSH_NEW;
     }
-    if (remote.etag === local.etag) {
+    if (SyncMtimeHelper.sameHash(remote.etag, local.etag)) {
       if (baseline !== undefined && baseline.serverTag.length > 0 &&
         remote.serverTag.length > 0 && remote.serverTag !== baseline.serverTag) {
         return SyncDecision.PULL_EXTERNAL;
@@ -1301,10 +1301,10 @@ export class SyncEngine {
       }
       return SyncDecision.CHECK_CONTENT;
     }
-    if (baseline !== undefined && baseline.fileHash === remote.etag) {
+    if (baseline !== undefined && SyncMtimeHelper.sameHash(baseline.fileHash, remote.etag)) {
       return SyncDecision.PUSH_CHANGED;
     }
-    if (baseline !== undefined && baseline.fileHash === local.etag) {
+    if (baseline !== undefined && SyncMtimeHelper.sameHash(baseline.fileHash, local.etag)) {
       return SyncDecision.PULL_CHANGED;
     }
     return SyncDecision.CONFLICT;
@@ -1323,7 +1323,7 @@ export class SyncEngine {
     }
     if (baseline.state === 'local_deleted') {
       const hashChanged: boolean = remote.etag.length > 0 && baseline.fileHash.length > 0 &&
-        remote.etag !== baseline.fileHash;
+        !SyncMtimeHelper.sameHash(remote.etag, baseline.fileHash);
       const tagChanged: boolean = remote.serverTag.length > 0 && baseline.serverTag.length > 0 &&
         remote.serverTag !== baseline.serverTag;
       if (hashChanged || tagChanged) {
@@ -1385,7 +1385,7 @@ export class SyncEngine {
     try {
       await provider.pullBinary(remote, tempAbs);
       const remoteHash: string = await hash.hash(tempAbs, 'sha256');
-      if (remoteHash === local.etag) {
+      if (SyncMtimeHelper.sameHash(remoteHash, local.etag)) {
           SyncTempFile.removeSafe(tempAbs, 'sync conflict binary');
         return null;
       }
@@ -1401,11 +1401,11 @@ export class SyncEngine {
     context: common.Context): Promise<PullOutcome> {
     const outcome: PullOutcome = new PullOutcome();
     try {
-      await this.pullEntry(provider, vault, remote, context);
+      const resolvedMs: number = await this.pullEntry(provider, vault, remote, context);
       this.status.pendingDownloads++;
       if (SyncFileFilter.isMarkdown(remote.path)) {
-        const mtimeMs: number = remote.mtime > 100000000000 ? remote.mtime :
-          (remote.mtime > 0 ? remote.mtime * 1000 : Date.now());
+        const fallbackMs: number = SyncMtimeHelper.toMtimeMs(remote.mtime);
+        const mtimeMs: number = resolvedMs > 0 ? resolvedMs : (fallbackMs > 0 ? fallbackMs : Date.now());
         if (mtimeMs >= this.status.latestPulledNoteMtime) {
           this.status.latestPulledNoteMtime = mtimeMs;
           this.status.latestPulledNotePath = remote.path;
@@ -1425,7 +1425,7 @@ export class SyncEngine {
   }
 
   private async pullEntry(provider: SyncProvider, vault: VaultInfo, entry: RemoteEntry,
-    context: common.Context): Promise<void> {
+    context: common.Context): Promise<number> {
     const repo: RepoFs = SyncEngine.repoOf(vault);
     const dir: string = VaultPath.dirname(entry.path);
     if (dir.length > 0 && !repo.exists(dir)) {
@@ -1437,23 +1437,13 @@ export class SyncEngine {
     }
     const tmp: string =
       `${context.cacheDir}/sync_pull_${Date.now()}_${Math.floor(Math.random() * 100000)}`;
+    let downloadedHash: string = '';
     try {
-      if (SyncFileFilter.isMarkdown(entry.path)) {
-        await provider.pull(entry, tmp);
-      } else {
-        await provider.pullBinary(entry, tmp);
-      }
-      const bytes: ArrayBuffer = SyncTempFile.readFileBytes(tmp);
-      await repo.writeBytes(entry.path, bytes);
-    } finally {
-      SyncTempFile.removeSafe(tmp, 'sync pull');
-    }
-    // 落盘后回写远端原始 mtime：临时文件 rename 的落盘时间是拉取时刻，
-    // 不回写会让「最近修改」排序与 mtime 变化检测丢失远端的历史状态。
-    // utimes 接口要求毫秒：PROPFIND 的 mtime 为毫秒可直接传入；
-    // PROPFIND 不可用服务器的清单回退路径 mtime 为秒（stat.mtime），
-    // 直接当毫秒会把时间错设到 1970 年附近，宁可不回写。
-    SyncMtimeHelper.applyRemoteMtime(repo, entry);
+      if (SyncFileFilter.isMarkdown(entry.path)) { await provider.pull(entry, tmp); } else { await provider.pullBinary(entry, tmp); }
+      downloadedHash = await hash.hash(tmp, 'sha256');
+      await repo.writeBytes(entry.path, SyncTempFile.readFileBytes(tmp));
+    } finally { SyncTempFile.removeSafe(tmp, 'sync pull'); }
+    return SyncMtimeHelper.applyRemoteMtime(repo, entry, downloadedHash);
   }
 
   /**

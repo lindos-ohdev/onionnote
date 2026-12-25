@@ -203,7 +203,7 @@ export function parseMultistatus(text: string): PropfindItem[] {
     const mtimeMatch: RegExpExecArray | null =
       /<(?:[A-Za-z0-9_.-]+:)?getlastmodified(?:\s[^>]*)?>([\s\S]*?)<\/(?:[A-Za-z0-9_.-]+:)?getlastmodified>/.exec(block);
     if (mtimeMatch !== null) {
-      item.mtime = mtimeMatch[1].trim();
+      item.mtime = xmlUnescape(mtimeMatch[1].trim());
     }
     const etagMatch: RegExpExecArray | null =
       /<(?:[A-Za-z0-9_.-]+:)?getetag(?:\s[^>]*)?>([^<]*)<\/(?:[A-Za-z0-9_.-]+:)?getetag>/.exec(block);
@@ -484,4 +484,29 @@ export function headerValueOf(header: Object, keys: string[]): string {
 /** 提取响应头中的 ETag（大小写不敏感）。 */
 export function etagOf(header: Object): string {
   return headerValueOf(header, ['etag', 'Etag', 'ETag']);
+}
+
+/** 提取并解析 HTTP Last-Modified 响应头（毫秒）；缺失或无效返回 0。 */
+export function extractLastModifiedMs(header: Object): number {
+  const raw: string = headerValueOf(header, ['last-modified', 'Last-Modified', 'LAST-MODIFIED']).trim();
+  if (raw.length === 0) {
+    return 0;
+  }
+  const parsed: number = Date.parse(raw);
+  return Number.isNaN(parsed) || parsed <= 0 ? 0 : parsed;
+}
+
+/** 合并 PROPFIND 真实条目与清单元数据（保留 serverTag 源自 PROPFIND，同时携带 manifestMtime 供 sha256 校验还原）。 */
+export function mergeManifestEntry(real: RemoteEntry, manifest?: RemoteEntry): RemoteEntry {
+  const entry: RemoteEntry = new RemoteEntry();
+  entry.path = real.path;
+  entry.etag = manifest !== undefined ? manifest.etag : '';
+  entry.size = real.size;
+  entry.manifestMtime = manifest !== undefined && Number.isFinite(manifest.mtime) ? manifest.mtime : 0;
+  const manifestMs: number = entry.manifestMtime > 100000000000 ? Math.floor(entry.manifestMtime)
+    : (entry.manifestMtime > 1000000000 ? Math.floor(entry.manifestMtime * 1000) : 0);
+  entry.mtime = Number.isFinite(real.mtime) && real.mtime > 0 ? Math.floor(real.mtime) : manifestMs;
+  entry.serverTag = real.serverTag;
+  entry.isDir = false;
+  return entry;
 }
