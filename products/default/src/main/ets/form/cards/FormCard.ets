@@ -48,15 +48,79 @@ const cardStorage: LocalStorage = new LocalStorage();
 @Component
 struct FormCard {
   @LocalStorageProp('title') title: string = '今日待办';
+  @LocalStorageProp('scope') scope: string = 'today';
   @LocalStorageProp('vaultName') vaultName: string = '洋葱笔记';
   @LocalStorageProp('todayDay') todayDay: string = '';
   @LocalStorageProp('todayMonth') todayMonth: string = '';
   @LocalStorageProp('weekday') weekday: string = '';
   @LocalStorageProp('dimension') dimension: string = '2*2';
-  @LocalStorageProp('dailyNote') dailyNote: string = '今天还没有写日记';
+  @LocalStorageProp('dailyNote') dailyNote: string = '今天没有待办事项';
   @LocalStorageProp('taskCount') taskCount: number = 0;
   @LocalStorageProp('taskItemsJson') taskItemsJson: string = '[]';
   @LocalStorageProp('updatedAt') updatedAt: string = '';
+
+  private isAllScope(): boolean {
+    return this.scope === 'all';
+  }
+
+  private scopeTitle(): string {
+    return this.isAllScope() ? '全库待办' : '今日待办';
+  }
+
+  private scopeShortTitle(): string {
+    return this.isAllScope() ? '全库' : '今日';
+  }
+
+  private emptyTitle(): string {
+    return this.isAllScope() ? '全库暂无待办事项' : '今天没有待办事项';
+  }
+
+  private toggleScope(): void {
+    const params: CardMessageParams = {
+      action: 'toggle_scope',
+      path: '',
+      rawLine: ''
+    };
+    const payload: CardMessageAction = {
+      action: 'message',
+      params: params
+    };
+    postCardAction(this, payload);
+  }
+
+  private refreshCard(): void {
+    const params: CardMessageParams = {
+      action: 'refresh',
+      path: '',
+      rawLine: ''
+    };
+    const payload: CardMessageAction = {
+      action: 'message',
+      params: params
+    };
+    postCardAction(this, payload);
+  }
+
+  @Builder
+  refreshCircleButton(size: number) {
+    Row() {
+      Text('↻')
+        .fontSize(size >= 28 ? 14 : 12.5)
+        .fontWeight(FontWeight.Medium)
+        .fontColor($r('app.color.design_tint_violet_fg'))
+        .lineHeight(size)
+    }
+    .width(size)
+    .height(size)
+    .borderRadius(size / 2)
+    .backgroundColor($r('app.color.design_tint_violet_pill'))
+    .justifyContent(FlexAlign.Center)
+    .alignItems(VerticalAlign.Center)
+    .flexShrink(0)
+    .onClick(() => {
+      this.refreshCard();
+    })
+  }
 
   private parseTaskItems(maxCount: number): CardTaskItem[] {
     const items: CardTaskItem[] = [];
@@ -213,7 +277,7 @@ struct FormCard {
   @Builder
   emptyTaskState(hintText: string) {
     Column({ space: 4 }) {
-      Text('今日待办已清空')
+      Text(this.emptyTitle())
         .fontSize(12)
         .fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.design_text_primary'))
@@ -238,15 +302,15 @@ struct FormCard {
   // ==================== 1*2 迷你快捷条 ====================
   @Builder
   layout1x2() {
-    Row({ space: 10 }) {
-      this.dateBadge(32)
-      Column({ space: 2 }) {
-        Text('今日待办')
+    Row({ space: 6 }) {
+      this.dateBadge(28)
+      Column({ space: 1 }) {
+        Text(this.scopeShortTitle())
           .fontSize(12.5)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.design_text_primary'))
           .maxLines(1)
-        Text(this.taskCount > 0 ? `${this.taskCount} 项未完成` : '已全部清空')
+        Text(this.taskCount > 0 ? `${this.taskCount} 项` : '无待办')
           .fontSize(10.5)
           .fontColor($r('app.color.design_text_secondary'))
           .maxLines(1)
@@ -254,13 +318,13 @@ struct FormCard {
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
       .onClick(() => {
-        this.openRouter('daily_note');
+        this.toggleScope();
       })
-      this.addCircleButton(30)
+      this.addCircleButton(26)
     }
     .width('100%')
     .height('100%')
-    .padding({ left: 12, right: 12 })
+    .padding({ left: 10, right: 10 })
     .alignItems(VerticalAlign.Center)
     .backgroundColor($r('app.color.design_bg'))
   }
@@ -271,7 +335,7 @@ struct FormCard {
     Column({ space: 6 }) {
       Row({ space: 6 }) {
         this.dateBadge(22)
-        Text('待办')
+        Text(this.scopeShortTitle())
           .fontSize(13)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.design_text_primary'))
@@ -284,12 +348,13 @@ struct FormCard {
           .borderRadius(6)
           .backgroundColor($r('app.color.design_tint_violet_pill'))
         Blank()
+        this.refreshCircleButton(22)
         this.addCircleButton(24)
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
       .onClick(() => {
-        this.openRouter('daily_note');
+        this.toggleScope();
       })
 
       if (this.parseTaskItems(3).length > 0) {
@@ -326,38 +391,52 @@ struct FormCard {
             .fontWeight(FontWeight.Bold)
             .fontColor($r('app.color.design_text_primary'))
             .lineHeight(34)
-          Text(this.taskCount > 0 ? `${this.taskCount} 项待办` : '已清空')
+          Text(this.taskCount > 0 ? `${this.taskCount} 项待办` : '无待办')
             .fontSize(10.5)
             .fontColor($r('app.color.design_text_secondary'))
+          Text(`${this.scopeTitle()} ⇄`)
+            .fontSize(9.5)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.design_tint_violet_fg'))
+            .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+            .borderRadius(6)
+            .backgroundColor($r('app.color.design_tint_violet_pill'))
+            .margin({ top: 4 })
         }
         .width('100%')
         .alignItems(HorizontalAlign.Start)
         .onClick(() => {
-          this.openRouter('daily_note');
+          this.toggleScope();
         })
 
         Blank()
 
-        Row({ space: 4 }) {
-          Text('+')
-            .fontSize(14)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.design_on_accent'))
-          Text('新建待办')
-            .fontSize(11)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.design_on_accent'))
-            .maxLines(1)
+        Row({ space: 5 }) {
+          Row({ space: 3 }) {
+            Text('+')
+              .fontSize(13)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.design_on_accent'))
+            Text('新建')
+              .fontSize(11)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.design_on_accent'))
+              .maxLines(1)
+          }
+          .layoutWeight(1)
+          .height(28)
+          .borderRadius(14)
+          .backgroundColor($r('app.color.design_accent'))
+          .justifyContent(FlexAlign.Center)
+          .alignItems(VerticalAlign.Center)
+          .onClick(() => {
+            this.openRouter('quick_add_task');
+          })
+
+          this.refreshCircleButton(28)
         }
         .width('100%')
-        .height(28)
-        .borderRadius(14)
-        .backgroundColor($r('app.color.design_accent'))
-        .justifyContent(FlexAlign.Center)
         .alignItems(VerticalAlign.Center)
-        .onClick(() => {
-          this.openRouter('quick_add_task');
-        })
       }
       .width('34%')
       .height('100%')
@@ -394,7 +473,7 @@ struct FormCard {
         this.dateBadge(32)
         Column({ space: 1 }) {
           Row({ space: 6 }) {
-            Text('今日待办')
+            Text(this.scopeTitle())
               .fontSize(15)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.design_text_primary'))
@@ -405,6 +484,9 @@ struct FormCard {
               .padding({ left: 6, right: 6, top: 1, bottom: 1 })
               .borderRadius(6)
               .backgroundColor($r('app.color.design_tint_violet_pill'))
+            Text('⇄')
+              .fontSize(11)
+              .fontColor($r('app.color.design_tint_violet_fg'))
           }
           Text(`${this.vaultName}${this.todayMonth.length > 0 ? ' · ' + this.todayMonth + this.todayDay + '日 ' + this.weekday : ''}`)
             .fontSize(10.5)
@@ -415,7 +497,7 @@ struct FormCard {
         .layoutWeight(1)
         .alignItems(HorizontalAlign.Start)
         .onClick(() => {
-          this.openRouter('daily_note');
+          this.toggleScope();
         })
 
         Row({ space: 4 }) {
@@ -449,7 +531,7 @@ struct FormCard {
           .height(28)
           .borderRadius(2)
           .backgroundColor($r('app.color.design_cover_ochre'))
-        Text(this.dailyNote.length > 0 ? this.dailyNote : '今天还没有写日记，点此记录')
+        Text(this.dailyNote.length > 0 ? this.dailyNote : this.emptyTitle())
           .fontSize(11.5)
           .fontColor($r('app.color.design_text_secondary'))
           .maxLines(2)
@@ -465,28 +547,34 @@ struct FormCard {
         this.openRouter('daily_note');
       })
 
-      // 待办清单（最多 7 条，带来源标签）
-      if (this.parseTaskItems(7).length > 0) {
+      // 待办清单（最多 5 条，避免与底部更新时间重叠，带来源标签）
+      if (this.parseTaskItems(5).length > 0) {
         Column({ space: 5 }) {
-          ForEach(this.parseTaskItems(7), (item: CardTaskItem) => {
+          ForEach(this.parseTaskItems(5), (item: CardTaskItem) => {
             this.taskRow(item, true, false)
           }, (item: CardTaskItem, idx: number): string => `4x4_${idx}_${item.path}_${item.rawLine}`)
         }
         .width('100%')
         .layoutWeight(1)
+        .clip(true)
       } else {
         this.emptyTaskState('点击右上角「+ 新增待办」写入今日日记')
       }
 
-      if (this.updatedAt.length > 0) {
-        Row() {
-          Text(`更新于 ${this.updatedAt}`)
-            .fontSize(9.5)
-            .fontColor($r('app.color.design_text_secondary'))
-        }
-        .width('100%')
-        .justifyContent(FlexAlign.End)
+      Row({ space: 6 }) {
+        Text(this.updatedAt.length > 0 ? `更新于 ${this.updatedAt}` : '点击刷新')
+          .fontSize(9.5)
+          .fontColor($r('app.color.design_text_secondary'))
+        Text('↻')
+          .fontSize(12)
+          .fontColor($r('app.color.design_tint_violet_fg'))
       }
+      .width('100%')
+      .justifyContent(FlexAlign.End)
+      .alignItems(VerticalAlign.Center)
+      .onClick(() => {
+        this.refreshCard();
+      })
     }
     .width('100%')
     .height('100%')

@@ -1,4 +1,3 @@
-import { BusinessError } from '@kit.BasicServicesKit';
 import { TaskMetadata } from '@ohos/markdown';
 import { VaultPath } from '@ohos/vault';
 
@@ -13,6 +12,7 @@ interface RawFormEvent {
   action?: string;
   path?: string;
   rawLine?: string;
+  params?: RawFormEvent;
 }
 
 /**
@@ -23,26 +23,63 @@ export class FormTaskHelper {
   public static readonly DIM_2X2: string = '2*2';
   public static readonly DIM_2X4: string = '2*4';
   public static readonly DIM_4X4: string = '4*4';
+  public static readonly SCOPE_TODAY: string = 'today';
+  public static readonly SCOPE_ALL: string = 'all';
 
-  /** 解析卡片交互消息；仅放行合法相对路径的 toggle_task 事件。 */
-  public static parseFormEvent(message: string): FormTaskToggleEvent | null {
+  /** 规范化卡片待办范围（today=今日待办，all=全库待办）。 */
+  public static normalizeScope(raw: Object | undefined | null): string {
+    return raw === FormTaskHelper.SCOPE_ALL ? FormTaskHelper.SCOPE_ALL : FormTaskHelper.SCOPE_TODAY;
+  }
+
+  /** 在今日待办与全库待办之间切换。 */
+  public static toggleScope(current: string): string {
+    return current === FormTaskHelper.SCOPE_ALL ? FormTaskHelper.SCOPE_TODAY : FormTaskHelper.SCOPE_ALL;
+  }
+
+  /** 从 HarmonyOS FormKit 回调消息提取真实业务载荷（优先 params，防止顶层重复键 `"action":"message"` 覆盖）。 */
+  private static unwrapEvent(message: string): RawFormEvent | null {
     const trimmed: string = message.trim();
     if (trimmed.length === 0) {
       return null;
     }
-    let parsed: RawFormEvent | null = null;
     try {
-      parsed = JSON.parse(trimmed) as RawFormEvent;
-    } catch (error) {
-      const _err: BusinessError = error as BusinessError;
+      const parsed: RawFormEvent | null = JSON.parse(trimmed) as RawFormEvent;
+      if (parsed === null || typeof parsed !== 'object') {
+        return null;
+      }
+      if (parsed.params !== undefined && parsed.params !== null && typeof parsed.params === 'object') {
+        return parsed.params;
+      }
+      return parsed;
+    } catch (_err) {
       return null;
     }
-    if (parsed === null || typeof parsed !== 'object') {
+  }
+
+  /** 判断卡片事件是否为切换范围动作（toggle_scope）。 */
+  public static isToggleScopeEvent(message: string): boolean {
+    const payload: RawFormEvent | null = FormTaskHelper.unwrapEvent(message);
+    return payload !== null && payload.action === 'toggle_scope';
+  }
+
+  /** 判断相对路径是否属于今日日记。 */
+  public static isTodayDailyPath(path: string, todayKey: string): boolean {
+    if (todayKey.length === 0) {
+      return false;
+    }
+    const norm: string = path.replace(/\\/g, '/');
+    return norm.indexOf(todayKey) >= 0;
+  }
+
+  /** 解析卡片交互消息；仅放行合法相对路径的 toggle_task 事件。 */
+  public static parseFormEvent(message: string): FormTaskToggleEvent | null {
+    const payload: RawFormEvent | null = FormTaskHelper.unwrapEvent(message);
+    if (payload === null) {
       return null;
     }
-    const action: string = typeof parsed.action === 'string' ? parsed.action.trim() : '';
-    const rawPath: string = typeof parsed.path === 'string' ? parsed.path.trim() : '';
-    const rawLine: string = typeof parsed.rawLine === 'string' ? parsed.rawLine : '';
+    const action: string = typeof payload.action === 'string' ? payload.action.trim() : '';
+    const rawPath: string = typeof payload.path === 'string' ? payload.path.trim() : '';
+    const rawLine: string = typeof payload.rawLine === 'string' ? payload.rawLine : '';
     if (action !== 'toggle_task' || rawPath.length === 0 || rawLine.length === 0) {
       return null;
     }
@@ -130,6 +167,16 @@ export class FormTaskHelper {
       return `${noExt.substring(0, 6)}…`;
     }
     return noExt;
+  }
+
+  /** 过滤模板目录与隐藏目录（如 `.history/`、`.trash/`、`.obsidian/`），避免快照或占位符任务出现在桌面卡片。 */
+  public static isTemplatePath(path: string): boolean {
+    const norm: string = path.replace(/\\/g, '/').toLowerCase();
+    if (norm.startsWith('.') || norm.indexOf('/.') >= 0) {
+      return true;
+    }
+    return norm.startsWith('templates/') || norm.indexOf('/templates/') >= 0
+      || norm.startsWith('template/') || norm.indexOf('/template/') >= 0;
   }
 
   /** 返回中文短星期名（0=周日 .. 6=周六）。 */

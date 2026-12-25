@@ -17,7 +17,7 @@
         "2*4",
         "4*4"
       ],
-      "updateDuration": 30,
+      "updateDuration": 2,
       "scheduledUpdateTime": "00:30"
     }
   ]

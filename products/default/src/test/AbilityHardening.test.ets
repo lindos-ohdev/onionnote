@@ -307,6 +307,34 @@ export default function abilityHardeningTest() {
       expect(FormTaskHelper.weekdayLabel(0)).assertEqual('周日');
       expect(FormTaskHelper.weekdayLabel(5)).assertEqual('周五');
 
+      // 范围切换（今日待办 ↔ 全库待办）与事件识别
+      expect(FormTaskHelper.normalizeScope('all')).assertEqual(FormTaskHelper.SCOPE_ALL);
+      expect(FormTaskHelper.normalizeScope('today')).assertEqual(FormTaskHelper.SCOPE_TODAY);
+      expect(FormTaskHelper.normalizeScope('invalid')).assertEqual(FormTaskHelper.SCOPE_TODAY);
+      expect(FormTaskHelper.toggleScope(FormTaskHelper.SCOPE_TODAY)).assertEqual(FormTaskHelper.SCOPE_ALL);
+      expect(FormTaskHelper.toggleScope(FormTaskHelper.SCOPE_ALL)).assertEqual(FormTaskHelper.SCOPE_TODAY);
+      expect(FormTaskHelper.isToggleScopeEvent('{"action":"toggle_scope"}')).assertTrue();
+      // 真实 HarmonyOS FormKit 回调会在顶层追加重复键 "action":"message"，必须优先读取 params
+      expect(FormTaskHelper.isToggleScopeEvent(
+        '{"action":"toggle_scope","path":"","rawLine":"","params":{"action":"toggle_scope","path":"","rawLine":""},"action":"message"}'
+      )).assertTrue();
+      const wrappedToggle = FormTaskHelper.parseFormEvent(
+        '{"action":"toggle_task","path":"a.md","rawLine":"- [ ] x","params":{"action":"toggle_task","path":"a.md","rawLine":"- [ ] x"},"action":"message"}'
+      );
+      expect(wrappedToggle !== null).assertTrue();
+      expect(wrappedToggle?.path).assertEqual('a.md');
+      expect(FormTaskHelper.isToggleScopeEvent('{"action":"toggle_task"}')).assertFalse();
+      expect(FormTaskHelper.isTodayDailyPath('日记/2026-12/2026-12-25.md', '2026-12-25')).assertTrue();
+      expect(FormTaskHelper.isTodayDailyPath('工作/任务清单.md', '2026-12-25')).assertFalse();
+
+      // 模板目录与隐藏目录过滤
+      expect(FormTaskHelper.isTemplatePath('Templates/日记.md')).assertTrue();
+      expect(FormTaskHelper.isTemplatePath('notes/templates/todo.md')).assertTrue();
+      expect(FormTaskHelper.isTemplatePath('template/daily.md')).assertTrue();
+      expect(FormTaskHelper.isTemplatePath('.history/日记__2026-12__2026-12-25.md')).assertTrue();
+      expect(FormTaskHelper.isTemplatePath('.trash/old.md')).assertTrue();
+      expect(FormTaskHelper.isTemplatePath('日记/2026-12/2026-12-25.md')).assertFalse();
+
       // 摘要剥离 frontmatter、标题与任务行
       const raw: string = '---\ntitle: 测试\n---\n# 标题\n- [ ] 未完成任务\n> 今天状态不错\n继续推进。';
       expect(FormTaskHelper.formatDailySummary(raw, 40)).assertEqual('今天状态不错 继续推进。');

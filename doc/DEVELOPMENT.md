@@ -29,7 +29,19 @@
   - 新增 [QuickAddTaskDialog.ets](products/default/src/main/ets/view/design/QuickAddTaskDialog.ets)，并在 [AbilityContextHolder.ets](products/default/src/main/ets/defaultability/AbilityContextHolder.ets)、[DefaultAbility.ets](products/default/src/main/ets/defaultability/DefaultAbility.ets)、[DesignIndex.ets](products/default/src/main/ets/pages/DesignIndex.ets)（**4754/4756 行**）完成 `quick_add_task` / `open_note` 最小接线。
   - [form_config.json](products/default/src/main/resources/base/profile/form_config.json)：修复卡片描述乱码为 `"今日日记与待办事项速览"`。
   - [AbilityHardening.test.ets](products/default/src/test/AbilityHardening.test.ets)：新增 `supports form card quick task append, dimensions, source label, and summary` 单测。
-- **验证**：`devecocli check arkts` 0 错误、`default` 单测 **98/98** 通过、`devecocli build` 成功（`21s`）、`audit-guard` `FAIL=0`（仅存量大文件 WARN）。待真机/模拟器将卡片手动添加到桌面复验。
+- **验证**：`devecocli check arkts` 0 错误、`default` 单测 **98/98** 通过、`devecocli build` 成功（`21s`）、`audit-guard` `FAIL=0`（仅存量大文件 WARN）。
+- **模拟器实测与 4 项修复（2026-12-25，Mate 90 Pro `127.0.0.1:5555`）**：
+  1. `1*2` 迷你卡文字裁切（`"今日待办"`→`"今日待"`、`"7 项未完成"`→`"7 项未完"`）→ 收紧间距并改为 `"待办"` / `"N 项"`。
+  2. `4*4` 大卡底部 `"更新于 xx:xx"` 与第 6 条来源徽章重叠 → 列表上限由 7 条调为 5 条并补 `.clip(true)`，5 条满载实测零重叠。
+  3. `Templates/` 占位符任务（`{{cursor}}`）泄漏至桌面卡片 → `FormTaskHelper.isTemplatePath` + `FormRefreshService` 过滤模板目录（补单测）。
+  4. 今日日记已存在但仅含标题/待办时仍误显 `"今天还没有写日记"` → 区分 `dailyExists` 状态改为 `"今日日记已创建，点此记录想法"`。
+  - **端到端复验**：四尺寸预览（`1*2`/`2*2`/`2*4`/`4*4`）全部无裁切无重叠；桌面添加 `4*4` 卡片后点击 `+ 新增待办` → 弹出 `新增今日待办` 并自动聚焦 → 提交 `FromWidgetBtn` → 回桌面卡片立即刷新为 `5` 条且显示 `今日日记` 徽章。
+- **范围切换 + FormKit 回调解析与隐藏目录过滤（2026-12-25）**：
+  - 点击卡片标题/范围区（四尺寸全部支持，`1*2`/`2*2` `今日`/`全库`，`2*4`/`4*4` `今日待办 ⇄`/`全库待办 ⇄`）直接通过 `postCardAction(message, { action: 'toggle_scope' })` 原地切换并持久化 `form_scope_<formId>`，无需拉起主应用。
+  - 空态/缺省文案改为「今天没有待办事项」/「全库暂无待办事项」（有任务且无日记正文时显示「今日/全库共有 N 项待办事项」），不再提示「今天还没有写日记」。
+  - **真机/模拟器深坑修复**：① HarmonyOS FormKit `onFormEvent` 回调 JSON 会在顶层末尾追加重复键 `"action":"message"` 覆盖 `action`，导致 `toggle_scope` 与 `toggle_task` 全部失效 → `FormTaskHelper.unwrapEvent` 优先读取 `parsed.params`；② `.history/` 历史快照文件被 RDB 查出导致重复待办且勾选被安全校验拦截 → `FormTaskHelper.isTemplatePath` 一并过滤隐藏目录（`.` 开头或 `/.`）。
+  - **模拟器闭环复验（Mate 90 Pro `127.0.0.1:5555`）**：`今日待办 3` ⇄ `全库待办 5`（无 `.history` 重复）→ 桌面直接勾选 `TestCardTodo` 实时变为 `全库待办 4` → 切回 `今日待办` 勾选 `FromWidgetBtn` 实时显示「今天没有待办事项」（`0` 项）。`default` 单测 **98/98** 通过、`audit-guard` `FAIL=0`。
+  - **手动刷新入口与定时周期优化（2026-12-25）**：`2*2`/`2*4`/`4*4` 卡片新增 `↻` 刷新按钮（发送 `action: 'refresh'` 走 `onFormEvent` 原地刷新；`1*2` 保持极简不拥挤）；`form_config.json` 的 `updateDuration` 由 `30`（15 小时）调整为 `2`（1 小时）。
 
 ## 近期变更（2026-12-24，v1.6.9 小版本发布）
 

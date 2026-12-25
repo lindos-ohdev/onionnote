@@ -49,11 +49,18 @@ export default class FormExtensionAbility extends BaseFormExtensionAbility {
 
   onFormEvent(formId: string, message: string): void {
     LOG.info(`form event: ${message}`);
-    const toggleEvent: FormTaskToggleEvent | null = FormTaskHelper.parseFormEvent(message);
     const context = this.context;
     if (context === undefined) {
       return;
     }
+    if (FormTaskHelper.isToggleScopeEvent(message)) {
+      FormRefreshService.toggleFormScope(context, formId).catch((): void => {
+        LOG.warn('toggle form scope failed');
+        FormRefreshService.refreshForm(context, formId);
+      });
+      return;
+    }
+    const toggleEvent: FormTaskToggleEvent | null = FormTaskHelper.parseFormEvent(message);
     if (toggleEvent !== null) {
       this.handleToggleTask(formId, toggleEvent).catch((): void => {
         LOG.warn('handle form toggle task failed');
