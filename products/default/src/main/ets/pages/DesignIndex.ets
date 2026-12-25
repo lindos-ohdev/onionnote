@@ -22,6 +22,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { SyncState, TagRef, VaultInfo } from '@ohos/domain';
 import { ExtensionBridge, ShareNotifyPayload, TemplateRenderResult } from '@ohos/vault';
 import { Breakpoints, DesignMotion, Logger, MoreDotsIcon } from '@ohos/common';
+import { FormTaskLocator } from '../form/FormTaskLocator';
 import { HighlightSegment } from '@ohos/markdown';
 import { SettingsSheet, SettingsSheetMode } from '../view/design/SettingsSheet';
 import { SyncSettingsSheet } from '../view/design/SyncSettingsSheet';
@@ -3767,11 +3768,10 @@ struct DesignIndex {
   private consumeShortcutAction(): void {
     const action: string = AbilityContextHolder.pendingShortcutAction;
     const notePath: string = AbilityContextHolder.pendingShortcutNotePath;
-    if (action.length === 0) {
-      return;
-    }
+    const taskText: string = AbilityContextHolder.pendingShortcutTaskText;
+    if (action.length === 0) { return; }
     AbilityContextHolder.pendingShortcutAction = '';
-    AbilityContextHolder.pendingShortcutNotePath = '';
+    AbilityContextHolder.pendingShortcutNotePath = ''; AbilityContextHolder.pendingShortcutTaskText = '';
     if (action === 'quick_add_task') {
       const ctx = this.getUIContext().getHostContext();
       if (ctx !== undefined && this.vm.currentVault.id > 0) {
@@ -3784,7 +3784,8 @@ struct DesignIndex {
       return;
     }
     if (action === 'open_note' && notePath.length > 0) {
-      this.vm.openNote(notePath).then((): void => { this.openWorkspace({}); }).catch((): void => {});
+      const encoded: string = FormTaskLocator.encode(taskText);
+      this.vm.openNote(notePath).then((): void => { this.openWorkspace({}); if (encoded.length > 0) { setTimeout((): void => { this.vm.onScrollToHeading(encoded); }, 420); } }).catch((): void => {});
       return;
     }
     if (action === 'quick_note') {

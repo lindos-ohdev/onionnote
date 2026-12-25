@@ -12,6 +12,8 @@ export class AbilityContextHolder {
   public static pendingShortcutAction: string = '';
   /** 服务卡片跳转指定笔记时携带的相对路径。 */
   public static pendingShortcutNotePath: string = '';
+  /** 服务卡片跳转指定待办时携带的任务文本（用于打开后自动定位滚动）。 */
+  public static pendingShortcutTaskText: string = '';
   /** 热启动快捷方式动作回调（由 DesignIndex 注册）。 */
   public static onShortcutAction: (() => void) | null = null;
   /** 外部文件管理器或其他应用传入的待打开文件 URI。 */

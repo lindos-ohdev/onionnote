@@ -5,6 +5,7 @@ import { VaultPath } from '@ohos/vault';
 import { DesignMotion, FileTreeView, Logger, MoreDotsIcon } from '@ohos/common';
 import { MdDocumentView, MdDocumentViewController, MdInlineFlattener } from '@ohos/markdown';
 import { AppCommand } from '../../viewmodel/AppCommand';
+import { FormTaskLocator } from '../../form/FormTaskLocator';
 import { SearchViewModel } from '../../viewmodel/SearchViewModel';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
 import { ShareNoteAction } from '../../viewmodel/ShareNoteAction';
@@ -1535,22 +1536,21 @@ export struct WorkspaceView {
     }
   }
 
-  /** 滚动到指定标题块：按标题文本匹配块序号。 */
+  /** 滚动到指定标题块（或由桌面卡片传入的 `\0task:<文本>` 待办定位目标）。 */
   private scrollToHeading(heading: string): void {
-    const target: string = heading.trim().toLowerCase();
-    if (target.length === 0) {
+    const raw: string = heading.trim();
+    if (raw.length === 0) { return; }
+    const isTask: boolean = raw.startsWith(FormTaskLocator.PREFIX);
+    const target: string = (isTask ? raw.substring(FormTaskLocator.PREFIX.length) : raw).trim().toLowerCase();
+    const blocks: MdBlock[] = this.vm.document.blocks;
+    if (isTask) {
+      const idx: number = FormTaskLocator.findBlockIndex(blocks, target);
+      if (idx >= 0) { setTimeout((): void => { this.docController.scrollToBlock(idx); }, 360); }
       return;
     }
-    const blocks: MdBlock[] = this.vm.document.blocks;
     for (let i = 0; i < blocks.length; i++) {
-      const block: MdBlock = blocks[i];
-      if (block.type !== MdBlockType.HEADING) {
-        continue;
-      }
-      if (this.headingText(block).toLowerCase() === target) {
-        setTimeout((): void => {
-          this.docController.scrollToBlock(i);
-        }, 360);
+      if (blocks[i].type === MdBlockType.HEADING && this.headingText(blocks[i]).toLowerCase() === target) {
+        setTimeout((): void => { this.docController.scrollToBlock(i); }, 360);
         return;
       }
     }

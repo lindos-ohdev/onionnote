@@ -28,6 +28,7 @@ interface CardMessageAction {
 interface CardRouterParams {
   shortcutAction: string;
   notePath?: string;
+  taskText?: string;
 }
 
 interface CardRouterAction {
@@ -158,10 +159,14 @@ struct FormCard {
     return items;
   }
 
-  private openRouter(shortcutAction: string, notePath?: string): void {
-    const routerParams: CardRouterParams = notePath !== undefined && notePath.length > 0
-      ? { shortcutAction: shortcutAction, notePath: notePath }
-      : { shortcutAction: shortcutAction };
+  private openRouter(shortcutAction: string, notePath?: string, taskText?: string): void {
+    const routerParams: CardRouterParams = { shortcutAction: shortcutAction };
+    if (notePath !== undefined && notePath.length > 0) {
+      routerParams.notePath = notePath;
+    }
+    if (taskText !== undefined && taskText.length > 0) {
+      routerParams.taskText = taskText;
+    }
     const action: CardRouterAction = {
       action: 'router',
       abilityName: 'DefaultAbility',
@@ -267,7 +272,7 @@ struct FormCard {
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .layoutWeight(1)
         .onClick(() => {
-          this.openRouter('open_note', item.path);
+          this.openRouter('open_note', item.path, item.text);
         })
 
       if (showSource && item.source.length > 0) {
