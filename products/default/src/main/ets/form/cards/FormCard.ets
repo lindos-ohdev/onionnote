@@ -385,14 +385,19 @@ struct FormCard {
       .width('100%')
       .alignItems(VerticalAlign.Center)
 
-      if (this.parseTaskItems(3).length > 0) {
-        Column({ space: 4 }) {
-          ForEach(this.parseTaskItems(3), (item: CardTaskItem) => {
-            this.taskRow(item, false, true)
+      if (this.parseTaskItems(30).length > 0) {
+        List({ space: 4 }) {
+          ForEach(this.parseTaskItems(30), (item: CardTaskItem) => {
+            ListItem() {
+              this.taskRow(item, false, true)
+            }
           }, (item: CardTaskItem, idx: number): string => `2x2_${idx}_${item.path}_${item.rawLine}`)
         }
         .width('100%')
         .layoutWeight(1)
+        .scrollBar(BarState.Auto)
+        .edgeEffect(EdgeEffect.Spring)
+        .clip(true)
       } else {
         this.emptyTaskState('点右上角 + 记一条')
       }
@@ -472,12 +477,21 @@ struct FormCard {
       .borderRadius(14)
       .backgroundColor($r('app.color.design_tint_violet_bg'))
 
-      // 右栏：待办清单
-      Column({ space: 5 }) {
-        if (this.parseTaskItems(4).length > 0) {
-          ForEach(this.parseTaskItems(4), (item: CardTaskItem) => {
-            this.taskRow(item, false, true)
-          }, (item: CardTaskItem, idx: number): string => `2x4_${idx}_${item.path}_${item.rawLine}`)
+      // 右栏：可滚动待办清单
+      Column() {
+        if (this.parseTaskItems(30).length > 0) {
+          List({ space: 5 }) {
+            ForEach(this.parseTaskItems(30), (item: CardTaskItem) => {
+              ListItem() {
+                this.taskRow(item, false, true)
+              }
+            }, (item: CardTaskItem, idx: number): string => `2x4_${idx}_${item.path}_${item.rawLine}`)
+          }
+          .width('100%')
+          .layoutWeight(1)
+          .scrollBar(BarState.Auto)
+          .edgeEffect(EdgeEffect.Spring)
+          .clip(true)
         } else {
           this.emptyTaskState('点击左侧「新建待办」写入今日日记')
         }
@@ -555,15 +569,19 @@ struct FormCard {
       .width('100%')
       .alignItems(VerticalAlign.Center)
 
-      // 待办清单（最多 5 条完整展示，避免第 6 条被底边裁出半截，带来源标签）
-      if (this.parseTaskItems(5).length > 0) {
-        Column({ space: 5 }) {
-          ForEach(this.parseTaskItems(5), (item: CardTaskItem) => {
-            this.taskRow(item, true, false)
+      // 可滚动待办清单（带来源标签）
+      if (this.parseTaskItems(30).length > 0) {
+        List({ space: 5 }) {
+          ForEach(this.parseTaskItems(30), (item: CardTaskItem) => {
+            ListItem() {
+              this.taskRow(item, true, false)
+            }
           }, (item: CardTaskItem, idx: number): string => `4x4_${idx}_${item.path}_${item.rawLine}`)
         }
         .width('100%')
         .layoutWeight(1)
+        .scrollBar(BarState.Auto)
+        .edgeEffect(EdgeEffect.Spring)
         .clip(true)
       } else {
         this.emptyTaskState('点击右上角「+ 新增待办」写入今日日记')

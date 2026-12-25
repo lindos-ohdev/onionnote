@@ -13,7 +13,7 @@ const PREF_STORE: string = 'onionnote_form_prefs';
 const FORM_IDS_KEY: string = 'active_form_ids';
 const FORM_DIM_PREFIX: string = 'form_dim_';
 const FORM_SCOPE_PREFIX: string = 'form_scope_';
-const MAX_CARD_TASKS: number = 7;
+const MAX_CARD_TASKS: number = 30;
 
 /** 服务卡片渲染数据（供 FormExtensionAbility 与主应用主动刷新共用）。 */
 export class FormCardData {
