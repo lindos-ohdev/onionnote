@@ -59,6 +59,12 @@
     - **非敏感配置项随仓持久化与 WebDAV 双向同步**（`a2dbb5d`）：新增 `AppSettingsBackup.ets`（`.onionnote/settings.json`），白名单同步排版/主题/排序/工具栏布局（剥离高频 `counts`）/目录设置/卡片待办设置；按 `vaultId` 隔离哈希与时间戳、严禁写入账号密码/URL/本地路径/卡片 ID、读写 `onionnote_form_prefs` 前清缓存、远端恢复后异步回调即时重载内存态与刷新卡片。
     - **云端时间同步与首页真实修改时间显示**（`becdfb9`、`068bc5d`）：提取 `SyncMtimeHelper.ets`，统一归一化毫秒/秒级远端 `mtime`；规划期仅收集 `plan.mtimeRepairs`（严格只读），推迟至 `persistSyncState()` 提交期执行并回读磁盘 `mtime` 更新基线，且仅在远端时间严格早于本地 >60s 时回写（防 WebDAV `PUT` 上传时间反向覆盖旧笔记）；`HomeNoteCards.ets` 全部 5 种卡片优先展示真实 `mtime`（无则回退 `openedAt`），跨年日期显示完整 `YYYY-MM-DD`。`default` 单测 **99/99** 通过。
     - **工作台查看/编辑页底部通屏修复**（`2e1025c`）：移除 `WorkspaceView.ets` 最外层硬编码 `.padding({ bottom: this.bottomInset })`，让阅读、编辑、分栏、外部预览与侧栏均延展至屏幕最底端；`editFab` 与键盘收起态 `EditorToolbar` 按 `bottomInset` 单独避让系统手势条（键盘弹出态零重复留白）。
+  - **视觉极端测试 4 项修复（2026-12-25，Mate 90 Pro + 临时 WebDAV 实拍复验）**：
+    - **下拉同步胶囊停留期零遮挡**：`PullSyncIndicator.ets` 新增 `@Event onDwellChange`（带 `dwellEmitted` 守卫，升级 `design_surface_solid` + `design_shadow`）；`DesignIndex.ets`（净增 0 行，`4756/4756`）在 `Done` 2 秒停留态通过 `animateTo`（180ms EaseOut）平滑将 `Refresh` 内层 `Column` 下移 `40vp`（不干扰 `Drag/OverDrag` 原生下拉与 `Repeat.virtualScroll` 布局），胶囊与 `排序` 栏上下各留 6vp 间距。
+    - **隐藏目录彻底退出笔记列表与索引**：`VaultPath.ets` 新增 `isHiddenPath()` 单点判定（`.history/`、`.trash/`、`.obsidian/`、`.onionnote/` 及嵌套 `.` 段）；在 `VaultManager.listVaultFiles`、`listTemplates`、`scanVault` 与 `VaultViewModel.syncIndex`（含历史误索引幽灵行自动清理）统一过滤。刻意保留 `RepoFs.listFilesRecursive` 原始遍历，确保本地 zip 备份保留 `.onionnote/`、`.obsidian/` 配置且 `trashFolder` 完整删净目录。首页计数由 24 降至 14，滚底零 `.history/` 残留。
+    - **Mermaid 跑道形节点解析修复**：`MermaidFlow.ets` 在 `edge`/`single` 正则中将 `\(\[[^\]]*\]\)` 置于 `\([^\)]*\)` 之前，并在 `labelOf()` 中优先剥离 `([` / `])` 与外层成对引号，同时兼容含圆括号文本（如 `(["阶段 (v1)"])`）与内层引号。
+    - **「快捷工具栏」设置入口卡片视觉统一**：`EditorToolbarSetting.ets` 入口行统一补齐 `padding(16)`、`margin({ top: 10 })`、`borderRadius(20)`、`design_surface_solid` + `1px design_stroke` 圆角卡片容器与 `15fp Medium` / `12fp` 字阶，与上下卡片风格一致。
+    - **验证**：`markdown` 单测 **113/113**、`vault` 单测 **42/42**、`devecocli build` 成功、`audit-guard` `FAIL=0, WARN=1`、`Mate 90 Pro` 四项实拍复验全部通过。
 
 ## 近期变更（2026-12-24，v1.6.9 小版本发布）
 
