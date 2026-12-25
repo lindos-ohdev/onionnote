@@ -1,7 +1,7 @@
 import { abilityAccessCtrl, bundleManager, common, Permissions, PermissionRequestResult }
   from '@kit.AbilityKit';
 import { Environment, fileShare, picker } from '@kit.CoreFileKit';
-import { BusinessError } from '@kit.BasicServicesKit';
+import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
 import { Logger } from '@ohos/common';
 import { VaultInfo } from '@ohos/domain';
 import { DbHelper, VaultDao, VaultManager } from '@ohos/vault';
@@ -34,9 +34,10 @@ export class CreateVaultOutcome {
  * API 12+ 权限级别虽为 normal，但官方兼容文档要求仍在 AGC 按受限权限申请 ACL 与 Profile。
  */
 export class PublicVaultCreator {
-  /** 当前设备是否支持公共目录访问能力。 */
+  /** 当前设备是否支持公共目录访问能力（官方明确 FolderObtain 仅 2in1/tablet 支持，手机返回 authResults=2）。 */
   public static isSupported(): boolean {
-    return canIUse('SystemCapability.FileManagement.File.Environment.FolderObtain');
+    return canIUse('SystemCapability.FileManagement.File.Environment.FolderObtain') &&
+      deviceInfo.deviceType !== 'phone';
   }
 
   /** 校验当前是否已获 Documents 目录读写权限。 */

@@ -340,31 +340,35 @@ export struct DialogHost {
             .fontColor($r('app.color.design_text_secondary'))
             .width('100%')
             .margin({ bottom: 8 })
-          Row({ space: 8 }) {
-            Column() {
-              Text($r('app.string.vault_use_existing'))
-                .fontSize(13)
-                .fontColor($r('app.color.design_text_primary'))
-              Text($r('app.string.vault_use_existing_desc'))
-                .fontSize(11)
-                .fontColor($r('app.color.design_text_secondary'))
-                .margin({ top: 2 })
+          if (this.vaultLocation === VaultLocationKind.DOCUMENTS) {
+            Row({ space: 8 }) {
+              Column() {
+                Text($r('app.string.vault_use_existing'))
+                  .fontSize(13)
+                  .fontColor($r('app.color.design_text_primary'))
+                Text($r('app.string.vault_use_existing_desc'))
+                  .fontSize(11)
+                  .fontColor($r('app.color.design_text_secondary'))
+                  .margin({ top: 2 })
+              }
+              .layoutWeight(1)
+              .alignItems(HorizontalAlign.Start)
+              Toggle({ type: ToggleType.Switch, isOn: this.useExistingVault })
+                .selectedColor($r('app.color.design_accent'))
+                .onChange((isOn: boolean) => {
+                  this.useExistingVault = isOn;
+                })
             }
-            .layoutWeight(1)
-            .alignItems(HorizontalAlign.Start)
-            Toggle({ type: ToggleType.Switch, isOn: this.useExistingVault })
-              .selectedColor($r('app.color.design_accent'))
-              .onChange((isOn: boolean) => {
-                this.useExistingVault = isOn;
-              })
-          }
-          .width('100%')
-          .margin({ bottom: 6 })
-          Text($r('app.string.vault_cloud_warning'))
-            .fontSize(11)
-            .fontColor($r('app.color.design_text_secondary'))
             .width('100%')
-            .margin({ bottom: 12 })
+            .margin({ bottom: 6 })
+          }
+          if (this.vaultLocation !== VaultLocationKind.SANDBOX) {
+            Text($r('app.string.vault_cloud_warning'))
+              .fontSize(11)
+              .fontColor($r('app.color.design_text_secondary'))
+              .width('100%')
+              .margin({ bottom: 12 })
+          }
         }
         TextInput({
           placeholder: $r('app.string.dialog_vault_name'),
