@@ -550,10 +550,10 @@ struct FormCard {
       .width('100%')
       .alignItems(VerticalAlign.Center)
 
-      // 待办清单（移除摘要预览行后直显待办，最多 6 条，带来源标签）
-      if (this.parseTaskItems(6).length > 0) {
+      // 待办清单（最多 5 条完整展示，避免第 6 条被底边裁出半截，带来源标签）
+      if (this.parseTaskItems(5).length > 0) {
         Column({ space: 5 }) {
-          ForEach(this.parseTaskItems(6), (item: CardTaskItem) => {
+          ForEach(this.parseTaskItems(5), (item: CardTaskItem) => {
             this.taskRow(item, true, false)
           }, (item: CardTaskItem, idx: number): string => `4x4_${idx}_${item.path}_${item.rawLine}`)
         }
