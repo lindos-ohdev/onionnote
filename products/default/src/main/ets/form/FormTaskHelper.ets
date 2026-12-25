@@ -182,7 +182,7 @@ export class FormTaskHelper {
     const tag: string = FormTaskHelper.normalizeTaskTag(taskTag);
     const hasTag: boolean = tag.length > 0
       && new RegExp(`(^|\\s)${tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`).test(clean);
-    const finalText: string = tag.length > 0 && !hasTag ? `${clean} ${tag}` : clean;
+    const finalText: string = tag.length > 0 && !hasTag ? `${tag} ${clean}` : clean;
     const line: string = `- [ ] ${finalText}`;
     if (existingContent.trim().length === 0) {
       return `# ${todayKey}\n\n## 待办事项\n\n${line}\n`;
@@ -191,12 +191,25 @@ export class FormTaskHelper {
     const eol: string = useCrlf ? '\r\n' : '\n';
     const lines: string[] = existingContent.replace(/\r\n/g, '\n').split('\n');
 
-    // 查找「待办事项」标题行（兼容 #..###### 任意级别）
+    // 查找「待办事项」标题行（兼容 #..###### 任意级别、缺失空格、前后 emoji/标点/括号说明，跳过代码块）
     let headingIdx: number = -1;
     let headingLevel: number = 2;
+    let inFence: boolean = false;
     for (let i: number = 0; i < lines.length; i++) {
-      const m: RegExpMatchArray | null = lines[i].match(/^(#{1,6})\s+待办事项\s*$/);
-      if (m !== null) {
+      const cleaned: string = lines[i].replace(/^\uFEFF/, '');
+      if (/^\s*```/.test(cleaned)) {
+        inFence = !inFence;
+        continue;
+      }
+      if (inFence) {
+        continue;
+      }
+      const m: RegExpMatchArray | null = cleaned.match(/^\s*(#{1,6})\s*(.*)$/);
+      if (m === null) {
+        continue;
+      }
+      const title: string = m[2].trim();
+      if (title.indexOf('待办事项') >= 0) {
         headingIdx = i;
         headingLevel = m[1].length;
         break;
@@ -206,8 +219,16 @@ export class FormTaskHelper {
     if (headingIdx >= 0) {
       // 插入到该标题段末尾（下一个同级/更高级标题之前）的最后一条非空行之后
       let sectionEnd: number = lines.length;
+      let secInFence: boolean = false;
       for (let i: number = headingIdx + 1; i < lines.length; i++) {
-        const nextHeading: RegExpMatchArray | null = lines[i].match(/^(#{1,6})\s+/);
+        if (/^\s*```/.test(lines[i])) {
+          secInFence = !secInFence;
+          continue;
+        }
+        if (secInFence) {
+          continue;
+        }
+        const nextHeading: RegExpMatchArray | null = lines[i].match(/^\s*(#{1,6})\s+/);
         if (nextHeading !== null && nextHeading[1].length <= headingLevel) {
           sectionEnd = i;
           break;

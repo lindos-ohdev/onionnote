@@ -290,15 +290,28 @@ export default function abilityHardeningTest() {
       expect(FormTaskHelper.normalizeTaskTag('  #todo  extra')).assertEqual('#todo');
       expect(FormTaskHelper.normalizeTaskTag('   ')).assertEqual('');
       expect(FormTaskHelper.appendTaskToDailyNote('', '买牛奶', '2026-12-25', '#task'))
-        .assertEqual('# 2026-12-25\n\n## 待办事项\n\n- [ ] 买牛奶 #task\n');
+        .assertEqual('# 2026-12-25\n\n## 待办事项\n\n- [ ] #task 买牛奶\n');
       expect(FormTaskHelper.appendTaskToDailyNote('# 2026-12-25\n\n正文', '写周报', '2026-12-25', 'task'))
-        .assertEqual('# 2026-12-25\n\n正文\n\n## 待办事项\n\n- [ ] 写周报 #task\n');
+        .assertEqual('# 2026-12-25\n\n正文\n\n## 待办事项\n\n- [ ] #task 写周报\n');
       expect(FormTaskHelper.appendTaskToDailyNote(
-        '# 2026-12-25\n\n## 待办事项\n- [ ] 旧任务 #task\n\n## 随笔\n今天不错\n',
+        '# 2026-12-25\n\n## 待办事项\n- [ ] #task 旧任务\n\n## 随笔\n今天不错\n',
         '开会\n评审',
         '2026-12-25',
         '#task'
-      )).assertEqual('# 2026-12-25\n\n## 待办事项\n- [ ] 旧任务 #task\n- [ ] 开会 评审 #task\n\n## 随笔\n今天不错\n');
+      )).assertEqual('# 2026-12-25\n\n## 待办事项\n- [ ] #task 旧任务\n- [ ] #task 开会 评审\n\n## 随笔\n今天不错\n');
+      // 兼容前导 emoji / 后缀冒号括号 / 缺空格的「待办事项」标题，并跳过代码块中的伪标题
+      expect(FormTaskHelper.appendTaskToDailyNote(
+        '# 2026-12-25\n\n## 📝 待办事项：\n- [ ] #task 旧任务\n\n## 随笔\n今天不错\n',
+        '新任务',
+        '2026-12-25',
+        '#task'
+      )).assertEqual('# 2026-12-25\n\n## 📝 待办事项：\n- [ ] #task 旧任务\n- [ ] #task 新任务\n\n## 随笔\n今天不错\n');
+      expect(FormTaskHelper.appendTaskToDailyNote(
+        '# 2026-12-25\n\n##待办事项\n- [ ] #task A\n',
+        'B',
+        '2026-12-25',
+        '#task'
+      )).assertEqual('# 2026-12-25\n\n##待办事项\n- [ ] #task A\n- [ ] #task B\n');
       // 文本已含 #task 时不重复追加
       expect(FormTaskHelper.appendTaskToDailyNote(
         '# 2026-12-25\n\n## 待办事项\n',
