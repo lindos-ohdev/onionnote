@@ -186,7 +186,7 @@ export class FormTaskHelper {
     let inFence: boolean = false;
     for (let i: number = startIdx; i < endIdx; i++) {
       const cleaned: string = lines[i].replace(/^\uFEFF/, '');
-      if (/^\s*```/.test(cleaned)) {
+      if (/^\s*(```|~~~)/.test(cleaned)) {
         inFence = !inFence;
         continue;
       }
@@ -212,7 +212,7 @@ export class FormTaskHelper {
   private static findSectionEnd(lines: string[], headingIdx: number, headingLevel: number): number {
     let inFence: boolean = false;
     for (let i: number = headingIdx + 1; i < lines.length; i++) {
-      if (/^\s*```/.test(lines[i])) {
+      if (/^\s*(```|~~~)/.test(lines[i])) {
         inFence = !inFence;
         continue;
       }
@@ -356,20 +356,6 @@ export class FormTaskHelper {
       return FormTaskHelper.DIM_4X4;
     }
     return FormTaskHelper.DIM_2X2;
-  }
-
-  /** 生成紧凑的待办来源标签（用于 4*4 大卡显示）。 */
-  public static shortSourceLabel(path: string, todayKey: string): string {
-    const norm: string = path.replace(/\\/g, '/');
-    if (todayKey.length > 0 && norm.indexOf(todayKey) >= 0) {
-      return '今日日记';
-    }
-    const base: string = VaultPath.basename(norm);
-    const noExt: string = base.endsWith('.md') ? base.substring(0, base.length - 3) : base;
-    if (noExt.length > 6) {
-      return `${noExt.substring(0, 6)}…`;
-    }
-    return noExt;
   }
 
   /** 过滤模板目录与隐藏目录（如 `.history/`、`.trash/`、`.obsidian/`），避免快照或占位符任务出现在桌面卡片。 */

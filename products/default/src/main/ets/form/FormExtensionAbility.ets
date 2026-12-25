@@ -17,8 +17,9 @@ const LOG: Logger = new Logger('OnionNoteForm');
 export default class FormExtensionAbility extends BaseFormExtensionAbility {
   onAddForm(want: Want): formBindingData.FormBindingData {
     const parameters = want.parameters;
-    const formId: string = parameters === undefined ? '' :
-      String(parameters[formInfo.FormParam.IDENTITY_KEY]);
+    const rawId: Object | undefined = parameters === undefined ? undefined :
+      parameters[formInfo.FormParam.IDENTITY_KEY];
+    const formId: string = FormExtensionAbility.safeFormId(rawId);
     const dimRaw: Object | undefined = parameters === undefined ? undefined :
       parameters[formInfo.FormParam.DIMENSION_KEY];
     const dimension: string = FormTaskHelper.normalizeDimension(dimRaw);
@@ -33,6 +34,17 @@ export default class FormExtensionAbility extends BaseFormExtensionAbility {
       });
     }
     return FormRefreshService.buildPlaceholder(dimension);
+  }
+
+  private static safeFormId(raw: Object | undefined | null): string {
+    if (typeof raw === 'string') {
+      const trimmed: string = raw.trim();
+      return (trimmed.length > 0 && trimmed !== 'undefined' && trimmed !== 'null') ? trimmed : '';
+    }
+    if (typeof raw === 'number' && Number.isFinite(raw)) {
+      return `${raw}`;
+    }
+    return '';
   }
 
   onRemoveForm(formId: string): void {

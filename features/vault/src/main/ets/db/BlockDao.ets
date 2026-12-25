@@ -9,6 +9,7 @@ export class FormTaskItem {
   rawLine: string = '';
   text: string = '';
   done: boolean = false;
+  mtime: number = 0;
 }
 
 /** 块级索引数据访问（大纲来源于此）。 */
@@ -156,22 +157,28 @@ export class BlockDao {
    * includeCompleted=true 时同时返回已完成条目（未完成排在前）。
    */
   public static async findUncompletedTasks(context: common.Context, vaultId: number,
-    limit: number = 5, includeCompleted: boolean = false): Promise<FormTaskItem[]> {
+    limit: number = 5, includeCompleted: boolean = false, pathFilter: string = ''): Promise<FormTaskItem[]> {
     const items: FormTaskItem[] = [];
     if (vaultId <= 0 || limit <= 0) {
       return items;
     }
     const store = await DbHelper.getStore();
-    const fetchLimit: number = Math.max(limit * 8, 40);
+    const fetchLimit: number = Math.max(limit * 10, 120);
+    const hasFilter: boolean = pathFilter.length > 0;
+    const pathClause: string = hasFilter ? 'AND n.path LIKE ? ' : '';
     const args: Array<relationalStore.ValueType> = includeCompleted
-      ? [vaultId, MdBlockType.LIST, '%[ ] %', '%[x] %', '%[X] %', fetchLimit]
-      : [vaultId, MdBlockType.LIST, '%[ ] %', fetchLimit];
+      ? (hasFilter
+        ? [vaultId, MdBlockType.LIST, '%[ ] %', '%[x] %', '%[X] %', `%${pathFilter}%`, fetchLimit]
+        : [vaultId, MdBlockType.LIST, '%[ ] %', '%[x] %', '%[X] %', fetchLimit])
+      : (hasFilter
+        ? [vaultId, MdBlockType.LIST, '%[ ] %', `%${pathFilter}%`, fetchLimit]
+        : [vaultId, MdBlockType.LIST, '%[ ] %', fetchLimit]);
     const sql: string = includeCompleted
-      ? 'SELECT n.path, b.block_text FROM block b JOIN note n ON n.id = b.note_id ' +
-        'WHERE n.vault_id = ? AND b.type = ? AND (b.block_text LIKE ? OR b.block_text LIKE ? OR b.block_text LIKE ?) ' +
+      ? 'SELECT n.path, b.block_text, n.mtime FROM block b JOIN note n ON n.id = b.note_id ' +
+        `WHERE n.vault_id = ? AND b.type = ? AND (b.block_text LIKE ? OR b.block_text LIKE ? OR b.block_text LIKE ?) ${pathClause}` +
         'ORDER BY n.mtime DESC, b.ordinal ASC LIMIT ?'
-      : 'SELECT n.path, b.block_text FROM block b JOIN note n ON n.id = b.note_id ' +
-        'WHERE n.vault_id = ? AND b.type = ? AND b.block_text LIKE ? ' +
+      : 'SELECT n.path, b.block_text, n.mtime FROM block b JOIN note n ON n.id = b.note_id ' +
+        `WHERE n.vault_id = ? AND b.type = ? AND b.block_text LIKE ? ${pathClause}` +
         'ORDER BY n.mtime DESC, b.ordinal ASC LIMIT ?';
     const result = await store.querySql(sql, args);
     const taskPattern: RegExp = includeCompleted
@@ -179,32 +186,41 @@ export class BlockDao {
       : /^\s*[-*+]\s+\[ \]\s/;
     const pendingItems: FormTaskItem[] = [];
     const doneItems: FormTaskItem[] = [];
-    if (result.goToFirstRow()) {
-      do {
-        const notePath: string = result.getString(0);
-        const blockText: string = result.getString(1);
-        const lines: string[] = blockText.split('\n');
-        for (const raw of lines) {
-          const cleanLine: string = raw.endsWith('\r') ? raw.substring(0, raw.length - 1) : raw;
-          const match: RegExpMatchArray | null = cleanLine.match(taskPattern);
-          if (match === null) {
-            continue;
+    try {
+      if (result.goToFirstRow()) {
+        do {
+          const notePath: string = result.getString(0);
+          const blockText: string = result.getString(1);
+          const noteMtime: number = result.getLong(2);
+          const lines: string[] = blockText.split('\n');
+          for (const raw of lines) {
+            const cleanLine: string = raw.endsWith('\r') ? raw.substring(0, raw.length - 1) : raw;
+            const match: RegExpMatchArray | null = cleanLine.match(taskPattern);
+            if (match === null) {
+              continue;
+            }
+            const isDone: boolean = includeCompleted && (match[1] === 'x' || match[1] === 'X');
+            const taskText: string = cleanLine.trim().replace(/^[-*+]\s+\[[ xX]\]\s*/, '').trim();
+            if (taskText.length === 0) {
+              continue;
+            }
+            const entry: FormTaskItem = new FormTaskItem();
+            entry.path = notePath;
+            entry.rawLine = cleanLine;
+            entry.text = taskText;
+            entry.done = isDone;
+            entry.mtime = noteMtime;
+            if (isDone) {
+              doneItems.push(entry);
+            } else {
+              pendingItems.push(entry);
+            }
           }
-          const isDone: boolean = includeCompleted && (match[1] === 'x' || match[1] === 'X');
-          const entry: FormTaskItem = new FormTaskItem();
-          entry.path = notePath;
-          entry.rawLine = cleanLine;
-          entry.text = cleanLine.trim().replace(/^[-*+]\s+\[[ xX]\]\s*/, '');
-          entry.done = isDone;
-          if (isDone) {
-            doneItems.push(entry);
-          } else {
-            pendingItems.push(entry);
-          }
-        }
-      } while (result.goToNextRow());
+        } while (result.goToNextRow());
+      }
+    } finally {
+      result.close();
     }
-    result.close();
     for (const entry of pendingItems) {
       items.push(entry);
       if (items.length >= limit) {

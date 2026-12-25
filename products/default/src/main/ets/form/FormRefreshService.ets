@@ -4,6 +4,7 @@ import { formBindingData, formProvider } from '@kit.FormKit';
 import { VaultInfo } from '@ohos/domain';
 import { Logger } from '@ohos/common';
 import { BlockDao, ExtensionBridge, FormTaskItem, VaultManager } from '@ohos/vault';
+import { NoteTimeFormatter, NoteTimeLabel } from '../viewmodel/NoteTimeFormatter';
 import { FormTaskHelper } from './FormTaskHelper';
 import { FormQuickTaskPrefs } from './FormQuickTaskPrefs';
 
@@ -41,6 +42,15 @@ class CardPayloadTaskItem {
 
 /** 桌面服务卡片数据构建与主动刷新服务（单一事实源）。 */
 export class FormRefreshService {
+  /** 串行化本进程内对 onionnote_form_prefs 的读改写，避免并发 removePreferencesFromCache 相互覆盖。 */
+  private static prefQueue: Promise<void> = Promise.resolve();
+
+  private static runSerialized(task: () => Promise<void>): Promise<void> {
+    const next: Promise<void> = FormRefreshService.prefQueue.then(task, task);
+    FormRefreshService.prefQueue = next.catch((): void => {});
+    return next;
+  }
+
   private static async getFreshPrefs(context: common.Context): Promise<preferences.Preferences> {
     // 主应用与 :form 独立进程共享 preferences 文件；每次读前清本进程缓存避免读到旧值覆盖维度/范围
     try {
@@ -52,21 +62,23 @@ export class FormRefreshService {
 
   /** 注册已添加的桌面卡片及其尺寸。 */
   public static async registerForm(context: common.Context, formId: string, dimension: string): Promise<void> {
-    if (formId.length === 0) {
+    if (formId.length === 0 || formId === 'undefined' || formId === 'null') {
       return;
     }
-    try {
-      const store: preferences.Preferences = await FormRefreshService.getFreshPrefs(context);
-      const ids: string[] = FormRefreshService.parseIdList(await store.get(FORM_IDS_KEY, '[]'));
-      if (!ids.includes(formId)) {
-        ids.push(formId);
-        await store.put(FORM_IDS_KEY, JSON.stringify(ids));
+    await FormRefreshService.runSerialized(async (): Promise<void> => {
+      try {
+        const store: preferences.Preferences = await FormRefreshService.getFreshPrefs(context);
+        const ids: string[] = FormRefreshService.parseIdList(await store.get(FORM_IDS_KEY, '[]'));
+        if (!ids.includes(formId)) {
+          ids.push(formId);
+          await store.put(FORM_IDS_KEY, JSON.stringify(ids));
+        }
+        await store.put(`${FORM_DIM_PREFIX}${formId}`, FormTaskHelper.normalizeDimension(dimension));
+        await store.flush();
+      } catch (_err) {
+        LOG.warn('register form id failed');
       }
-      await store.put(`${FORM_DIM_PREFIX}${formId}`, FormTaskHelper.normalizeDimension(dimension));
-      await store.flush();
-    } catch (_err) {
-      LOG.warn('register form id failed');
-    }
+    });
   }
 
   /** 移除已从桌面删除的卡片记录。 */
@@ -74,35 +86,39 @@ export class FormRefreshService {
     if (formId.length === 0) {
       return;
     }
-    try {
-      const store: preferences.Preferences = await FormRefreshService.getFreshPrefs(context);
-      const ids: string[] = FormRefreshService.parseIdList(await store.get(FORM_IDS_KEY, '[]'));
-      const next: string[] = ids.filter((id: string): boolean => id !== formId);
-      await store.put(FORM_IDS_KEY, JSON.stringify(next));
-      await store.delete(`${FORM_DIM_PREFIX}${formId}`);
-      await store.delete(`${FORM_SCOPE_PREFIX}${formId}`);
-      await store.flush();
-    } catch (_err) {
-      LOG.warn('unregister form id failed');
-    }
+    await FormRefreshService.runSerialized(async (): Promise<void> => {
+      try {
+        const store: preferences.Preferences = await FormRefreshService.getFreshPrefs(context);
+        const ids: string[] = FormRefreshService.parseIdList(await store.get(FORM_IDS_KEY, '[]'));
+        const next: string[] = ids.filter((id: string): boolean => id !== formId);
+        await store.put(FORM_IDS_KEY, JSON.stringify(next));
+        await store.delete(`${FORM_DIM_PREFIX}${formId}`);
+        await store.delete(`${FORM_SCOPE_PREFIX}${formId}`);
+        await store.flush();
+      } catch (_err) {
+        LOG.warn('unregister form id failed');
+      }
+    });
   }
 
   /** 切换单张卡片的待办范围（今日待办 ↔ 全库待办）并立即刷新。 */
   public static async toggleFormScope(context: common.Context, formId: string): Promise<void> {
-    if (formId.length === 0) {
+    if (formId.length === 0 || formId === 'undefined' || formId === 'null') {
       return;
     }
     let nextScope: string = FormTaskHelper.SCOPE_ALL;
-    try {
-      const store: preferences.Preferences = await FormRefreshService.getFreshPrefs(context);
-      const saved: preferences.ValueType = await store.get(`${FORM_SCOPE_PREFIX}${formId}`, FormTaskHelper.SCOPE_TODAY);
-      const current: string = FormTaskHelper.normalizeScope(saved);
-      nextScope = FormTaskHelper.toggleScope(current);
-      await store.put(`${FORM_SCOPE_PREFIX}${formId}`, nextScope);
-      await store.flush();
-    } catch (_err) {
-      LOG.warn('persist form scope failed');
-    }
+    await FormRefreshService.runSerialized(async (): Promise<void> => {
+      try {
+        const store: preferences.Preferences = await FormRefreshService.getFreshPrefs(context);
+        const saved: preferences.ValueType = await store.get(`${FORM_SCOPE_PREFIX}${formId}`, FormTaskHelper.SCOPE_TODAY);
+        const current: string = FormTaskHelper.normalizeScope(saved);
+        nextScope = FormTaskHelper.toggleScope(current);
+        await store.put(`${FORM_SCOPE_PREFIX}${formId}`, nextScope);
+        await store.flush();
+      } catch (_err) {
+        LOG.warn('persist form scope failed');
+      }
+    });
     await FormRefreshService.refreshForm(context, formId, undefined, nextScope);
   }
 
@@ -164,20 +180,22 @@ export class FormRefreshService {
 
   /** 确保 formId 已登记在 active_form_ids 中（不覆盖已有尺寸与范围）。 */
   public static async ensureFormRegistered(context: common.Context, formId: string): Promise<void> {
-    if (formId.length === 0) {
+    if (formId.length === 0 || formId === 'undefined' || formId === 'null') {
       return;
     }
-    try {
-      const store: preferences.Preferences = await FormRefreshService.getFreshPrefs(context);
-      const ids: string[] = FormRefreshService.parseIdList(await store.get(FORM_IDS_KEY, '[]'));
-      if (!ids.includes(formId)) {
-        ids.push(formId);
-        await store.put(FORM_IDS_KEY, JSON.stringify(ids));
-        await store.flush();
+    await FormRefreshService.runSerialized(async (): Promise<void> => {
+      try {
+        const store: preferences.Preferences = await FormRefreshService.getFreshPrefs(context);
+        const ids: string[] = FormRefreshService.parseIdList(await store.get(FORM_IDS_KEY, '[]'));
+        if (!ids.includes(formId)) {
+          ids.push(formId);
+          await store.put(FORM_IDS_KEY, JSON.stringify(ids));
+          await store.flush();
+        }
+      } catch (_err) {
+        LOG.warn('ensure form registered failed');
       }
-    } catch (_err) {
-      LOG.warn('ensure form registered failed');
-    }
+    });
   }
 
   /** 主动刷新所有已登记的桌面卡片（可选跳过已单独刷新过的 formId）。 */
@@ -228,12 +246,14 @@ export class FormRefreshService {
     data.vaultName = vault.name.length > 0 ? vault.name : '洋葱笔记';
 
     const showCompleted: boolean = await FormQuickTaskPrefs.loadShowCompleted(context);
-    const rawItems: FormTaskItem[] = await BlockDao.findUncompletedTasks(context, vault.id, 60, showCompleted);
+    const pathFilter: string = scope === FormTaskHelper.SCOPE_TODAY ? todayKey : '';
+    const rawItems: FormTaskItem[] = await BlockDao.findUncompletedTasks(
+      context, vault.id, 60, showCompleted, pathFilter);
     const payloadItems: CardPayloadTaskItem[] = [];
     const texts: string[] = [];
     let pendingMatched: number = 0;
     for (const item of rawItems) {
-      if (FormTaskHelper.isTemplatePath(item.path)) {
+      if (item.text.trim().length === 0 || FormTaskHelper.isTemplatePath(item.path)) {
         continue;
       }
       if (scope === FormTaskHelper.SCOPE_TODAY && !FormTaskHelper.isTodayDailyPath(item.path, todayKey)) {
@@ -249,7 +269,9 @@ export class FormRefreshService {
       p.path = item.path;
       p.rawLine = item.rawLine;
       p.text = item.text;
-      p.source = FormTaskHelper.shortSourceLabel(item.path, todayKey);
+      const timeLabel: NoteTimeLabel = NoteTimeFormatter.format(
+        NoteTimeFormatter.effectiveNoteTimeMs(item.mtime, 0), now.getTime());
+      p.source = timeLabel.isYesterday ? '昨天' : timeLabel.text;
       p.done = item.done;
       payloadItems.push(p);
       texts.push(item.text);
@@ -286,7 +308,8 @@ export class FormRefreshService {
     try {
       const parsed: string[] = JSON.parse(raw) as string[];
       if (Array.isArray(parsed)) {
-        return parsed.filter((v: string): boolean => typeof v === 'string' && v.length > 0);
+        return parsed.filter((v: string): boolean =>
+          typeof v === 'string' && v.length > 0 && v !== 'undefined' && v !== 'null');
       }
     } catch (_err) {
     }

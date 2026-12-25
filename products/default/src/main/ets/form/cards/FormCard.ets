@@ -196,6 +196,17 @@ struct FormCard {
     return this.taskCount > 0 ? `${this.taskCount}` : '0';
   }
 
+  /**
+   * 卡片不支持 wordBreak(WordBreak.BREAK_ALL)（编译报错 11706006），默认 BREAK_WORD 会把空格后的
+   * 长英文/标识整词推到下一行并在 maxLines(1) 下变成 "#task ..."。仅在渲染副本中为连续 ≥8 个
+   * 非空白 ASCII 字符插入零宽空格，不改动底层 item.text / openRouter / toggleTask 数据。
+   */
+  private breakableDisplayText(text: string): string {
+    return text.replace(/[A-Za-z0-9_.\-/]{8,}/g, (segment: string): string => {
+      return segment.split('').join('\u200B');
+    });
+  }
+
   @Builder
   addCircleButton(size: number) {
     Row() {
@@ -264,7 +275,7 @@ struct FormCard {
         this.toggleTask(item);
       })
 
-      Text(item.text)
+      Text(this.breakableDisplayText(item.text))
         .fontSize(compact ? 11.5 : 12.5)
         .fontColor(item.done ? $r('app.color.design_text_secondary') : $r('app.color.design_text_primary'))
         .decoration({ type: item.done ? TextDecorationType.LineThrough : TextDecorationType.None })
@@ -391,7 +402,7 @@ struct FormCard {
             ListItem() {
               this.taskRow(item, false, true)
             }
-          }, (item: CardTaskItem, idx: number): string => `2x2_${idx}_${item.path}_${item.rawLine}`)
+          }, (item: CardTaskItem, idx: number): string => `2x2_${idx}_${item.path}_${item.rawLine}_${item.done ? 1 : 0}_${item.source}`)
         }
         .width('100%')
         .layoutWeight(1)
@@ -485,7 +496,7 @@ struct FormCard {
               ListItem() {
                 this.taskRow(item, false, true)
               }
-            }, (item: CardTaskItem, idx: number): string => `2x4_${idx}_${item.path}_${item.rawLine}`)
+            }, (item: CardTaskItem, idx: number): string => `2x4_${idx}_${item.path}_${item.rawLine}_${item.done ? 1 : 0}_${item.source}`)
           }
           .width('100%')
           .layoutWeight(1)
@@ -569,14 +580,14 @@ struct FormCard {
       .width('100%')
       .alignItems(VerticalAlign.Center)
 
-      // 可滚动待办清单（带来源标签）
+      // 可滚动待办清单（右侧展示所属笔记修改时间，复用方案 A 单一事实源）
       if (this.parseTaskItems(30).length > 0) {
         List({ space: 5 }) {
           ForEach(this.parseTaskItems(30), (item: CardTaskItem) => {
             ListItem() {
               this.taskRow(item, true, false)
             }
-          }, (item: CardTaskItem, idx: number): string => `4x4_${idx}_${item.path}_${item.rawLine}`)
+          }, (item: CardTaskItem, idx: number): string => `4x4_${idx}_${item.path}_${item.rawLine}_${item.done ? 1 : 0}_${item.source}`)
         }
         .width('100%')
         .layoutWeight(1)
