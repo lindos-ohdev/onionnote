@@ -315,14 +315,14 @@ export struct EditorToolbarSetting {
   }
 
   build() {
-    Row({ space: 8 }) {
-      Column({ space: 2 }) {
+    Row({ space: 10 }) {
+      Column({ space: 3 }) {
         Text($r('app.string.settings_toolbar_title'))
-          .fontSize(14)
+          .fontSize(15)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.design_text_primary'))
         Text($r('app.string.settings_toolbar_subtitle'))
-          .fontSize(11.5)
+          .fontSize(12)
           .fontColor($r('app.color.design_text_secondary'))
       }
       .layoutWeight(1)
@@ -333,7 +333,12 @@ export struct EditorToolbarSetting {
         .fontColor([$r('app.color.design_text_secondary')])
     }
     .width('100%')
-    .padding({ top: 8, bottom: 8 })
+    .padding(16)
+    .margin({ top: 10 })
+    .borderRadius(20)
+    .backgroundColor($r('app.color.design_surface_solid'))
+    .border({ width: 1, color: $r('app.color.design_stroke') })
+    .alignItems(VerticalAlign.Center)
     .onClick((): void => {
       this.loadConfig().then((): void => {
         this.sheetOpen = true;
