@@ -117,6 +117,7 @@ struct ToolbarChip {
 export struct EditorToolbar {
   @Param undoDepth: number = 0;
   @Param redoDepth: number = 0;
+  @Param bottomInset: number = 0;
   @Param activeBold: boolean = false;
   @Param activeItalic: boolean = false;
   @Param activeStrike: boolean = false;
@@ -465,5 +466,7 @@ export struct EditorToolbar {
     .border({ width: { top: 1 }, color: $r('app.color.design_divider') })
     }
     .width('100%')
+    .padding({ bottom: this.bottomInset })
+    .backgroundColor(this.bottomInset > 0 ? $r('app.color.design_glass_bg') : Color.Transparent)
   }
 }

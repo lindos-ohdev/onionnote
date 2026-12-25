@@ -66,6 +66,7 @@ export struct EditorPane {
   @Param vm: VaultViewModel = new VaultViewModel();
   @Param isWide: boolean = false;
   @Param topInset: number = 0;
+  @Param bottomInset: number = 0;
   @Param keyboardHeight: number = 0;
   @Param contentWidth: number = 0;
   /** 2in1 沉浸态右上角三键水平避让宽度（vp，仅最右编辑器顶栏非 0）。 */
@@ -566,6 +567,7 @@ export struct EditorPane {
           })
           if (this.showToolbar && this.vm.editMode) {
             EditorToolbar({
+              bottomInset: this.keyboardHeight > 0 ? 0 : this.bottomInset,
               undoDepth: this.undoDepth,
               redoDepth: this.redoDepth,
               activeBold: !this.sourceMode && this.fmtBold,

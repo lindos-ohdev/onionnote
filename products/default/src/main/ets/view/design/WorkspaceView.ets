@@ -329,7 +329,6 @@ export struct WorkspaceView {
       .width('100%')
       .height('100%')
       .backgroundColor($r('app.color.design_bg'))
-      .padding({ bottom: this.bottomInset })
       .onAreaChange((_oldArea: Area, newArea: Area) => {
         this.contentWidth = Number(newArea.width);
         this.contentHeight = Number(newArea.height);
@@ -542,7 +541,7 @@ export struct WorkspaceView {
           // 主编辑 FAB 与 2in1 顶栏「编辑」胶囊由 ImmersiveWindow.useHeaderEditPill 严格互斥。
           if (!this.vm.editMode && this.vm.selectedPath.length > 0 && !this.vm.isExternalMode &&
             !ImmersiveWindow.useHeaderEditPill(true, ImmersiveWindow.isTargetDevice(), this.decorAvoidWidthVp)) {
-            this.editFab(24)
+            this.editFab(24 + this.bottomInset)
           }
         }
         .layoutWeight(1)
@@ -642,7 +641,7 @@ export struct WorkspaceView {
 
       if (!this.vm.editMode && this.vm.selectedPath.length > 0 && !this.vm.isExternalMode) {
         this.editFab(this.editorKeyboardMode && this.keyboardHeight > 0 ?
-          this.keyboardHeight + 20 : 20)
+          this.keyboardHeight + 20 : 20 + this.bottomInset)
       }
 
       // 窄屏信息面板：右缘滑入覆盖层（与非三栏宽屏共享同一浮层部件）
@@ -679,7 +678,7 @@ export struct WorkspaceView {
   @Builder
   workspaceEditorPane(wideMode: boolean, headerDecorAvoidVp: number = 0) {
     EditorPane({
-      vm: this.vm, isWide: wideMode, topInset: this.topInset,
+      vm: this.vm, isWide: wideMode, topInset: this.topInset, bottomInset: this.bottomInset,
       keyboardHeight: this.keyboardHeight,
       contentWidth: this.contentWidth,
       headerDecorAvoidVp: headerDecorAvoidVp,
