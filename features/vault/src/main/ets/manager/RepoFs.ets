@@ -81,8 +81,12 @@ export abstract class RepoFs {
   public abstract stat(rel: string): FsMeta | null;
   /** 非递归列出目录下条目（只返回名称与是否目录）。 */
   public abstract list(rel: string): FsMeta[];
-  /** 递归列出目录下所有文件（相对仓库根的路径）。 */
-  public abstract listFilesRecursive(rel: string, maxDepth: number): string[];
+  /** 递归列出目录下所有文件（相对仓库根的路径）；skipHidden=true 时跳过 `.` 前缀隐藏条目。 */
+  public abstract listFilesRecursive(rel: string, maxDepth: number, skipHidden?: boolean): string[];
+  /** 可用于真实路径/TaskPool 扫描的根目录绝对路径；纯 URI 仓库无可用真实路径时返回空串。 */
+  public getRootPath(): string {
+    return '';
+  }
   /** 创建目录（recursive 时逐级创建）。 */
   public abstract mkdir(rel: string, recursive: boolean): void;
   /** 删除文件。 */
@@ -131,50 +135,60 @@ export class SandboxRepoFs extends RepoFs {
   }
 
   public async writeText(rel: string, content: string): Promise<void> {
-    const abs: string = this.abs(rel);
-    const dir: string = VaultPath.dirname(abs);
-    if (dir.length > 0 && !fileIo.accessSync(dir)) {
-      fileIo.mkdirSync(dir, true);
-    }
-    const tempPath: string = `${abs}.tmp`;
-    const file = fileIo.openSync(tempPath,
-      fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
-    try {
+    this.writeAtomic(rel, (tempPath: string): void => {
+      const file = fileIo.openSync(tempPath,
+        fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
       try {
         fileIo.writeSync(file.fd, content);
         fileIo.fsyncSync(file.fd);
       } finally {
         fileIo.closeSync(file);
       }
-    } catch (error) {
-      if (fileIo.accessSync(tempPath)) {
-        fileIo.unlinkSync(tempPath);
-      }
-      throw error as Error;
-    }
-    try {
-      fileIo.renameSync(tempPath, abs);
-    } catch (error) {
-      if (fileIo.accessSync(tempPath)) {
-        fileIo.unlinkSync(tempPath);
-      }
-      throw error as Error;
-    }
+    });
   }
 
   public async writeBytes(rel: string, data: ArrayBuffer): Promise<void> {
+    this.writeAtomic(rel, (tempPath: string): void => {
+      const file = fileIo.openSync(tempPath,
+        fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+      try {
+        fileIo.writeSync(file.fd, data);
+        fileIo.fsyncSync(file.fd);
+      } finally {
+        fileIo.closeSync(file);
+      }
+    });
+  }
+
+  /**
+   * 原子写入：先写同目录 `<target>.tmp` 并 fsync，再 rename 覆盖目标。
+   * 在 HarmonyOS `Documents/` 等受限公共目录下 `renameSync` 会返回 -13（EACCES），
+   * 此时降级为 `copyFileSync` 覆盖目标并在 finally 中清理临时文件，保证不产生半写入态。
+   */
+  private writeAtomic(rel: string, writeTemp: (tempPath: string) => void): void {
     const abs: string = this.abs(rel);
     const dir: string = VaultPath.dirname(abs);
     if (dir.length > 0 && !fileIo.accessSync(dir)) {
       fileIo.mkdirSync(dir, true);
     }
-    const file = fileIo.openSync(abs,
-      fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+    const tempPath: string = `${abs}.tmp`;
     try {
-      fileIo.writeSync(file.fd, data);
-      fileIo.fsyncSync(file.fd);
+      writeTemp(tempPath);
+      try {
+        fileIo.renameSync(tempPath, abs);
+        return;
+      } catch (_e) {
+        // Documents/ 等公共目录禁止 renameSync（-13 EACCES），降级为拷贝已完整 fsync 的临时文件
+      }
+      fileIo.copyFileSync(tempPath, abs);
     } finally {
-      fileIo.closeSync(file);
+      try {
+        if (fileIo.accessSync(tempPath)) {
+          fileIo.unlinkSync(tempPath);
+        }
+      } catch (_e2) {
+        LOG.warn(`sandbox cleanup temp file skipped: ${tempPath}`);
+      }
     }
   }
 
@@ -223,13 +237,18 @@ export class SandboxRepoFs extends RepoFs {
     return out;
   }
 
-  public listFilesRecursive(rel: string, maxDepth: number): string[] {
+  public override getRootPath(): string {
+    return this.root;
+  }
+
+  public listFilesRecursive(rel: string, maxDepth: number, skipHidden: boolean = false): string[] {
     const out: string[] = [];
-    this.walk(this.abs(rel), rel, out, 0, maxDepth);
+    this.walk(this.abs(rel), rel, out, 0, maxDepth, skipHidden);
     return out;
   }
 
-  private walk(absDir: string, relDir: string, out: string[], depth: number, maxDepth: number): void {
+  private walk(absDir: string, relDir: string, out: string[], depth: number, maxDepth: number,
+    skipHidden: boolean): void {
     if (depth > maxDepth) {
       return;
     }
@@ -240,6 +259,9 @@ export class SandboxRepoFs extends RepoFs {
       return;
     }
     for (const name of names) {
+      if (skipHidden && name.startsWith('.')) {
+        continue;
+      }
       const childAbs: string = `${absDir}/${name}`;
       const childRel: string = relDir.length === 0 ? name : `${relDir}/${name}`;
       let isDir: boolean = false;
@@ -249,7 +271,7 @@ export class SandboxRepoFs extends RepoFs {
         continue;
       }
       if (isDir) {
-        this.walk(childAbs, childRel, out, depth + 1, maxDepth);
+        this.walk(childAbs, childRel, out, depth + 1, maxDepth, skipHidden);
       } else {
         out.push(childRel);
       }
@@ -278,12 +300,42 @@ export class SandboxRepoFs extends RepoFs {
   }
 
   public rename(fromRel: string, toRel: string): void {
+    const fromAbs: string = this.abs(fromRel);
     const toAbs: string = this.abs(toRel);
     const dir: string = VaultPath.dirname(toAbs);
     if (dir.length > 0 && !fileIo.accessSync(dir)) {
       fileIo.mkdirSync(dir, true);
     }
-    fileIo.renameSync(this.abs(fromRel), toAbs);
+    try {
+      fileIo.renameSync(fromAbs, toAbs);
+    } catch (_e) {
+      // Documents/ 等公共目录禁止 renameSync（-13 EACCES），退化为拷贝后删除
+      const isDir: boolean = fileIo.statSync(fromAbs).isDirectory();
+      if (isDir) {
+        this.moveDirFallback(fromAbs, toAbs);
+      } else {
+        fileIo.copyFileSync(fromAbs, toAbs);
+        fileIo.unlinkSync(fromAbs);
+      }
+    }
+  }
+
+  private moveDirFallback(srcAbs: string, dstAbs: string): void {
+    if (!fileIo.accessSync(dstAbs)) {
+      fileIo.mkdirSync(dstAbs, true);
+    }
+    const names: string[] = fileIo.listFileSync(srcAbs);
+    for (const name of names) {
+      const s: string = `${srcAbs}/${name}`;
+      const d: string = `${dstAbs}/${name}`;
+      if (fileIo.statSync(s).isDirectory()) {
+        this.moveDirFallback(s, d);
+      } else {
+        fileIo.copyFileSync(s, d);
+        fileIo.unlinkSync(s);
+      }
+    }
+    fileIo.rmdirSync(srcAbs);
   }
 
   public utimes(rel: string, mtimeMs: number): void {
@@ -545,11 +597,32 @@ export class UriRepoFs extends RepoFs {
     }
   }
 
+  public override getRootPath(): string {
+    return this.pathUsable ? this.rootPath : '';
+  }
+
   public list(rel: string): FsMeta[] {
     const out: FsMeta[] = [];
+    const dirPath: string = this.pathOf(rel);
     const names: string[] = this.listNames(rel);
     for (const name of names) {
       const childRel: string = rel.length === 0 ? name : `${rel}/${name}`;
+      if (dirPath.length > 0) {
+        try {
+          const childAbs: string = dirPath.endsWith('/') ? `${dirPath}${name}` : `${dirPath}/${name}`;
+          const s: fileIo.Stat = fileIo.statSync(childAbs);
+          const meta: FsMeta = new FsMeta();
+          meta.name = name;
+          meta.relPath = childRel;
+          meta.isDir = s.isDirectory();
+          meta.size = s.size;
+          meta.mtime = s.mtime;
+          out.push(meta);
+          continue;
+        } catch (_e) {
+          // 真实路径 stat 失败时回退 open→fstat→close
+        }
+      }
       const meta: FsMeta | null = this.stat(childRel);
       if (meta !== null) {
         out.push(meta);
@@ -578,20 +651,24 @@ export class UriRepoFs extends RepoFs {
     }
   }
 
-  public listFilesRecursive(rel: string, maxDepth: number): string[] {
+  public listFilesRecursive(rel: string, maxDepth: number, skipHidden: boolean = false): string[] {
     const out: string[] = [];
-    this.walk(rel, out, 0, maxDepth);
+    this.walk(rel, out, 0, maxDepth, skipHidden);
     return out;
   }
 
-  private walk(relDir: string, out: string[], depth: number, maxDepth: number): void {
+  private walk(relDir: string, out: string[], depth: number, maxDepth: number,
+    skipHidden: boolean): void {
     if (depth > maxDepth) {
       return;
     }
     const entries: FsMeta[] = this.list(relDir);
     for (const entry of entries) {
+      if (skipHidden && entry.name.startsWith('.')) {
+        continue;
+      }
       if (entry.isDir) {
-        this.walk(entry.relPath, out, depth + 1, maxDepth);
+        this.walk(entry.relPath, out, depth + 1, maxDepth, skipHidden);
       } else {
         out.push(entry.relPath);
       }

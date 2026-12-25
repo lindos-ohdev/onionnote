@@ -8,6 +8,8 @@ import { TemplateEngine, TemplateRenderResult } from '../main/ets/manager/Templa
 import { TemplateSettings, TemplateStorage } from '../main/ets/manager/TemplateStorage';
 import { VaultPath } from '../main/ets/manager/VaultPath';
 import { RepoFsFactory, RepoUri, UriRepoFs, SandboxRepoFs, RepoLocationType } from '../main/ets/manager/RepoFs';
+import { ScannedEntry, VaultTreeScanner, VaultTreeSnapshot } from '../main/ets/manager/VaultTreeScanner';
+import { DbHelper } from '../main/ets/db/DbHelper';
 import { SearchDao } from '../main/ets/db/SearchDao';
 
 export default function vaultUtilTest() {
@@ -397,6 +399,68 @@ export default function vaultUtilTest() {
       expect(RepoUri.displayPath('')).assertEqual('');
       // 非 file:// 前缀同样归一为绝对路径，不抛异常。
       expect(RepoUri.displayPath('/storage/x')).assertEqual('/storage/x');
+    });
+
+    it('buildsSortedTreeSnapshotFromOutOfOrderEntriesAndLargeVault', 0, () => {
+      const empty: VaultTreeSnapshot = VaultTreeScanner.buildSnapshotFromEntries([]);
+      expect(empty.tree.length).assertEqual(0);
+      expect(empty.files.length).assertEqual(0);
+      expect(empty.stats.size).assertEqual(0);
+
+      // 乱序嵌套输入（子文件早于父目录出现）
+      const entries: ScannedEntry[] = [
+        { relPath: 'dirB/z.md', name: 'z.md', isDir: false, size: 12, mtime: 200 },
+        { relPath: 'dirB/a.md', name: 'a.md', isDir: false, size: 8, mtime: 100 },
+        { relPath: 'dirB', name: 'dirB', isDir: true, size: 0, mtime: 50 },
+        { relPath: 'alpha.md', name: 'alpha.md', isDir: false, size: 20, mtime: 300 }
+      ];
+      const snap: VaultTreeSnapshot = VaultTreeScanner.buildSnapshotFromEntries(entries);
+      expect(snap.tree.length).assertEqual(2);
+      expect(snap.tree[0].name).assertEqual('alpha.md');
+      expect(snap.tree[1].name).assertEqual('dirB');
+      expect(snap.tree[1].children.length).assertEqual(2);
+      expect(snap.tree[1].children[0].name).assertEqual('a.md');
+      expect(snap.tree[1].children[1].name).assertEqual('z.md');
+      expect(snap.files.length).assertEqual(3);
+      expect(snap.mtimeMap.get('dirB/z.md')).assertEqual(200);
+      expect(snap.stats.get('alpha.md')?.size).assertEqual(20);
+
+      // 3000 篇大仓库纯内存建树压测（单遍无二次遍历）
+      const bulk: ScannedEntry[] = [];
+      for (let d: number = 0; d < 30; d++) {
+        bulk.push({ relPath: `f_${d}`, name: `f_${d}`, isDir: true, size: 0, mtime: 1 });
+        for (let i: number = 0; i < 100; i++) {
+          const p: string = `f_${d}/n_${i}.md`;
+          bulk.push({ relPath: p, name: `n_${i}.md`, isDir: false, size: 100 + i, mtime: 1000 + i });
+        }
+      }
+      const bulkSnap: VaultTreeSnapshot = VaultTreeScanner.buildSnapshotFromEntries(bulk);
+      expect(bulkSnap.tree.length).assertEqual(30);
+      expect(bulkSnap.files.length).assertEqual(3000);
+      expect(bulkSnap.stats.size).assertEqual(3000);
+      expect(bulkSnap.mtimeMap.get('f_29/n_99.md')).assertEqual(1099);
+    });
+
+    it('serializesExclusiveWritesAndRecoversAfterError', 0, async () => {
+      const order: string[] = [];
+      const p1: Promise<void> = DbHelper.runExclusiveWrite(async (): Promise<void> => {
+        order.push('a-start');
+        await VaultTreeScanner.yieldToUi();
+        order.push('a-end');
+      });
+      let failed: boolean = false;
+      const p2: Promise<void> = DbHelper.runExclusiveWrite(async (): Promise<void> => {
+        order.push('b-throw');
+        throw new Error('boom');
+      }).catch((): void => {
+        failed = true;
+      });
+      const p3: Promise<void> = DbHelper.runExclusiveWrite(async (): Promise<void> => {
+        order.push('c-after');
+      });
+      await Promise.all([p1, p2, p3]);
+      expect(failed).assertTrue();
+      expect(order.join(',')).assertEqual('a-start,a-end,b-throw,c-after');
     });
   });
 }

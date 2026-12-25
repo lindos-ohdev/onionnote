@@ -1,9 +1,33 @@
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
+import { intl } from '@kit.LocalizationKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '@ohos/common';
 
 const LOG: Logger = new Logger('NoteSortPrefs');
+let cachedCollator: intl.Collator | null | undefined = undefined;
+
+function compareLocalized(a: string, b: string): number {
+  if (a === b) {
+    return 0;
+  }
+  if (cachedCollator === undefined) {
+    try {
+      const probe: intl.Collator = new intl.Collator();
+      const check: number = probe.compare('a', 'b');
+      cachedCollator = (typeof check === 'number' && check < 0) ? probe : null;
+    } catch (_e) {
+      cachedCollator = null;
+    }
+  }
+  if (cachedCollator !== null) {
+    const res: number = cachedCollator.compare(a, b);
+    if (typeof res === 'number' && !Number.isNaN(res)) {
+      return res;
+    }
+  }
+  return a < b ? -1 : 1;
+}
 
 /** 首页笔记列表排序偏好（出厂默认「最近修改↓」，支持时间/文件名双向切换并持久化）。 */
 export class NoteSortPrefs {
@@ -98,17 +122,17 @@ export class NoteSortPrefs {
     if (ma !== mb) {
       return mode === NoteSortPrefs.MTIME_ASC ? ma - mb : mb - ma;
     }
-    return pathA.localeCompare(pathB);
+    return compareLocalized(pathA, pathB);
   }
 
   public static compareName(titleA: string, titleB: string, pathA: string, pathB: string, mode: number): number {
     const byTitle: number = mode === NoteSortPrefs.NAME_DESC
-      ? titleB.localeCompare(titleA) : titleA.localeCompare(titleB);
+      ? compareLocalized(titleB, titleA) : compareLocalized(titleA, titleB);
     if (byTitle !== 0) {
       return byTitle;
     }
     return mode === NoteSortPrefs.NAME_DESC
-      ? pathB.localeCompare(pathA) : pathA.localeCompare(pathB);
+      ? compareLocalized(pathB, pathA) : compareLocalized(pathA, pathB);
   }
 
   /** 判断当前 load 返回值是否未被更新的 user save 覆盖（测试可验证代际逻辑）。 */

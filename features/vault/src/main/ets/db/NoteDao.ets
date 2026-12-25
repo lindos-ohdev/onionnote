@@ -85,9 +85,7 @@ export class NoteDao {
   /** 删除仓库下全部笔记记录（重新索引前调用）。 */
   public static async removeByVault(context: common.Context,
     vaultId: number): Promise<void> {
-    const store = await DbHelper.getStore();
-    store.beginTransaction();
-    try {
+    await DbHelper.runInTransaction(async (store: relationalStore.RdbStore): Promise<void> => {
       const args: Array<relationalStore.ValueType> = [vaultId];
       // FTS 行随笔记删除而清理，否则旧 rowid 永久残留、索引无限膨胀。
       if (DbHelper.isFtsReady()) {
@@ -103,11 +101,7 @@ export class NoteDao {
       await store.executeSql(
         'DELETE FROM prop WHERE note_id IN (SELECT id FROM note WHERE vault_id = ?)', args);
       await store.executeSql('DELETE FROM note WHERE vault_id = ?', args);
-      store.commit();
-    } catch (error) {
-      store.rollBack();
-      throw error as Error;
-    }
+    });
   }
 
   /**
@@ -126,9 +120,7 @@ export class NoteDao {
   /** 删除单篇笔记的全部索引记录（移入回收站时调用）。 */
   public static async removeByPath(context: common.Context, vaultId: number,
     path: string): Promise<void> {
-    const store = await DbHelper.getStore();
-    store.beginTransaction();
-    try {
+    await DbHelper.runInTransaction(async (store: relationalStore.RdbStore): Promise<void> => {
       const args: Array<relationalStore.ValueType> = [vaultId, path];
       if (DbHelper.isFtsReady()) {
         await store.executeSql(
@@ -145,11 +137,7 @@ export class NoteDao {
       await store.executeSql(
         'DELETE FROM prop WHERE note_id IN (SELECT id FROM note WHERE vault_id = ? AND path = ?)', args);
       await store.executeSql('DELETE FROM note WHERE vault_id = ? AND path = ?', args);
-      store.commit();
-    } catch (error) {
-      store.rollBack();
-      throw error as Error;
-    }
+    });
   }
 
   private static readRow(result: relationalStore.ResultSet): NoteRow {

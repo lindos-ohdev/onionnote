@@ -10,6 +10,7 @@ import { VaultDao } from '../db/VaultDao';
 import { SyncStateDao } from '../db/SyncStateDao';
 import { VaultPath } from './VaultPath';
 import { FsMeta, RepoFs, RepoFsFactory } from './RepoFs';
+import { ScannedEntry, VaultTreeScanner, VaultTreeSnapshot } from './VaultTreeScanner';
 import { ZipTransfer } from './ZipTransfer';
 import { DemoNote, DemoVaultContent } from './DemoVaultContent';
 import { FileHistory } from './FileHistory';
@@ -497,9 +498,23 @@ export class VaultManager {
     LOG.info(`deleted vault ${vault.name} (locationType=${vault.locationType})`);
   }
 
+  /** 单遍扫描构建仓库快照（路径仓库走 TaskPool 离主线程，URI 仓库分片让帧）。 */
+  public async buildSnapshot(vault: VaultInfo): Promise<VaultTreeSnapshot> {
+    const repo: RepoFs = this.repo(vault);
+    if (!repo.rootAvailable()) {
+      return new VaultTreeSnapshot();
+    }
+    const rootPath: string = repo.getRootPath();
+    const entries: ScannedEntry[] = rootPath.length > 0
+      ? await VaultTreeScanner.scanPathOffThread(rootPath, true, 64)
+      : await VaultTreeScanner.scanRepoChunked(repo, true, 64);
+    return VaultTreeScanner.buildSnapshotFromEntries(entries);
+  }
+
   /** 构建仓库文件树。 */
   public async buildTree(vault: VaultInfo): Promise<FileNode[]> {
-    return this.buildChildrenRepo(this.repo(vault), '');
+    const snapshot: VaultTreeSnapshot = await this.buildSnapshot(vault);
+    return snapshot.tree;
   }
 
   /** 读取笔记内容。 */
@@ -807,9 +822,9 @@ export class VaultManager {
     return relTarget;
   }
 
-  /** 列出仓库内全部可见文件的相对路径（排除 .history/.trash/.obsidian/.onionnote 等隐藏路径）。 */
+  /** 列出仓库内全部可见文件的相对路径（直接跳过隐藏目录，避免遍历 .history/.trash）。 */
   public async listVaultFiles(vault: VaultInfo): Promise<string[]> {
-    return this.repo(vault).listFilesRecursive('', 64)
+    return this.repo(vault).listFilesRecursive('', 64, true)
       .filter((path: string): boolean => !VaultPath.isHiddenPath(path));
   }
 
@@ -835,7 +850,7 @@ export class VaultManager {
     if (meta === null || !meta.isDir) {
       return [];
     }
-    const allFiles: string[] = repo.listFilesRecursive(effectiveFolder, 64);
+    const allFiles: string[] = repo.listFilesRecursive(effectiveFolder, 64, true);
     const templates: string[] = [];
     for (const path of allFiles) {
       if (VaultPath.isHiddenPath(path)) {
@@ -994,34 +1009,40 @@ export class VaultManager {
   }
 
   /**
-   * 扫描仓库并刷新笔记元数据索引，返回本次索引到的笔记数量。
-   * 仓库根不可访问时跳过扫描并返回 0（索引保持不变），避免把「目录授权失效」误判成「空仓库」。
+   * 增量扫描仓库并刷新笔记元数据索引，返回本次索引到的笔记数量。
+   * 改进：① 单遍离主线程/分片扫描并跳过隐藏目录；② 差异更新（不先清空整表，中途被杀不丢索引）；
+   * ③ 未变化文件（mtime+size 相同且已有 hash）跳过 sha256 重算；④ 按 12ms 时间预算让帧防冻屏。
    */
   public async scanVault(vault: VaultInfo): Promise<number> {
     const repo: RepoFs = this.repo(vault);
-    // 先确认仓库根可访问再清空索引：目录授权失效/磁盘摘除时 listFilesRecursive 会静默返回空，
-    // 若先删索引会把整个仓库的笔记索引误清空（userDir 权限被撤销后的典型场景）。
     if (!repo.rootAvailable()) {
       LOG.warn(`scan skipped, vault root unavailable: ${vault.name}`);
       return 0;
     }
-    // 列表先于删除取回，读取过程中的异常同样不应导致索引被清空。
-    const files: string[] = repo.listFilesRecursive('', 64);
-    await NoteDao.removeByVault(this.context, vault.id);
+    const snapshot: VaultTreeSnapshot = await this.buildSnapshot(vault);
+    const existing: NoteRow[] = await NoteDao.listByVault(this.context, vault.id);
+    const known: Map<string, NoteRow> = new Map<string, NoteRow>();
+    for (const row of existing) {
+      known.set(row.path, row);
+    }
+    const seenPaths: Set<string> = new Set<string>();
+    const rootPath: string = repo.getRootPath();
     let count: number = 0;
-    for (const relative of files) {
-      if (!VaultPath.isMarkdown(relative)) {
+    let lastYieldMs: number = Date.now();
+    for (const relative of snapshot.files) {
+      if (!VaultPath.isMarkdown(relative) || VaultPath.isHiddenPath(relative) ||
+        relative === 'conflicts' || relative.startsWith('conflicts/')) {
         continue;
       }
-      // 隐藏目录（.history/.trash/.obsidian/.onionnote）与根级 conflicts/ 均不进入笔记索引，
-      // 避免快照、回收站或冲突副本作为独立笔记混入列表/搜索/统计。
-      if (VaultPath.isHiddenPath(relative) || relative === 'conflicts' ||
-        relative.startsWith('conflicts/')) {
-        continue;
-      }
+      seenPaths.add(relative);
       try {
-        const meta = repo.stat(relative);
-        if (meta === null) {
+        const meta: FsMeta | undefined = snapshot.stats.get(relative);
+        if (meta === undefined) {
+          continue;
+        }
+        const prev: NoteRow | undefined = known.get(relative);
+        if (prev !== undefined && prev.mtime === meta.mtime && prev.size === meta.size && prev.hash.length > 0) {
+          count++;
           continue;
         }
         const row: NoteRow = new NoteRow();
@@ -1031,12 +1052,21 @@ export class VaultManager {
         row.title = VaultPath.basenameWithoutExt(relative);
         row.mtime = meta.mtime;
         row.size = meta.size;
-        row.hash = await this.hashFile(repo.locate(relative));
+        row.hash = rootPath.length > 0 ? await this.hashFile(repo.locate(relative)) : '';
         await NoteDao.upsert(this.context, row);
         count++;
       } catch (error) {
         LOG.warn(`scan skip file (may be deleted concurrently): ${relative}`);
-        continue;
+      }
+      if (Date.now() - lastYieldMs >= 12) {
+        await VaultTreeScanner.yieldToUi();
+        lastYieldMs = Date.now();
+      }
+    }
+    for (const row of existing) {
+      if (!seenPaths.has(row.path) || VaultPath.isHiddenPath(row.path) ||
+        row.path === 'conflicts' || row.path.startsWith('conflicts/')) {
+        await NoteDao.removeByPath(this.context, vault.id, row.path);
       }
     }
     await VaultDao.touch(this.context, vault.id);

@@ -25,21 +25,22 @@ export class IndexPipeline {
    */
   public static async indexNote(context: common.Context, note: NoteRow,
     document: MdDocument, prebuiltResolver?: Map<string, string>): Promise<void> {
-    await BlockDao.replaceForNote(context, note.id, document.blocks);
-
+    // 读与纯内存解析放在写事务之外，减少锁持有时间并避免并发 14800024。
     // 批量索引时由调用方传入整批构建一次的解析表，
     // 避免每篇笔记都全表扫描 note 表（整库重建 O(N²) → O(N)）。
     const resolver: Map<string, string> = prebuiltResolver !== undefined
       ? prebuiltResolver : await IndexPipeline.buildResolver(context, note.vaultId);
     const links: LinkRef[] = IndexPipeline.collectLinks(document, resolver);
-    await LinkDao.replaceForNote(context, note.id, links);
-
     const tags: string[] = IndexPipeline.collectTags(document);
-    await TagDao.replaceForNote(context, note.id, tags);
 
-    await PropDao.replaceForNote(context, note.id, document.frontmatter.properties);
-
-    await IndexPipeline.updateFts(context, note, document);
+    // 合并块/链接/标签/属性/FTS 为单事务：单篇从数十次 fsync 自动提交降为 1 次提交。
+    await DbHelper.runInTransaction(async (_store: relationalStore.RdbStore): Promise<void> => {
+      await BlockDao.replaceForNote(context, note.id, document.blocks);
+      await LinkDao.replaceForNote(context, note.id, links);
+      await TagDao.replaceForNote(context, note.id, tags);
+      await PropDao.replaceForNote(context, note.id, document.frontmatter.properties);
+      await IndexPipeline.updateFts(context, note, document);
+    });
   }
 
   /** 更新全文检索索引。 */

@@ -15,6 +15,8 @@ export class DbHelper {
   /** 标签语义升级（v7）后待执行的一次性全量重索引标记 */
   private static pendingFullReindex: boolean = false;
   private static readonly CURRENT_VERSION: number = 9;
+  /** 写事务串行队列：HarmonyOS RdbStore 同一时刻仅允许一个写事务（防 14800024）。 */
+  private static writeChain: Promise<void> = Promise.resolve();
   private static readonly APP_STATE_DDL: string =
     'CREATE TABLE IF NOT EXISTS app_state (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)';
 
@@ -88,6 +90,32 @@ export class DbHelper {
 
   public static isFtsReady(): boolean {
     return DbHelper.ftsReady;
+  }
+
+  /** 串行执行数据库写操作，防止并发写事务触发 14800024 或交叉提交。 */
+  public static runExclusiveWrite<T>(fn: () => Promise<T>): Promise<T> {
+    const task: Promise<T> = DbHelper.writeChain.then(fn, fn);
+    DbHelper.writeChain = task.then((): void => {}, (): void => {});
+    return task;
+  }
+
+  /** 在单写事务内串行执行批量 SQL（将多条自动提交合并为一次磁盘提交）。 */
+  public static runInTransaction<T>(fn: (store: relationalStore.RdbStore) => Promise<T>): Promise<T> {
+    return DbHelper.runExclusiveWrite(async (): Promise<T> => {
+      const store: relationalStore.RdbStore = await DbHelper.getStore();
+      store.beginTransaction();
+      try {
+        const result: T = await fn(store);
+        store.commit();
+        return result;
+      } catch (error) {
+        try {
+          store.rollBack();
+        } catch (_ignored) {
+        }
+        throw error as Error;
+      }
+    });
   }
 
   /** 消费一次性全量重索引标记（v6 标签语义升级）；读后即复位。 */
