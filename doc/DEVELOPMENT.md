@@ -28,7 +28,7 @@
 
 - **发布范围**：`v1.6.9`（`1000811`）至 `d348094` 全部提交以 `v1.6.10`（`versionCode: 1000812`、`buildVersion: "25"`）发布——涵盖大仓库数千篇笔记防冻屏重构（`TaskPool` 单遍扫描、单写事务互斥、差异化 `scanVault`、后台 12ms 时间片异步索引与 `intl.Collator` 缓存）、桌面服务卡片方案 B 与极端审计/实测修复、列表时间方案 A 与窄栏紧凑态、成功同步路径 `mtimeRepairs` 修复、`Documents/` 公共目录 `renameSync -13` 降级与手机端无效入口隐藏、下拉同步胶囊/隐藏目录过滤/Mermaid 跑道形节点/快捷工具栏定制等。
 - **发布前验证**：四模块单测全通过（`markdown` **113/113**、`vault` **44/44**、`default` **101/101**）；`audit-guard` `FAIL=0, WARN=1`；四台模拟器全覆盖冒烟通过（`Mate 90 Pro` 含 2,500 篇大仓库压测与 `4×4` 桌面卡片实测、`MatePad Pro 13`、`Huawei_2in1_Foldable`、`Mate X7`）。GitHub Release 仅附未签名 `onionnote-1.6.10-unsigned.hap`。
-- **白天重验提示（红线 14/17）**：本批次为深夜（`00:00–06:59`）提交并发布，建议白天在真机 `nova 14 Ultra` 复验核心路径、WebDAV `repaired=`/`uri utimes` 日志与手机端 `Documents/` 选择器行为。
+- **真机待补测**：真机 `nova 14 Ultra` 上线后建议补测 WebDAV `repaired=`/`uri utimes` 日志与手机端 `Documents/` 选择器表现。
 
 ## 近期变更（2026-12-26，大仓库数千篇笔记防冻屏与性能优化）
 

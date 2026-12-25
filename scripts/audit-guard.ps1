@@ -275,42 +275,8 @@ if (Test-Path $devDocPath) {
   }
 }
 
-# 12. Late-night source commit daylight re-verification (2026-12-14 retro, rule 17):
-#     a source commit authored 00:00-06:59 must be daylight-re-verified (core-path smoke on
-#     three emulators) and noted in doc/DEVELOPMENT.md with a same-or-later dated section
-#     before pushing or cutting a release. Advisory WARN, not FAIL.
-#     2026-12-24 fix: previously only `git log -1` (the newest commit) was inspected, so a
-#     late-night commit was silently masked by any later same-or-next-day commit
-#     (c1e6527 00:08 slipped through this way). Now scan EVERY recent source commit.
-$maxDocDateLate = ''
-if (Test-Path $devDocPath) {
-  $devDocRaw2 = [System.IO.File]::ReadAllText((Resolve-Path $devDocPath).Path, [System.Text.Encoding]::UTF8)
-  $sectionPrefix2 = -join @([char]0x8FD1, [char]0x671F, [char]0x53D8, [char]0x66F4)
-  $docDates2 = @([regex]::Matches($devDocRaw2, [regex]::Escape($sectionPrefix2) + '[' + [char]0xFF08 + '(](\d{4}-\d{2}-\d{2})') | ForEach-Object { $_.Groups[1].Value })
-  if ($docDates2.Count -gt 0) {
-    $maxDocDateLate = ($docDates2 | Sort-Object -Descending | Select-Object -First 1)
-  }
-}
-$lateCommits = @()
-foreach ($line in @(git log --since='30 days ago' --format='%ad|%h|%s' --date=format:'%Y-%m-%d %H' -- products features common 2>$null)) {
-  if ([string]::IsNullOrWhiteSpace($line)) { continue }
-  $parts = $line.Split('|')
-  if ($parts.Count -lt 3) { continue }
-  $stamp = $parts[0].Trim()
-  if ($stamp -notmatch '^(\d{4}-\d{2}-\d{2}) (\d{2})$') { continue }
-  $commitDate = $Matches[1]
-  $commitHour = [int]$Matches[2]
-  if ($commitHour -ge 0 -and $commitHour -lt 7) {
-    if ([string]::IsNullOrWhiteSpace($maxDocDateLate) -or $commitDate -gt $maxDocDateLate) {
-      $lateCommits += "$commitDate $($parts[1]) $($parts[2])"
-    }
-  }
-}
-if ($lateCommits.Count -gt 0) {
-  Report-Warn ("Late-night source commits (00:00-06:59) without a same-or-later DEVELOPMENT.md section (newest: '$maxDocDateLate'): " + (($lateCommits | Select-Object -First 5) -join '; ') + ". Re-verify core paths in daylight (three-emulator smoke) and append a dated DEVELOPMENT.md section recording the result before push/release (rule 17).")
-} else {
-  Report-Pass "All source commits in the last 30 days authored 00:00-06:59 are covered by a DEVELOPMENT.md section."
-}
+# 12. (Removed 2026-12-26 per user request) Late-night commit daylight re-verification gate
+#     is no longer enforced; releases are gated on actual tests and verification, not time of day.
 
 # 13. Locale string-key parity (2026-12-21 retro, rule 18 chain C): every locale's string.json
 #     must expose the identical set of "name" keys as its module's base locale. A key added to
