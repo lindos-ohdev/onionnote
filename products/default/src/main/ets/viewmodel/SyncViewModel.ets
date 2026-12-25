@@ -461,7 +461,7 @@ export class SyncViewModel {
       }
       if (this.onSyncComplete !== null && (userInitiated || session.status.pendingDownloads > 0 ||
         session.status.pendingTrashed > 0 || session.conflicts.length > 0 ||
-        session.status.bookmarksUpdated)) {
+        session.status.bookmarksUpdated || session.status.mtimesRepaired > 0)) {
         this.onSyncComplete(vault.id);
       }
       const hasChanges: boolean = session.status.pendingUploads > 0 ||

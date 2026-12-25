@@ -1,6 +1,6 @@
 import { describe, it, expect } from '@ohos/hypium';
 import { RemoteEntry, SyncFileFilter, SyncPathGuard, SyncSafetyReason } from '@ohos/domain';
-import { SyncBaseline } from '@ohos/vault';
+import { FsMeta, RepoFs, SyncBaseline } from '@ohos/vault';
 import { SyncDecision, SyncEngine, SyncMtimeHelper, isFatalSyncError } from '@ohos/sync';
 import { MAX_SYNC_FILE_BYTES, STREAM_HARD_CAP_BYTES, SyncOversizedError,
   isDeclaredOverCap, isStreamOverCap } from '@ohos/sync';
@@ -286,6 +286,93 @@ export default function syncEngineTest() {
       expect(SyncMtimeHelper.shouldRepairMtime(1766650120, 1766650000000)).assertTrue();
       expect(SyncMtimeHelper.shouldRepairMtime(1766650000, 1766653600)).assertFalse();
       expect(SyncMtimeHelper.shouldRepairMtime(1766650000, 0)).assertFalse();
+
+      // 极端边界：非有限数、负数、1e9/1e11 精确边界、60s vs 61s、亚秒浮点
+      expect(SyncMtimeHelper.toMtimeMs(Number.NaN)).assertEqual(0);
+      expect(SyncMtimeHelper.toMtimeMs(Number.POSITIVE_INFINITY)).assertEqual(0);
+      expect(SyncMtimeHelper.toMtimeMs(-1766650000)).assertEqual(0);
+      expect(SyncMtimeHelper.toMtimeMs(1000000000)).assertEqual(0);
+      expect(SyncMtimeHelper.toMtimeMs(1000000001)).assertEqual(1000000001000);
+      expect(SyncMtimeHelper.toMtimeMs(100000000000)).assertEqual(100000000000000);
+      expect(SyncMtimeHelper.toMtimeMs(100000000001)).assertEqual(100000000001);
+      expect(SyncMtimeHelper.shouldRepairMtime(1766650060, 1766650000)).assertFalse();
+      expect(SyncMtimeHelper.shouldRepairMtime(1766650061, 1766650000)).assertTrue();
+      expect(SyncMtimeHelper.shouldRepairMtime(1766650060.9, 1766650000.9)).assertFalse();
+      expect(SyncMtimeHelper.shouldRepairMtime(1766650061.9, 1766650000.1)).assertTrue();
+      expect(SyncMtimeHelper.shouldRepairMtime(Number.NaN, 1766650000)).assertFalse();
+      expect(SyncMtimeHelper.shouldRepairMtime(1766650500, Number.POSITIVE_INFINITY)).assertFalse();
+
+      // applyRepairs 仅在磁盘真实 mtime 发生变化时更新内存条目并计入 verifiedEqualEntries
+      const mtimeMap: Map<string, number> = new Map<string, number>();
+      mtimeMap.set('a.md', 1766650500);
+      mtimeMap.set('b.md', 1766650500);
+      const repo: FakeMtimeRepoFs = new FakeMtimeRepoFs(mtimeMap, new Set<string>(['b.md']));
+      const localA: RemoteEntry = makeEntry('a.md', 'h1');
+      localA.mtime = 1766650500;
+      const remoteA: RemoteEntry = makeEntry('a.md', 'h1');
+      remoteA.mtime = 1766650000000;
+      const localB: RemoteEntry = makeEntry('b.md', 'h2');
+      localB.mtime = 1766650500;
+      const remoteB: RemoteEntry = makeEntry('b.md', 'h2');
+      remoteB.mtime = 1766650000000;
+      const missingLocal: RemoteEntry = makeEntry('missing.md', 'h3');
+      missingLocal.mtime = 1766650500;
+      const missingRemote: RemoteEntry = makeEntry('missing.md', 'h3');
+      missingRemote.mtime = 1766650000000;
+      const verified: RemoteEntry[] = [];
+      const finalEntriesRef: RemoteEntry[] = [localA, localB];
+      expect(SyncMtimeHelper.applyRepairs(repo, [], verified)).assertEqual(0);
+      // 含重复项与 stat=null 缺失项：仅计修复成功一次，不重复入 verifiedEqualEntries，且引用同步生效
+      const fixed: number = SyncMtimeHelper.applyRepairs(
+        repo,
+        [[localA, remoteA], [localA, remoteA], [localB, remoteB], [missingLocal, missingRemote]],
+        verified
+      );
+      expect(fixed).assertEqual(1);
+      expect(localA.mtime).assertEqual(1766650000);
+      expect(finalEntriesRef[0].mtime).assertEqual(1766650000);
+      expect(localB.mtime).assertEqual(1766650500);
+      expect(missingLocal.mtime).assertEqual(1766650500);
+      expect(verified.length).assertEqual(1);
+      expect(verified[0].path).assertEqual('a.md');
     });
   });
+}
+
+class FakeMtimeRepoFs extends RepoFs {
+  private readonly mtimes: Map<string, number>;
+  private readonly readonlySet: Set<string>;
+
+  constructor(mtimes: Map<string, number>, readonlySet: Set<string>) {
+    super();
+    this.mtimes = mtimes;
+    this.readonlySet = readonlySet;
+  }
+
+  public exists(rel: string): boolean { return this.mtimes.has(rel); }
+  public readText(_rel: string): string { return ''; }
+  public async writeText(_rel: string, _content: string): Promise<void> {}
+  public async writeBytes(_rel: string, _data: ArrayBuffer): Promise<void> {}
+  public stat(rel: string): FsMeta | null {
+    const m: number | undefined = this.mtimes.get(rel);
+    if (m === undefined) { return null; }
+    const meta: FsMeta = new FsMeta();
+    meta.relPath = rel;
+    meta.mtime = m;
+    return meta;
+  }
+  public list(_rel: string): FsMeta[] { return []; }
+  public listFilesRecursive(_rel: string, _maxDepth: number): string[] { return []; }
+  public mkdir(_rel: string, _recursive: boolean): void {}
+  public remove(_rel: string): void {}
+  public removeDir(_rel: string): void {}
+  public rename(_fromRel: string, _toRel: string): void {}
+  public utimes(rel: string, mtimeMs: number): void {
+    if (this.mtimes.has(rel) && !this.readonlySet.has(rel)) {
+      this.mtimes.set(rel, Math.floor(mtimeMs / 1000));
+    }
+  }
+  public copy(_fromRel: string, _toRel: string): void {}
+  public locate(rel: string): string { return rel; }
+  public rootAvailable(): boolean { return true; }
 }

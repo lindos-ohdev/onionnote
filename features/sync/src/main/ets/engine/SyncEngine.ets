@@ -224,7 +224,7 @@ export class SyncEngine {
         this.status.lastSyncAt = Date.now();
         LOG.info(`sync finished, uploads=${this.status.pendingUploads}, ` +
           `downloads=${this.status.pendingDownloads}, trashed=${this.status.pendingTrashed}, ` +
-          `skippedDel=${this.status.skippedRemoteDeletes}, conflicts=${this.conflicts.length}`);
+          `skippedDel=${this.status.skippedRemoteDeletes}, repaired=${this.status.mtimesRepaired}, conflicts=${this.conflicts.length}`);
       } else {
         // 上传阶段致命失败时 executeConflicts 被整体跳过，预载的冲突
         // 临时文件无人清理；此清理幂等（字段清空后不再重复删除）。
@@ -852,6 +852,7 @@ export class SyncEngine {
     context: common.Context, plan: SyncExecutionPlan,
     progress: SyncExecutionProgress): Promise<void> {
     const repo: RepoFs = SyncEngine.repoOf(vault);
+    this.status.mtimesRepaired = SyncMtimeHelper.applyRepairs(repo, plan.mtimeRepairs, plan.verifiedEqualEntries);
     const conflictRemoteMap: Map<string, RemoteEntry> = new Map<string, RemoteEntry>();
     for (const item of plan.conflicts) {
       conflictRemoteMap.set(item.local.path, item.remote);

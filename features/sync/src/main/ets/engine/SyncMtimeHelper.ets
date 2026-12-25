@@ -21,6 +21,9 @@ const SEC_THRESHOLD: number = 1000000000;
 export class SyncMtimeHelper {
   /** 将远端 mtime（毫秒或秒）归一化为毫秒时间戳；无效值返回 0。 */
   public static toMtimeMs(raw: number): number {
+    if (!Number.isFinite(raw)) {
+      return 0;
+    }
     if (raw > MS_THRESHOLD) {
       return raw;
     }
@@ -36,6 +39,9 @@ export class SyncMtimeHelper {
    * 防止 WebDAV PUT 上传时间把本地旧笔记覆盖成「刚刚」。
    */
   public static shouldRepairMtime(localMtimeSec: number, remoteRawMtime: number): boolean {
+    if (!Number.isFinite(localMtimeSec)) {
+      return false;
+    }
     const remoteMs: number = SyncMtimeHelper.toMtimeMs(remoteRawMtime);
     if (remoteMs <= 0) {
       return false;
