@@ -289,6 +289,19 @@ export default function vaultUtilTest() {
       expect(VaultPath.isMarkdown('image.png')).assertFalse();
     });
 
+    it('detectsHiddenDotPathsAcrossSegments', 0, () => {
+      expect(VaultPath.isHiddenPath('.history/日记__2026-12__2026-12-25.md')).assertTrue();
+      expect(VaultPath.isHiddenPath('.trash/old.md')).assertTrue();
+      expect(VaultPath.isHiddenPath('.obsidian/workspace.json')).assertTrue();
+      expect(VaultPath.isHiddenPath('.onionnote/settings.json')).assertTrue();
+      expect(VaultPath.isHiddenPath('日记/.sub/hidden.md')).assertTrue();
+      expect(VaultPath.isHiddenPath('.DS_Store')).assertTrue();
+      expect(VaultPath.isHiddenPath('./普通笔记.md')).assertFalse();
+      expect(VaultPath.isHiddenPath('日记/2026-12/2026-12-25.md')).assertFalse();
+      expect(VaultPath.isHiddenPath('foo.bar.md')).assertFalse();
+      expect(VaultPath.isHiddenPath('')).assertFalse();
+    });
+
     it('rendersCustomDateAndTimeFormatsSafely', 0, () => {
       // 2026-12-07 09:05:08 Monday
       const now: Date = new Date(2026, 11, 7, 9, 5, 8);

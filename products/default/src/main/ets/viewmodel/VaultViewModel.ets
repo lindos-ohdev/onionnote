@@ -691,9 +691,8 @@ export class VaultViewModel {
       if (!VaultPath.isMarkdown(path)) {
         continue;
       }
-      // 根级 conflicts/ 是同步冲突副本专用目录：不进入笔记索引（与
-      // scanVault 一致），否则冲突副本会作为独立笔记混入列表/搜索。
-      if (path === 'conflicts' || path.startsWith('conflicts/')) {
+      // 隐藏目录（.history/.trash/.obsidian/.onionnote）与根级 conflicts/ 均不进入笔记索引。
+      if (VaultPath.isHiddenPath(path) || path === 'conflicts' || path.startsWith('conflicts/')) {
         continue;
       }
       const row: NoteRow | undefined = known[path];
@@ -721,11 +720,10 @@ export class VaultViewModel {
         }
       }
     }
-    // 清理幽灵行：文件已不存在（外部删除 / 同步删除）但索引仍残留的笔记；
-    // conflicts/ 下的历史误索引行（旧版本增量索引未排除冲突副本）一并清除。
+    // 清理幽灵行与历史版本误索引的隐藏目录 / conflicts/ 残留行。
     for (const note of notes) {
-      if (fileSet[note.path] !== true || note.path === 'conflicts' ||
-        note.path.startsWith('conflicts/')) {
+      if (fileSet[note.path] !== true || VaultPath.isHiddenPath(note.path) ||
+        note.path === 'conflicts' || note.path.startsWith('conflicts/')) {
         await NoteDao.removeByPath(context, vault.id, note.path);
         changed++;
       }

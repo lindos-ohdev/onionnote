@@ -807,9 +807,10 @@ export class VaultManager {
     return relTarget;
   }
 
-  /** 列出仓库内全部文件的相对路径（附件解析用）。 */
+  /** 列出仓库内全部可见文件的相对路径（排除 .history/.trash/.obsidian/.onionnote 等隐藏路径）。 */
   public async listVaultFiles(vault: VaultInfo): Promise<string[]> {
-    return this.repo(vault).listFilesRecursive('', 64);
+    return this.repo(vault).listFilesRecursive('', 64)
+      .filter((path: string): boolean => !VaultPath.isHiddenPath(path));
   }
 
   /** 读取文件的修改时间与大小（检测外部改动）。 */
@@ -837,6 +838,9 @@ export class VaultManager {
     const allFiles: string[] = repo.listFilesRecursive(effectiveFolder, 64);
     const templates: string[] = [];
     for (const path of allFiles) {
+      if (VaultPath.isHiddenPath(path)) {
+        continue;
+      }
       if (VaultPath.isMarkdown(path)) {
         templates.push(path);
       }
@@ -1009,9 +1013,10 @@ export class VaultManager {
       if (!VaultPath.isMarkdown(relative)) {
         continue;
       }
-      // 根级 conflicts/ 是同步冲突副本专用目录：不进入笔记索引，
-      // 避免冲突副本作为独立笔记混入列表/搜索/统计。
-      if (relative === 'conflicts' || relative.startsWith('conflicts/')) {
+      // 隐藏目录（.history/.trash/.obsidian/.onionnote）与根级 conflicts/ 均不进入笔记索引，
+      // 避免快照、回收站或冲突副本作为独立笔记混入列表/搜索/统计。
+      if (VaultPath.isHiddenPath(relative) || relative === 'conflicts' ||
+        relative.startsWith('conflicts/')) {
         continue;
       }
       try {

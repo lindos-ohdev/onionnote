@@ -143,6 +143,21 @@ export class VaultPath {
     return ext === 'md' || ext === 'markdown';
   }
 
+  /** 是否包含以 '.' 开头的隐藏目录或文件（如 .history/、.trash/、.obsidian/、.onionnote/）。 */
+  public static isHiddenPath(relative: string): boolean {
+    const normalized: string = VaultPath.normalize(relative);
+    if (normalized.length === 0) {
+      return false;
+    }
+    const segments: string[] = normalized.split('/');
+    for (const seg of segments) {
+      if (seg.length > 0 && seg.startsWith('.')) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /** 清理仓库名中的非法字符。 */
   public static sanitizeName(name: string): string {
     const cleaned: string = name.replace(/[\\/:*?"<>|\s]+/g, '_').trim();
