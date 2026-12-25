@@ -433,7 +433,7 @@ export class VaultViewModel {
   }
 
   /** 加载指定仓库的新建笔记与新建日记默认位置设置（异步返回前校验当前仓库未切换）。 */
-  private async loadNewNoteSettings(vault: VaultInfo): Promise<void> {
+  public async loadNewNoteSettings(vault: VaultInfo): Promise<void> {
     const targetVaultId: number = vault.id;
     const context: common.Context | null = this.context;
     if (context === null || targetVaultId < 0) {
@@ -551,7 +551,7 @@ export class VaultViewModel {
     }
   }
 
-  private async loadPreferences(context: common.Context): Promise<void> {
+  public async loadPreferences(context: common.Context): Promise<void> {
     try {
       const store: preferences.Preferences = await preferences.getPreferences(context,
         PREFERENCE_STORE);

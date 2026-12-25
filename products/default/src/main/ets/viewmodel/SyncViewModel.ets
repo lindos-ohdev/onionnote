@@ -7,6 +7,7 @@ import { Logger, SecretStore } from '@ohos/common';
 import { DiffLine, FileHistory, RepoFs, RepoFsFactory, SyncStateDao } from '@ohos/vault';
 import { SyncEngine } from '@ohos/sync';
 import { SyncHandoffHelper, SyncHandoffHint } from './SyncHandoffHelper';
+import { AppSettingsBackup } from './AppSettingsBackup';
 
 const LOG: Logger = new Logger('OnionNoteSyncVM');
 
@@ -105,6 +106,7 @@ export class SyncViewModel {
 
   /** 同步完成后回调（携带所属仓库 ID，界面层须校验是否仍为当前仓库）。 */
   public onSyncComplete: ((vaultId: number) => void) | null = null;
+  public onSettingsRestored: ((vaultId: number) => void) | null = null;
   /** 同步成功轻提示回调（仅在开关开启且手动同步或发生文件变更时触发）。 */
   public onSyncSuccessNotice: ((vaultId: number, message: string) => void) | null = null;
   /** 同步触发安全闸门暂停时回调（携带所属仓库 ID）。 */
@@ -450,6 +452,13 @@ export class SyncViewModel {
           `${Math.round(SyncViewModel.AUTH_FAIL_COOLDOWN_MS / 1000)}s`);
       }
       this.syncUiFromSession(vault.id);
+      if (this.context !== null && session.status.state === SyncState.SUCCESS) {
+        const ctx: common.Context = this.context;
+        const vid: number = vault.id;
+        AppSettingsBackup.sync(ctx, vault, config).then((restored: boolean): void => {
+          if (restored && this.onSettingsRestored !== null) { this.onSettingsRestored(vid); }
+        }).catch((): void => {});
+      }
       if (this.onSyncComplete !== null && (session.status.pendingDownloads > 0 ||
         session.status.pendingTrashed > 0 || session.conflicts.length > 0 ||
         session.status.bookmarksUpdated)) {
