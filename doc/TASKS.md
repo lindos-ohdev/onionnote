@@ -19,6 +19,11 @@
 
 ## 进行中
 
+### [2026-12-26] 发布 v1.6.11 小版本
+- 状态：已完成
+- 目标：发布 `v1.6.11`（`versionCode: 1000813`、`buildVersion: "26"`），包含云端 WebDAV 拉取真实 `mtime` 修复与全仓 `sha256` 大小写/时间戳边界统一。
+- 范围：`AppScope/app.json5`、`README.md`、`doc/DEVELOPMENT.md`、`doc/TASKS.md`、Release 产物。
+
 ### [2026-12-26] 发布 v1.6.10 小版本
 - 状态：已完成
 - 目标：完成 `v1.6.10`（`versionCode: 1000812`、`buildVersion: "25"`）版本号更新、release 未签名 `.hap` / `.app` 构建与校验、推送 `main` 与 `v1.6.10` tag，并创建 GitHub Release 上传 `onionnote-1.6.10-unsigned.hap`。

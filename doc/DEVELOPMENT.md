@@ -24,6 +24,11 @@
   - **复测与单测验证**：重装 `Mate 90 Pro` 后实测通过——`今日待办 1`（与可见行一致）且长词占满行宽显示 `#task ExtremeLongCardTaskTitle_...`、`01:09` 完整无裁切；勾选后删除线正常、角标实时变为 `0`、徽章更新为 `01:14`；切回 `全库待办 4` 未完成排前且全为 `昨天`、纵向滑动可见已完成区且无重叠；点击正文正常跳回 `2026-12-25` 笔记，`hilog` 零异常。`default` 单测 **101/101** 通过、`devecocli build` 成功、`audit-guard` `FAIL=0`。
 - **桌面服务卡片右侧标签改为方案 B（2026-12-26）**：[BlockDao.ets](features/vault/src/main/ets/db/BlockDao.ets) 在 `FormTaskItem` 与 `findUncompletedTasks` 透传 `n.mtime`；[FormRefreshService.ets](products/default/src/main/ets/form/FormRefreshService.ets) 复用 [NoteTimeFormatter.ets](products/default/src/main/ets/viewmodel/NoteTimeFormatter.ets) 单一事实源生成 `HH:mm` / `昨天` / `MM-DD` / `YYYY-MM-DD`，彻底消除原 `shortSourceLabel` 按 6 字符硬截断把 `2026-12-25` 切成 `2026-1…` 的问题；排序保持 `ORDER BY n.mtime DESC, b.ordinal ASC`；移除已无引用的 `FormTaskHelper.shortSourceLabel`。
 
+## 近期变更（2026-12-26，v1.6.11 小版本发布）
+
+- **发布范围**：`v1.6.10` 后至 `2f95d7c`（含规则调整为「极端条件测试必做」与云端拉取真实 `mtime` 修复 + 全仓 `sha256` 大小写与时间戳边界统一），版本号升至 `1.6.11`（`versionCode: 1000813`、`buildVersion: "26"`）。
+- **发布前验证**：`markdown` **113/113**、`vault` **44/44**、`default` **104/104**、`audit-guard` `FAIL=0, WARN=1`、`Mate 90 Pro` 三场景 WebDAV 极端实测 + 二轮零重复拉取验证 + `Huawei_2in1_Foldable` 冒烟通过。GitHub Release 仅附未签名 `onionnote-1.6.11-unsigned.hap`。
+
 ## 近期变更（2026-12-26，修复云端 WebDAV 拉回笔记丢失真实修改时间）
 
 - **问题根因**：从云端 WebDAV 拉回笔记后列表右下角显示最后同步时间，排查发现 4 处根因：
