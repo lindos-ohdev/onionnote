@@ -2071,6 +2071,30 @@
     {
       "name": "settings_card_show_completed_desc",
       "value": "Display completed items with checkmark and strikethrough on desktop cards; off hides them"
+    },
+    {
+      "name": "settings_quick_task_heading",
+      "value": "Target heading"
+    },
+    {
+      "name": "settings_quick_task_heading_hint",
+      "value": "Supports single heading or parent/child path (e.g. 待办事项/今日新增); missing headings are created automatically"
+    },
+    {
+      "name": "settings_quick_task_heading_placeholder",
+      "value": "e.g. 待办事项 or 待办事项/今日新增"
+    },
+    {
+      "name": "settings_quick_task_heading_saved",
+      "value": "Target heading saved"
+    },
+    {
+      "name": "settings_quick_task_order_end",
+      "value": "Append to end"
+    },
+    {
+      "name": "settings_quick_task_order_top",
+      "value": "Insert at top"
     }
   ]
 }

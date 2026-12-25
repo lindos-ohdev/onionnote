@@ -37,7 +37,11 @@ export async function appendQuickTaskToToday(
     }
   }
   const taskTag: string = await FormQuickTaskPrefs.loadTag(context);
-  const nextContent: string | null = FormTaskHelper.appendTaskToDailyNote(existing, clean, todayKey, taskTag);
+  const headingPath: string = await FormQuickTaskPrefs.loadHeading(context);
+  const insertTop: boolean = await FormQuickTaskPrefs.loadInsertTop(context);
+  const nextContent: string | null = FormTaskHelper.appendTaskToDailyNote(
+    existing, clean, todayKey, taskTag, headingPath, insertTop
+  );
   if (nextContent === null) {
     return false;
   }

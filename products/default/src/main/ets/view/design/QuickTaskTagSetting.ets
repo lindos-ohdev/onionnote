@@ -11,6 +11,8 @@ import { FormRefreshService } from '../../form/FormRefreshService';
 export struct QuickTaskTagSetting {
   @Local tagInput: string = FormQuickTaskPrefs.DEFAULT_TAG;
   @Local savedTag: string = FormQuickTaskPrefs.DEFAULT_TAG;
+  @Local headingInput: string = FormQuickTaskPrefs.DEFAULT_HEADING;
+  @Local insertTop: boolean = false;
   @Local showCompleted: boolean = false;
 
   aboutToAppear(): void {
@@ -22,9 +24,38 @@ export struct QuickTaskTagSetting {
       this.savedTag = tag;
       this.tagInput = tag;
     });
+    FormQuickTaskPrefs.loadHeading(ctx).then((heading: string): void => {
+      this.headingInput = heading;
+    });
+    FormQuickTaskPrefs.loadInsertTop(ctx).then((top: boolean): void => {
+      this.insertTop = top;
+    });
     FormQuickTaskPrefs.loadShowCompleted(ctx).then((show: boolean): void => {
       this.showCompleted = show;
     });
+  }
+
+  private saveHeading(raw: string): void {
+    const ctx: common.UIAbilityContext | undefined = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    if (ctx === undefined) {
+      return;
+    }
+    FormQuickTaskPrefs.saveHeading(ctx, raw).then((clean: string): void => {
+      this.headingInput = clean;
+      try {
+        promptAction.showToast({ message: $r('app.string.settings_quick_task_heading_saved') });
+      } catch (_err) {
+      }
+    });
+  }
+
+  private setInsertTop(top: boolean): void {
+    const ctx: common.UIAbilityContext | undefined = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    if (ctx === undefined) {
+      return;
+    }
+    this.insertTop = top;
+    FormQuickTaskPrefs.saveInsertTop(ctx, top);
   }
 
   private toggleShowCompleted(isOn: boolean): void {
@@ -124,6 +155,83 @@ export struct QuickTaskTagSetting {
             ? $r('app.color.design_accent_weak') : $r('app.color.design_elevated'))
           .onClick(() => {
             this.saveTag('');
+          })
+      }
+      .width('100%')
+
+      Divider()
+        .color($r('app.color.design_stroke'))
+        .margin({ top: 6, bottom: 2 })
+
+      Text($r('app.string.settings_quick_task_heading'))
+        .fontSize(15)
+        .fontWeight(FontWeight.Medium)
+        .fontColor($r('app.color.design_text_primary'))
+        .width('100%')
+
+      Text($r('app.string.settings_quick_task_heading_hint'))
+        .fontSize(12)
+        .fontColor($r('app.color.design_text_secondary'))
+        .width('100%')
+
+      Row({ space: 8 }) {
+        TextInput({
+          placeholder: $r('app.string.settings_quick_task_heading_placeholder'),
+          text: this.headingInput
+        })
+          .layoutWeight(1)
+          .height(36)
+          .fontSize(13)
+          .padding({ left: 12, right: 12 })
+          .borderRadius(12)
+          .backgroundColor($r('app.color.design_elevated'))
+          .fontColor($r('app.color.design_text_primary'))
+          .placeholderColor($r('app.color.design_text_secondary'))
+          .caretColor($r('app.color.design_accent'))
+          .onChange((val: string): void => {
+            this.headingInput = val;
+          })
+          .onSubmit(() => {
+            this.saveHeading(this.headingInput);
+          })
+
+        Text($r('app.string.props_save'))
+          .fontSize(12)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.design_on_accent'))
+          .padding({ left: 14, right: 14, top: 9, bottom: 9 })
+          .borderRadius(12)
+          .backgroundColor($r('app.color.design_accent'))
+          .flexShrink(0)
+          .onClick(() => {
+            this.saveHeading(this.headingInput);
+          })
+      }
+      .width('100%')
+
+      Row({ space: 6 }) {
+        Text($r('app.string.settings_quick_task_order_end'))
+          .fontSize(11)
+          .fontColor(!this.insertTop
+            ? $r('app.color.design_accent') : $r('app.color.design_text_secondary'))
+          .padding({ left: 9, right: 9, top: 4, bottom: 4 })
+          .borderRadius(10)
+          .backgroundColor(!this.insertTop
+            ? $r('app.color.design_accent_weak') : $r('app.color.design_elevated'))
+          .onClick(() => {
+            this.setInsertTop(false);
+          })
+
+        Text($r('app.string.settings_quick_task_order_top'))
+          .fontSize(11)
+          .fontColor(this.insertTop
+            ? $r('app.color.design_accent') : $r('app.color.design_text_secondary'))
+          .padding({ left: 9, right: 9, top: 4, bottom: 4 })
+          .borderRadius(10)
+          .backgroundColor(this.insertTop
+            ? $r('app.color.design_accent_weak') : $r('app.color.design_elevated'))
+          .onClick(() => {
+            this.setInsertTop(true);
           })
       }
       .width('100%')

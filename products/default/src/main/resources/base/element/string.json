@@ -2071,6 +2071,30 @@
     {
       "name": "settings_card_show_completed_desc",
       "value": "开启后在桌面卡片显示已完成项（带勾选标记和删除线），关闭则仅显示未完成项"
+    },
+    {
+      "name": "settings_quick_task_heading",
+      "value": "待办插入标题"
+    },
+    {
+      "name": "settings_quick_task_heading_hint",
+      "value": "支持单级标题或「父标题/子标题」路径（如 待办事项/今日新增），缺失时自动补建"
+    },
+    {
+      "name": "settings_quick_task_heading_placeholder",
+      "value": "例如：待办事项 或 待办事项/今日新增"
+    },
+    {
+      "name": "settings_quick_task_heading_saved",
+      "value": "待办插入标题已保存"
+    },
+    {
+      "name": "settings_quick_task_order_end",
+      "value": "追加到末尾"
+    },
+    {
+      "name": "settings_quick_task_order_top",
+      "value": "插在最前面"
     }
   ]
 }

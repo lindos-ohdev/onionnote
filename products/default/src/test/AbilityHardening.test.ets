@@ -9,6 +9,7 @@ import { DrawerGestureHelper } from '../main/ets/viewmodel/DrawerGestureHelper';
 import { SyncHandoffHelper, SyncHandoffHint } from '../main/ets/viewmodel/SyncHandoffHelper';
 import { SyncViewModel } from '../main/ets/viewmodel/SyncViewModel';
 import { FormTaskHelper, FormTaskToggleEvent } from '../main/ets/form/FormTaskHelper';
+import { FormTaskLocator } from '../main/ets/form/FormTaskLocator';
 import { ImmersiveWindow } from '../main/ets/defaultability/ImmersiveWindow';
 
 export default function abilityHardeningTest() {
@@ -312,6 +313,41 @@ export default function abilityHardeningTest() {
         '2026-12-25',
         '#task'
       )).assertEqual('# 2026-12-25\n\n##待办事项\n- [ ] #task A\n- [ ] #task B\n');
+      // 多级标题路径（待办事项/今日新增）与插入顺序（顶部 vs 末尾）
+      expect(FormTaskHelper.appendTaskToDailyNote(
+        '# 2026-12-25\n\n## 待办事项\n\n### 今日新增\n- [ ] #task 旧任务\n\n### 延期\n- [ ] #task 延期任务\n',
+        '新任务',
+        '2026-12-25',
+        '#task',
+        '待办事项/今日新增',
+        false
+      )).assertEqual('# 2026-12-25\n\n## 待办事项\n\n### 今日新增\n- [ ] #task 旧任务\n- [ ] #task 新任务\n\n### 延期\n- [ ] #task 延期任务\n');
+      expect(FormTaskHelper.appendTaskToDailyNote(
+        '# 2026-12-25\n\n## 待办事项\n\n### 今日新增\n- [ ] #task 旧任务\n',
+        '顶置任务',
+        '2026-12-25',
+        '#task',
+        '待办事项/今日新增',
+        true
+      )).assertEqual('# 2026-12-25\n\n## 待办事项\n\n### 今日新增\n- [ ] #task 顶置任务\n- [ ] #task 旧任务\n');
+      // 父标题存在但子标题缺失时，自动在父标题段内新建 ### 今日新增
+      expect(FormTaskHelper.appendTaskToDailyNote(
+        '# 2026-12-25\n\n## 待办事项\n- [ ] #task 旧任务\n\n## 随笔\n正文\n',
+        '首条新增',
+        '2026-12-25',
+        '#task',
+        '待办事项/今日新增',
+        false
+      )).assertEqual('# 2026-12-25\n\n## 待办事项\n- [ ] #task 旧任务\n\n### 今日新增\n- [ ] #task 首条新增\n\n## 随笔\n正文\n');
+      // 完整缺失时文末补建 ## 待办事项 + ### 今日新增
+      expect(FormTaskHelper.appendTaskToDailyNote(
+        '# 2026-12-25\n\n正文',
+        '首条',
+        '2026-12-25',
+        '#task',
+        '待办事项/今日新增',
+        false
+      )).assertEqual('# 2026-12-25\n\n正文\n\n## 待办事项\n\n### 今日新增\n\n- [ ] #task 首条\n');
       // 文本已含 #task 时不重复追加
       expect(FormTaskHelper.appendTaskToDailyNote(
         '# 2026-12-25\n\n## 待办事项\n',
@@ -325,6 +361,10 @@ export default function abilityHardeningTest() {
       const checkedOut: string | null = FormTaskHelper.applyFormTaskToggleAny('- [ ] 喝水\n', '- [ ] 喝水');
       expect(checkedOut !== null && checkedOut.startsWith('- [x] 喝水')).assertTrue();
       expect(FormTaskHelper.applyFormTaskToggleAny('- [x] 喝水\n', '- [x] 喝水')).assertEqual('- [ ] 喝水\n');
+
+      // 待办定位编码与块查找
+      expect(FormTaskLocator.encode('买牛奶')).assertEqual(`${FormTaskLocator.PREFIX}买牛奶`);
+      expect(FormTaskLocator.encode('   ')).assertEqual('');
 
       // 尺寸规范化
       expect(FormTaskHelper.normalizeDimension(1)).assertEqual(FormTaskHelper.DIM_1X2);

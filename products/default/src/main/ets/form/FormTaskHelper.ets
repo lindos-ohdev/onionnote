@@ -168,12 +168,85 @@ export class FormTaskHelper {
     return token.startsWith('#') ? token : `#${token}`;
   }
 
-  /** 将快捷待办插入今日日记的「待办事项」标题下（缺失时自动创建 `## 待办事项`），可选追加标签（如 `#task`）。 */
+  /** 规范化待办插入标题路径（如 `待办事项/今日新增` → `['待办事项', '今日新增']`；空则默认 `['待办事项']`）。 */
+  public static parseHeadingPath(raw: string): string[] {
+    const parts: string[] = raw.split('/')
+      .map((s: string): string => s.trim())
+      .filter((s: string): boolean => s.length > 0);
+    return parts.length > 0 ? parts : ['待办事项'];
+  }
+
+  private static findHeadingInRange(
+    lines: string[],
+    startIdx: number,
+    endIdx: number,
+    keyword: string,
+    minLevel: number
+  ): number {
+    let inFence: boolean = false;
+    for (let i: number = startIdx; i < endIdx; i++) {
+      const cleaned: string = lines[i].replace(/^\uFEFF/, '');
+      if (/^\s*```/.test(cleaned)) {
+        inFence = !inFence;
+        continue;
+      }
+      if (inFence) {
+        continue;
+      }
+      const m: RegExpMatchArray | null = cleaned.match(/^\s*(#{1,6})\s*(.*)$/);
+      if (m === null || m[1].length < minLevel) {
+        continue;
+      }
+      if (m[2].trim().indexOf(keyword) >= 0) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  private static headingLevelOf(line: string): number {
+    const m: RegExpMatchArray | null = line.replace(/^\uFEFF/, '').match(/^\s*(#{1,6})\s*/);
+    return m !== null ? m[1].length : 2;
+  }
+
+  private static findSectionEnd(lines: string[], headingIdx: number, headingLevel: number): number {
+    let inFence: boolean = false;
+    for (let i: number = headingIdx + 1; i < lines.length; i++) {
+      if (/^\s*```/.test(lines[i])) {
+        inFence = !inFence;
+        continue;
+      }
+      if (inFence) {
+        continue;
+      }
+      const m: RegExpMatchArray | null = lines[i].match(/^\s*(#{1,6})\s+/);
+      if (m !== null && m[1].length <= headingLevel) {
+        return i;
+      }
+    }
+    return lines.length;
+  }
+
+  private static makeHashes(level: number): string {
+    const clamped: number = Math.max(1, Math.min(6, level));
+    let s: string = '';
+    for (let i: number = 0; i < clamped; i++) {
+      s += '#';
+    }
+    return s;
+  }
+
+  /**
+   * 将快捷待办插入今日日记的指定标题路径下（默认 `待办事项`，支持多级如 `待办事项/今日新增`）。
+   * 缺失任意层级标题时自动补建；insertTop=true 时插在标题紧下方，false 时追加到段末。
+   */
   public static appendTaskToDailyNote(
     existingContent: string,
     taskText: string,
     todayKey: string,
-    taskTag: string = ''
+    taskTag: string = '',
+    headingPathRaw: string = '待办事项',
+    insertTop: boolean = false
   ): string | null {
     const clean: string = taskText.replace(/\r?\n/g, ' ').trim();
     if (clean.length === 0) {
@@ -184,71 +257,91 @@ export class FormTaskHelper {
       && new RegExp(`(^|\\s)${tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`).test(clean);
     const finalText: string = tag.length > 0 && !hasTag ? `${tag} ${clean}` : clean;
     const line: string = `- [ ] ${finalText}`;
+    const segments: string[] = FormTaskHelper.parseHeadingPath(headingPathRaw);
+
     if (existingContent.trim().length === 0) {
-      return `# ${todayKey}\n\n## 待办事项\n\n${line}\n`;
+      const blocks: string[] = [`# ${todayKey}`];
+      for (let i: number = 0; i < segments.length; i++) {
+        blocks.push(`${FormTaskHelper.makeHashes(2 + i)} ${segments[i]}`);
+      }
+      blocks.push(line);
+      return `${blocks.join('\n\n')}\n`;
     }
+
     const useCrlf: boolean = existingContent.indexOf('\r\n') >= 0;
     const eol: string = useCrlf ? '\r\n' : '\n';
     const lines: string[] = existingContent.replace(/\r\n/g, '\n').split('\n');
 
-    // 查找「待办事项」标题行（兼容 #..###### 任意级别、缺失空格、前后 emoji/标点/括号说明，跳过代码块）
-    let headingIdx: number = -1;
-    let headingLevel: number = 2;
-    let inFence: boolean = false;
-    for (let i: number = 0; i < lines.length; i++) {
-      const cleaned: string = lines[i].replace(/^\uFEFF/, '');
-      if (/^\s*```/.test(cleaned)) {
-        inFence = !inFence;
-        continue;
-      }
-      if (inFence) {
-        continue;
-      }
-      const m: RegExpMatchArray | null = cleaned.match(/^\s*(#{1,6})\s*(.*)$/);
-      if (m === null) {
-        continue;
-      }
-      const title: string = m[2].trim();
-      if (title.indexOf('待办事项') >= 0) {
-        headingIdx = i;
-        headingLevel = m[1].length;
+    let rangeStart: number = 0;
+    let rangeEnd: number = lines.length;
+    let parentHeadingIdx: number = -1;
+    let parentLevel: number = 1;
+    let matchedCount: number = 0;
+
+    for (let s: number = 0; s < segments.length; s++) {
+      const minLvl: number = s === 0 ? 1 : parentLevel + 1;
+      const found: number = FormTaskHelper.findHeadingInRange(lines, rangeStart, rangeEnd, segments[s], minLvl);
+      if (found < 0) {
         break;
       }
+      parentHeadingIdx = found;
+      parentLevel = FormTaskHelper.headingLevelOf(lines[found]);
+      rangeStart = found + 1;
+      rangeEnd = FormTaskHelper.findSectionEnd(lines, found, parentLevel);
+      matchedCount++;
     }
 
-    if (headingIdx >= 0) {
-      // 插入到该标题段末尾（下一个同级/更高级标题之前）的最后一条非空行之后
-      let sectionEnd: number = lines.length;
-      let secInFence: boolean = false;
-      for (let i: number = headingIdx + 1; i < lines.length; i++) {
-        if (/^\s*```/.test(lines[i])) {
-          secInFence = !secInFence;
-          continue;
+    // 全部路径已命中：按 insertTop 决定插入到标题紧下方还是段末
+    if (matchedCount === segments.length && parentHeadingIdx >= 0) {
+      if (insertTop) {
+        let insertAt: number = parentHeadingIdx + 1;
+        while (insertAt < rangeEnd && lines[insertAt].trim().length === 0) {
+          insertAt++;
         }
-        if (secInFence) {
-          continue;
+        lines.splice(insertAt, 0, line);
+      } else {
+        let insertAfter: number = parentHeadingIdx;
+        for (let i: number = rangeEnd - 1; i > parentHeadingIdx; i--) {
+          if (lines[i].trim().length > 0) {
+            insertAfter = i;
+            break;
+          }
         }
-        const nextHeading: RegExpMatchArray | null = lines[i].match(/^\s*(#{1,6})\s+/);
-        if (nextHeading !== null && nextHeading[1].length <= headingLevel) {
-          sectionEnd = i;
-          break;
-        }
+        lines.splice(insertAfter + 1, 0, line);
       }
-      let insertAfter: number = headingIdx;
-      for (let i: number = sectionEnd - 1; i > headingIdx; i--) {
+      return lines.join(eol);
+    }
+
+    // 部分命中：在已命中的父标题段内补建缺失的子标题并写入
+    if (matchedCount > 0 && parentHeadingIdx >= 0) {
+      const missing: string[] = [];
+      let baseLevel: number = parentLevel + 1;
+      for (let s: number = matchedCount; s < segments.length; s++) {
+        missing.push(`${FormTaskHelper.makeHashes(baseLevel)} ${segments[s]}`);
+        baseLevel++;
+      }
+      missing.push(line);
+      let insertAfter: number = parentHeadingIdx;
+      for (let i: number = rangeEnd - 1; i > parentHeadingIdx; i--) {
         if (lines[i].trim().length > 0) {
           insertAfter = i;
           break;
         }
       }
-      lines.splice(insertAfter + 1, 0, line);
+      const insertLines: string[] = insertAfter > parentHeadingIdx ? [''].concat(missing) : missing;
+      lines.splice(insertAfter + 1, 0, ...insertLines);
       return lines.join(eol);
     }
 
-    // 未找到「待办事项」标题：在文末新建 `## 待办事项` 并追加待办
+    // 完全未命中：在文末按完整层级路径新建标题并写入
     const trimmedEnd: string = existingContent.replace(/\r\n/g, '\n').replace(/\s+$/, '');
     const body: string = trimmedEnd.split('\n').join(eol);
-    return `${body}${eol}${eol}## 待办事项${eol}${eol}${line}${eol}`;
+    const tailParts: string[] = [];
+    for (let i: number = 0; i < segments.length; i++) {
+      tailParts.push(`${FormTaskHelper.makeHashes(2 + i)} ${segments[i]}`);
+    }
+    tailParts.push(line);
+    return `${body}${eol}${eol}${tailParts.join(`${eol}${eol}`)}${eol}`;
   }
 
   /** 将 HarmonyOS FormDimension 枚举值（1..4）或字符串规范化为尺寸编码。 */
