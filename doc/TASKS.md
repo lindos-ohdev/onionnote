@@ -20,7 +20,7 @@
 ## 进行中
 
 ### [2026-12-24] 发布 v1.6.9 小版本
-- 状态：进行中
+- 状态：已完成
 - 目标：将 v1.6.8 之后 18 个提交作为 v1.6.9 发布（GitHub Release 仅未签名 hap + AGC 发布签名 app），并完成发布前回归。
 - 范围：`AppScope/app.json5`、`README.md`、`doc/DEVELOPMENT.md`、Release 产物；**不做**：功能改动、签名材料入库。
 - 方案要点：版本 `1.6.9` / `1000811` / build 24；Release 提交只动版本与文档（红线 14）；`devecocli build --build-mode release --assemble-type assembleApp` → `hap-sign-tool sign-app` 重签 → `verify-app`/`verify-profile` → GitHub REST API 建 Release 并只上传 `onionnote-1.6.9-unsigned.hap`。
@@ -28,10 +28,10 @@
   - [x] 发布前回归：audit-guard、四模块单测 248/248、debug build、模拟器冒烟
   - [x] 版本号与 README/DEVELOPMENT 更新
   - [x] release 构建、签名校验、未签名 hap 导出到 `dist/`
-  - [ ] 提交 Release commit + 打 tag `v1.6.9` + 推送
-  - [ ] 创建 GitHub Release 并上传未签名 hap
-- 风险与回滚：Release 签名材料在仓库外，泄漏风险须复查产物条目；回滚点 = 删除 tag/Release 并还原版本号提交。
-- 最新进度：2026-12-24 构建与签名完成，待提交/打 tag/发 Release。
+  - [x] 提交 Release commit（`7ca683a`）+ 打 tag `v1.6.9` + 推送
+  - [x] 创建 GitHub Release 并上传未签名 `onionnote-1.6.9-unsigned.hap`（`2,437,638` 字节）
+- 风险与回滚：Release 签名材料在仓库外，产物已校验无敏感条目；回滚点 = 删除 tag/Release 并还原版本号提交。
+- 最新进度：2026-12-25 已完成。`v1.6.9` GitHub Release 已附未签名 `.hap`；`onionnote-1.6.9-release-signed.app` 已用新 Release Profile（`oninonnoterelease20261224Release.p7b`，含 `READ_WRITE_DOCUMENTS_DIRECTORY` 与 `FILE_ACCESS_PERSIST` 双 ACL）重签并校验通过（`1,179,922` 字节），待手动上传 AGC。
 
 ### [2026-12-24] Issue #12 跟进：加强同步网络类失败的原因提示
 - 状态：已完成
