@@ -2095,6 +2095,86 @@
     {
       "name": "settings_quick_task_order_top",
       "value": "Insert at top"
+    },
+    {
+      "name": "toolbar_a11y_codeblock",
+      "value": "Code block"
+    },
+    {
+      "name": "toolbar_a11y_more",
+      "value": "More actions"
+    },
+    {
+      "name": "settings_toolbar_title",
+      "value": "Quick toolbar"
+    },
+    {
+      "name": "settings_toolbar_subtitle",
+      "value": "Reorder, hide, or move to menu"
+    },
+    {
+      "name": "settings_toolbar_sort_freq",
+      "value": "Sort by usage"
+    },
+    {
+      "name": "settings_toolbar_reset",
+      "value": "Reset"
+    },
+    {
+      "name": "settings_toolbar_in_more",
+      "value": "Menu"
+    },
+    {
+      "name": "settings_toolbar_in_main",
+      "value": "Bar"
+    },
+    {
+      "name": "settings_toolbar_hint",
+      "value": "Frequency sorting only applies when you tap it, so buttons never jump while typing. Undo/Redo stay pinned."
+    },
+    {
+      "name": "sync_pull_refreshing",
+      "value": "Syncing…"
+    },
+    {
+      "name": "sync_pull_drag",
+      "value": "Pull to sync"
+    },
+    {
+      "name": "sync_pull_release",
+      "value": "Release to sync"
+    },
+    {
+      "name": "sync_pull_done",
+      "value": "Synced"
+    },
+    {
+      "name": "sync_pull_last_just",
+      "value": "Last sync just now"
+    },
+    {
+      "name": "sync_pull_last_min",
+      "value": "Last sync %sm ago"
+    },
+    {
+      "name": "sync_pull_last_hour",
+      "value": "Last sync %sh ago"
+    },
+    {
+      "name": "sync_pull_last_day",
+      "value": "Last sync %sd ago"
+    },
+    {
+      "name": "sync_pull_unconfigured",
+      "value": "WebDAV not configured"
+    },
+    {
+      "name": "sync_pull_not_configured",
+      "value": "WebDAV not configured. Enable it in Sync Settings."
+    },
+    {
+      "name": "sync_pull_error_hint",
+      "value": "Sync failed. Check Sync Settings or network."
     }
   ]
 }

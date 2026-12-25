@@ -2095,6 +2095,86 @@
     {
       "name": "settings_quick_task_order_top",
       "value": "插在最前面"
+    },
+    {
+      "name": "toolbar_a11y_codeblock",
+      "value": "代码块"
+    },
+    {
+      "name": "toolbar_a11y_more",
+      "value": "更多插入项"
+    },
+    {
+      "name": "settings_toolbar_title",
+      "value": "快捷工具栏"
+    },
+    {
+      "name": "settings_toolbar_subtitle",
+      "value": "自定义顺序、显隐与更多菜单"
+    },
+    {
+      "name": "settings_toolbar_sort_freq",
+      "value": "按使用频率重排"
+    },
+    {
+      "name": "settings_toolbar_reset",
+      "value": "恢复默认"
+    },
+    {
+      "name": "settings_toolbar_in_more",
+      "value": "菜单"
+    },
+    {
+      "name": "settings_toolbar_in_main",
+      "value": "主栏"
+    },
+    {
+      "name": "settings_toolbar_hint",
+      "value": "频率统计仅在手动点击重排时生效，编辑时按钮不会突然跳位。撤销/重做固定在右侧。"
+    },
+    {
+      "name": "sync_pull_refreshing",
+      "value": "正在同步…"
+    },
+    {
+      "name": "sync_pull_drag",
+      "value": "下拉同步"
+    },
+    {
+      "name": "sync_pull_release",
+      "value": "松开立即同步"
+    },
+    {
+      "name": "sync_pull_done",
+      "value": "已同步"
+    },
+    {
+      "name": "sync_pull_last_just",
+      "value": "上次同步 刚刚"
+    },
+    {
+      "name": "sync_pull_last_min",
+      "value": "上次同步 %s 分钟前"
+    },
+    {
+      "name": "sync_pull_last_hour",
+      "value": "上次同步 %s 小时前"
+    },
+    {
+      "name": "sync_pull_last_day",
+      "value": "上次同步 %s 天前"
+    },
+    {
+      "name": "sync_pull_unconfigured",
+      "value": "未配置 WebDAV"
+    },
+    {
+      "name": "sync_pull_not_configured",
+      "value": "未配置 WebDAV，请在「同步设置」中开启"
+    },
+    {
+      "name": "sync_pull_error_hint",
+      "value": "同步未完成，请检查同步设置或网络"
     }
   ]
 }

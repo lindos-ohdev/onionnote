@@ -37,6 +37,7 @@ import {
   HomeRecentNoteCard,
   HomeTimelineNoteRow
 } from '../view/design/HomeNoteCards';
+import { PullSyncIndicator } from '../view/design/PullSyncIndicator'; import { FormRefreshService } from '../form/FormRefreshService';
 import {
   computeContextMenuPosition,
   confirmTrashFolderAction,
@@ -247,6 +248,9 @@ struct DesignIndex {
     };
   /** 自动同步周期定时器句柄。 */
   private autoSyncTimer: number = -1;
+  @Local pullRefreshing: boolean = false;
+  @Local pullStatus: RefreshStatus = RefreshStatus.Inactive;
+  private lastPullAt: number = 0;
   /** 工作台返回键信号（NavDestination onBackPressed → WorkspaceView 返回链）。 */
   private workspaceBackSignal: WorkspaceBackSignal = new WorkspaceBackSignal();
   /** Navigation 路由栈：工作台以 NavDestination 压栈（窄屏全屏转场 / 宽屏 Split 右侧分栏）。 */
@@ -433,6 +437,9 @@ struct DesignIndex {
         LOG.error(`refresh after sync failed: ${error.message}`);
       });
     };
+    this.syncVm.onSettingsRestored = (vaultId: number): void => {
+      if (vaultId !== this.vm.currentVault.id) { return; } const ctx = this.getUIContext().getHostContext();
+      if (ctx !== undefined && ctx !== null) { this.vm.loadPreferences(ctx); FormRefreshService.refreshAllForms(ctx); } this.vm.loadNewNoteSettings(this.vm.currentVault).then((): void => { this.refreshDerivedViews(); }); };
     this.syncVm.onSyncSuccessNotice = (vaultId: number, message: string): void => {
       if (vaultId === this.vm.currentVault.id) {
         this.toast(message);
@@ -1931,37 +1938,40 @@ struct DesignIndex {
     .padding({ top: 2, bottom: 4 })
   }
 
-  /** 分段 0：笔记与目录附件视图。列表/时间线走 List+Repeat 虚拟滚动，书架宫格走 Grid+Repeat，均穿透滚动至顶栏下方。 */
-  @Builder
-  notesSegmentContent() {
-    Column() {
+  @Builder pullSyncHeader() { Column().width(1).height(0) }
+  @Builder pullSyncPill() { PullSyncIndicator({ topPadVp: this.filesContentTopPadVp, status: this.pullStatus, lastSyncAt: this.syncVm.status.lastSyncAt, configured: this.syncVm.serverUrl.trim().length > 0 }) }
+  private triggerPullSync(): void {
+    const now: number = Date.now();
+    this.pullRefreshing = true;
+    if (this.syncVm.serverUrl.trim().length === 0) {
+      setTimeout((): void => { this.pullRefreshing = false; }, 300);
+      if (now - this.lastPullAt > 5000) {
+        this.lastPullAt = now;
+        this.toast($r('app.string.sync_pull_not_configured'));
+      }
+      return;
+    }
+    const minWait: Promise<void> = new Promise<void>((resolve): void => { setTimeout((): void => { resolve(); }, 450); });
+    const didRun: boolean = now - this.lastPullAt >= 1200;
+    const job: Promise<void> = didRun ? (() => { this.lastPullAt = now; return this.syncVm.runSync(this.vm.currentVault, false, true); })() : Promise.resolve();
+    Promise.all([job, minWait]).then((): void => {
+      this.pullRefreshing = false;
+      if (didRun && this.syncVm.status.state === SyncState.FAILED) { this.toast($r('app.string.sync_pull_error_hint')); }
+    }).catch((): void => { this.pullRefreshing = false; });
+  }
+  /** 分段 0：笔记与目录附件视图。列表/时间线走 List+Repeat 虚拟滚动，书架宫格走 Grid+Repeat，均穿透滚动至顶栏下方；下拉触发 WebDAV 同步。 */
+  @Builder notesSegmentContent() {
+    Stack({ alignContent: Alignment.Top }) {
+    Refresh({ refreshing: this.pullRefreshing, builder: this.pullSyncHeader() }) {
+      Column() {
       if (this.scopedNotes.length === 0 && this.scopedAttachments.length === 0) {
         Scroll(this.filesScroller) {
           Column() {
-            if (this.currentFolderPath.length > 0) {
-              this.filesToolbarRow()
-            }
-            Text(this.currentFolderPath.length > 0 ?
-              $r('app.string.files_folder_empty') : $r('app.string.design_files_empty'))
-              .fontSize(13)
-              .fontColor($r('app.color.design_text_secondary'))
-              .width('100%')
-              .padding({ top: 36, bottom: 36, left: 20, right: 20 })
-              .textAlign(TextAlign.Center)
-          }
-          .width('100%')
-          .padding({
-            left: BAR_SIDE_VP,
-            right: BAR_SIDE_VP,
-            top: this.filesContentTopPadVp,
-            bottom: this.listBottomInsetVp
-          })
-        }
-        .width('100%')
-        .height('100%')
-        .align(Alignment.Top)
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
+            if (this.currentFolderPath.length > 0) { this.filesToolbarRow() }
+            Text(this.currentFolderPath.length > 0 ? $r('app.string.files_folder_empty') : $r('app.string.design_files_empty'))
+              .fontSize(13).fontColor($r('app.color.design_text_secondary')).width('100%').padding({ top: 36, bottom: 36, left: 20, right: 20 }).textAlign(TextAlign.Center)
+          }.width('100%').padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP, top: this.filesContentTopPadVp, bottom: this.listBottomInsetVp })
+        }.width('100%').height('100%').align(Alignment.Top).scrollBar(BarState.Off).edgeEffect(EdgeEffect.Spring)
       } else if (this.scopedNotes.length === 0) {
         List({ space: 10, scroller: this.filesScroller }) {
           ListItem() {
@@ -2065,9 +2075,11 @@ struct DesignIndex {
         .contentEndOffset(this.listBottomInsetVp)
         .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP })
       }
+      }.width('100%').height('100%')
     }
-    .width('100%')
-    .height('100%')
+    .refreshOffset(42).pullToRefresh(true).onStateChange((state: RefreshStatus): void => { this.pullStatus = state; }).onRefreshing((): void => { this.triggerPullSync(); }).width('100%').height('100%')
+    this.pullSyncPill()
+    }.width('100%').height('100%')
   }
 
   /** 收藏分段工具行（随列表/宫格一起滚入顶栏玻璃之下）。 */
@@ -2083,32 +2095,16 @@ struct DesignIndex {
   }
 
   /** 分段 1：星标收藏笔记视图（与笔记分段同构，懒加载且穿透滚动至顶栏下方）。 */
-  @Builder
-  bookmarkSegmentContent() {
-    Column() {
+  @Builder bookmarkSegmentContent() {
+    Stack({ alignContent: Alignment.Top }) {
+    Refresh({ refreshing: this.pullRefreshing, builder: this.pullSyncHeader() }) {
+      Column() {
       if (this.vm.bookmarks.length === 0) {
         Scroll(this.bookmarksScroller) {
           Column() {
-            Text($r('app.string.files_bookmarks_empty'))
-              .fontSize(13)
-              .fontColor($r('app.color.design_text_secondary'))
-              .width('100%')
-              .padding({ top: 36, bottom: 36, left: 20, right: 20 })
-              .textAlign(TextAlign.Center)
-          }
-          .width('100%')
-          .padding({
-            left: BAR_SIDE_VP,
-            right: BAR_SIDE_VP,
-            top: this.filesContentTopPadVp,
-            bottom: this.listBottomInsetVp
-          })
-        }
-        .width('100%')
-        .height('100%')
-        .align(Alignment.Top)
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
+            Text($r('app.string.files_bookmarks_empty')).fontSize(13).fontColor($r('app.color.design_text_secondary')).width('100%').padding({ top: 36, bottom: 36, left: 20, right: 20 }).textAlign(TextAlign.Center)
+          }.width('100%').padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP, top: this.filesContentTopPadVp, bottom: this.listBottomInsetVp })
+        }.width('100%').height('100%').align(Alignment.Top).scrollBar(BarState.Off).edgeEffect(EdgeEffect.Spring)
       } else if (this.filesViewMode === 2) {
         this.bookshelfGridView(false, true)
       } else {
@@ -2162,9 +2158,14 @@ struct DesignIndex {
         .contentEndOffset(this.listBottomInsetVp)
         .padding({ left: BAR_SIDE_VP, right: BAR_SIDE_VP })
       }
+      }.width('100%').height('100%')
     }
-    .width('100%')
-    .height('100%')
+    .refreshOffset(42).pullToRefresh(true)
+    .onStateChange((state: RefreshStatus): void => { this.pullStatus = state; })
+    .onRefreshing((): void => { this.triggerPullSync(); })
+    .width('100%').height('100%')
+    this.pullSyncPill()
+    }.width('100%').height('100%')
   }
 
   /**
