@@ -24,6 +24,12 @@
   - **复测与单测验证**：重装 `Mate 90 Pro` 后实测通过——`今日待办 1`（与可见行一致）且长词占满行宽显示 `#task ExtremeLongCardTaskTitle_...`、`01:09` 完整无裁切；勾选后删除线正常、角标实时变为 `0`、徽章更新为 `01:14`；切回 `全库待办 4` 未完成排前且全为 `昨天`、纵向滑动可见已完成区且无重叠；点击正文正常跳回 `2026-12-25` 笔记，`hilog` 零异常。`default` 单测 **101/101** 通过、`devecocli build` 成功、`audit-guard` `FAIL=0`。
 - **桌面服务卡片右侧标签改为方案 B（2026-12-26）**：[BlockDao.ets](features/vault/src/main/ets/db/BlockDao.ets) 在 `FormTaskItem` 与 `findUncompletedTasks` 透传 `n.mtime`；[FormRefreshService.ets](products/default/src/main/ets/form/FormRefreshService.ets) 复用 [NoteTimeFormatter.ets](products/default/src/main/ets/viewmodel/NoteTimeFormatter.ets) 单一事实源生成 `HH:mm` / `昨天` / `MM-DD` / `YYYY-MM-DD`，彻底消除原 `shortSourceLabel` 按 6 字符硬截断把 `2026-12-25` 切成 `2026-1…` 的问题；排序保持 `ORDER BY n.mtime DESC, b.ordinal ASC`；移除已无引用的 `FormTaskHelper.shortSourceLabel`。
 
+## 近期变更（2026-12-26，v1.6.10 小版本发布）
+
+- **发布范围**：`v1.6.9`（`1000811`）至 `d348094` 全部提交以 `v1.6.10`（`versionCode: 1000812`、`buildVersion: "25"`）发布——涵盖大仓库数千篇笔记防冻屏重构（`TaskPool` 单遍扫描、单写事务互斥、差异化 `scanVault`、后台 12ms 时间片异步索引与 `intl.Collator` 缓存）、桌面服务卡片方案 B 与极端审计/实测修复、列表时间方案 A 与窄栏紧凑态、成功同步路径 `mtimeRepairs` 修复、`Documents/` 公共目录 `renameSync -13` 降级与手机端无效入口隐藏、下拉同步胶囊/隐藏目录过滤/Mermaid 跑道形节点/快捷工具栏定制等。
+- **发布前验证**：四模块单测全通过（`markdown` **113/113**、`vault` **44/44**、`default` **101/101**）；`audit-guard` `FAIL=0, WARN=1`；四台模拟器全覆盖冒烟通过（`Mate 90 Pro` 含 2,500 篇大仓库压测与 `4×4` 桌面卡片实测、`MatePad Pro 13`、`Huawei_2in1_Foldable`、`Mate X7`）。GitHub Release 仅附未签名 `onionnote-1.6.10-unsigned.hap`。
+- **白天重验提示（红线 14/17）**：本批次为深夜（`00:00–06:59`）提交并发布，建议白天在真机 `nova 14 Ultra` 复验核心路径、WebDAV `repaired=`/`uri utimes` 日志与手机端 `Documents/` 选择器行为。
+
 ## 近期变更（2026-12-26，大仓库数千篇笔记防冻屏与性能优化）
 
 - **问题根因（一阶）**：仓库达数千篇笔记时，打开/刷新会触发 `buildTree` → `listVaultFiles` → `syncIndex` 的 `listVaultFiles` → 逐文件 `statFile` **最多 4 重主线程同步遍历**；且 `.history/`/` .trash/` 未在遍历期剪枝（数千份快照白做 `statSync`）；`IndexPipeline.indexNote` 的块/链接/标签/属性/FTS **无事务包裹**（单篇 ~64 次 autocommit fsync）；`selectVault` 同步阻塞等待全量 `syncIndex`；`refreshAllTags` 用 `!names.includes()`（O(T²)）；`DesignIndex.shelfNotes` 用 `vaultFiles.includes()`（O(R×F)）；`NoteSortPrefs` 在排序回调内反复调用 `localeCompare()`。

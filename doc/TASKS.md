@@ -19,6 +19,12 @@
 
 ## 进行中
 
+### [2026-12-26] 发布 v1.6.10 小版本
+- 状态：已完成
+- 目标：完成 `v1.6.10`（`versionCode: 1000812`、`buildVersion: "25"`）版本号更新、release 未签名 `.hap` / `.app` 构建与校验、推送 `main` 与 `v1.6.10` tag，并创建 GitHub Release 上传 `onionnote-1.6.10-unsigned.hap`。
+- 范围：`AppScope/app.json5`、`README.md`、`doc/DEVELOPMENT.md`、`doc/TASKS.md`、Release 产物；**不做**：功能改动、签名材料入库。
+- 风险与回滚：GitHub Release 严禁附带 `-signed.hap`；本批为凌晨发布，建议白天在真机 `nova 14 Ultra` 复验核心路径。
+
 ### [2026-12-26] 大仓库（数千篇笔记）防冻屏与性能优化
 - 状态：已完成
 - 目标：根治仓库有数千篇笔记时的主线程阻塞与冻屏（`APP_FREEZE`）风险，确保打开、滑动、排序、读写与后台索引全程流畅不卡顿。
