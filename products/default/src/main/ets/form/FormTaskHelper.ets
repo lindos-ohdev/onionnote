@@ -126,19 +126,108 @@ export class FormTaskHelper {
     return null;
   }
 
-  /** 向今日日记文本末尾安全追加一条待办 `- [ ] xxx`；纯空白返回 null。 */
-  public static appendTaskToDailyNote(existingContent: string, taskText: string, todayKey: string): string | null {
+  /** 双向切换指定任务行（`[ ]` ↔ `[x]`），供开启「显示已完成」的卡片直接取消勾选。 */
+  public static applyFormTaskToggleAny(content: string, rawLine: string): string | null {
+    if (content.length === 0 || rawLine.length === 0) {
+      return null;
+    }
+    const cleanTarget: string = rawLine.endsWith('\r')
+      ? rawLine.substring(0, rawLine.length - 1) : rawLine;
+    const match: RegExpMatchArray | null = cleanTarget.match(/^\s*[-*+]\s+\[([ xX])\]\s/);
+    if (match === null) {
+      return null;
+    }
+    const nextDone: boolean = match[1] === ' ';
+    const toggled: string = TaskMetadata.toggle(cleanTarget, nextDone);
+    if (toggled === cleanTarget) {
+      return null;
+    }
+    const lines: string[] = content.split('\n');
+    for (let i: number = 0; i < lines.length; i++) {
+      const current: string = lines[i];
+      const hasCr: boolean = current.endsWith('\r');
+      const body: string = hasCr ? current.substring(0, current.length - 1) : current;
+      if (body === cleanTarget) {
+        lines[i] = hasCr ? `${toggled}\r` : toggled;
+        return lines.join('\n');
+      }
+    }
+    return null;
+  }
+
+  /** 规范化快捷待办标签（如 `task` → `#task`；空串表示不追加；包含空格取首段）。 */
+  public static normalizeTaskTag(raw: string): string {
+    const trimmed: string = raw.trim();
+    if (trimmed.length === 0) {
+      return '';
+    }
+    const token: string = trimmed.split(/\s+/)[0];
+    if (token.length === 0 || token === '#') {
+      return '';
+    }
+    return token.startsWith('#') ? token : `#${token}`;
+  }
+
+  /** 将快捷待办插入今日日记的「待办事项」标题下（缺失时自动创建 `## 待办事项`），可选追加标签（如 `#task`）。 */
+  public static appendTaskToDailyNote(
+    existingContent: string,
+    taskText: string,
+    todayKey: string,
+    taskTag: string = ''
+  ): string | null {
     const clean: string = taskText.replace(/\r?\n/g, ' ').trim();
     if (clean.length === 0) {
       return null;
     }
-    const line: string = `- [ ] ${clean}`;
+    const tag: string = FormTaskHelper.normalizeTaskTag(taskTag);
+    const hasTag: boolean = tag.length > 0
+      && new RegExp(`(^|\\s)${tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`).test(clean);
+    const finalText: string = tag.length > 0 && !hasTag ? `${clean} ${tag}` : clean;
+    const line: string = `- [ ] ${finalText}`;
     if (existingContent.trim().length === 0) {
-      return `# ${todayKey}\n\n${line}\n`;
+      return `# ${todayKey}\n\n## 待办事项\n\n${line}\n`;
     }
-    const endsWithNewline: boolean = existingContent.endsWith('\n');
-    const sep: string = endsWithNewline ? '' : '\n';
-    return `${existingContent}${sep}${line}\n`;
+    const useCrlf: boolean = existingContent.indexOf('\r\n') >= 0;
+    const eol: string = useCrlf ? '\r\n' : '\n';
+    const lines: string[] = existingContent.replace(/\r\n/g, '\n').split('\n');
+
+    // 查找「待办事项」标题行（兼容 #..###### 任意级别）
+    let headingIdx: number = -1;
+    let headingLevel: number = 2;
+    for (let i: number = 0; i < lines.length; i++) {
+      const m: RegExpMatchArray | null = lines[i].match(/^(#{1,6})\s+待办事项\s*$/);
+      if (m !== null) {
+        headingIdx = i;
+        headingLevel = m[1].length;
+        break;
+      }
+    }
+
+    if (headingIdx >= 0) {
+      // 插入到该标题段末尾（下一个同级/更高级标题之前）的最后一条非空行之后
+      let sectionEnd: number = lines.length;
+      for (let i: number = headingIdx + 1; i < lines.length; i++) {
+        const nextHeading: RegExpMatchArray | null = lines[i].match(/^(#{1,6})\s+/);
+        if (nextHeading !== null && nextHeading[1].length <= headingLevel) {
+          sectionEnd = i;
+          break;
+        }
+      }
+      let insertAfter: number = headingIdx;
+      for (let i: number = sectionEnd - 1; i > headingIdx; i--) {
+        if (lines[i].trim().length > 0) {
+          insertAfter = i;
+          break;
+        }
+      }
+      lines.splice(insertAfter + 1, 0, line);
+      return lines.join(eol);
+    }
+
+    // 未找到「待办事项」标题：在文末新建 `## 待办事项` 并追加待办
+    const trimmedEnd: string = existingContent.replace(/\r\n/g, '\n').replace(/\s+$/, '');
+    const body: string = trimmedEnd.split('\n').join(eol);
+    return `${body}${eol}${eol}## 待办事项${eol}${eol}${line}${eol}`;
   }
 
   /** 将 HarmonyOS FormDimension 枚举值（1..4）或字符串规范化为尺寸编码。 */

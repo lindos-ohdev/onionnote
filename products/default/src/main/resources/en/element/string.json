@@ -2043,6 +2043,34 @@
     {
       "name": "sync_toast_desc",
       "value": "Show brief toast after manual sync or real changes (silent when idle)"
+    },
+    {
+      "name": "settings_quick_task_tag",
+      "value": "Quick task tag"
+    },
+    {
+      "name": "settings_quick_task_tag_hint",
+      "value": "Appended to tasks added from the widget under the daily note todo heading (leave blank for none)"
+    },
+    {
+      "name": "settings_quick_task_tag_placeholder",
+      "value": "e.g. #task"
+    },
+    {
+      "name": "settings_quick_task_tag_none",
+      "value": "No tag"
+    },
+    {
+      "name": "settings_quick_task_tag_saved",
+      "value": "Quick task tag saved"
+    },
+    {
+      "name": "settings_card_show_completed",
+      "value": "Show completed tasks on widget"
+    },
+    {
+      "name": "settings_card_show_completed_desc",
+      "value": "Display completed items with checkmark and strikethrough on desktop cards; off hides them"
     }
   ]
 }

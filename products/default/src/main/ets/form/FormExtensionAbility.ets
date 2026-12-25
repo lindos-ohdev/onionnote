@@ -24,10 +24,12 @@ export default class FormExtensionAbility extends BaseFormExtensionAbility {
     const dimension: string = FormTaskHelper.normalizeDimension(dimRaw);
     const context = this.context;
     if (context !== undefined && formId.length > 0) {
-      FormRefreshService.registerForm(context, formId, dimension).then((): void => {
-        FormRefreshService.refreshForm(context, formId, dimension);
-      }).catch((): void => {
-        FormRefreshService.refreshForm(context, formId, dimension);
+      // 首次刷新与登记并行发起，避免等待 preferences.flush() 阻塞首帧并降低 :form 进程被挂起风险
+      FormRefreshService.refreshForm(context, formId, dimension, FormTaskHelper.SCOPE_TODAY).catch((): void => {
+        LOG.warn(`initial refresh failed: ${formId}`);
+      });
+      FormRefreshService.registerForm(context, formId, dimension).catch((): void => {
+        LOG.warn(`register form failed: ${formId}`);
       });
     }
     return FormRefreshService.buildPlaceholder(dimension);
@@ -40,11 +42,15 @@ export default class FormExtensionAbility extends BaseFormExtensionAbility {
     }
   }
 
-  onUpdateForm(formId: string, _wantParams?: Record<string, Object>): void {
+  onUpdateForm(formId: string, wantParams?: Record<string, Object>): void {
     const context = this.context;
-    if (context !== undefined && formId.length > 0) {
-      FormRefreshService.refreshForm(context, formId);
+    if (context === undefined || formId.length === 0) {
+      return;
     }
+    const dimRaw: Object | undefined = wantParams === undefined ? undefined :
+      wantParams[formInfo.FormParam.DIMENSION_KEY];
+    const dimOverride: string | undefined = dimRaw !== undefined ? FormTaskHelper.normalizeDimension(dimRaw) : undefined;
+    FormRefreshService.refreshForm(context, formId, dimOverride);
   }
 
   onFormEvent(formId: string, message: string): void {
@@ -71,8 +77,8 @@ export default class FormExtensionAbility extends BaseFormExtensionAbility {
     FormRefreshService.refreshForm(context, formId);
   }
 
-  /** 将卡片勾选的未完成任务精确回写源笔记、重建索引并立即刷新所有桌面卡片。 */
-  private async handleToggleTask(_formId: string, ev: FormTaskToggleEvent): Promise<void> {
+  /** 将卡片勾选的任务精确回写源笔记、重建索引，并确保立即刷新本卡片及所有其他桌面卡片。 */
+  private async handleToggleTask(formId: string, ev: FormTaskToggleEvent): Promise<void> {
     const context = this.context;
     if (context === undefined) {
       return;
@@ -84,7 +90,7 @@ export default class FormExtensionAbility extends BaseFormExtensionAbility {
       return;
     }
     const content: string = await manager.readNote(vault, ev.path);
-    const updated: string | null = FormTaskHelper.applyFormTaskToggle(content, ev.rawLine);
+    const updated: string | null = FormTaskHelper.applyFormTaskToggleAny(content, ev.rawLine);
     if (updated !== null) {
       await manager.writeNote(vault, ev.path, updated);
       const refreshedRow: NoteRow | null = await manager.refreshNote(vault, ev.path);
@@ -95,6 +101,11 @@ export default class FormExtensionAbility extends BaseFormExtensionAbility {
       await ExtensionBridge.markShareSaved(context, vault.id, ev.path);
       LOG.info(`form task toggled: vaultId=${vault.id}, path=${ev.path}`);
     }
-    await FormRefreshService.refreshAllForms(context);
+    // 即使 formId 不在 active_form_ids（如升级前添加的旧卡片），也必须直接立即刷新本卡片
+    if (formId.length > 0) {
+      await FormRefreshService.ensureFormRegistered(context, formId);
+      await FormRefreshService.refreshForm(context, formId);
+    }
+    await FormRefreshService.refreshAllForms(context, formId);
   }
 }

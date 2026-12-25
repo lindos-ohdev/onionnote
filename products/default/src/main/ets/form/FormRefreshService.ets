@@ -1,13 +1,15 @@
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { formBindingData, formProvider } from '@kit.FormKit';
-import { NoteRow, VaultInfo } from '@ohos/domain';
+import { VaultInfo } from '@ohos/domain';
 import { Logger } from '@ohos/common';
-import { BlockDao, ExtensionBridge, FormTaskItem, NoteDao, VaultManager, VaultPath } from '@ohos/vault';
+import { BlockDao, ExtensionBridge, FormTaskItem, VaultManager } from '@ohos/vault';
 import { FormTaskHelper } from './FormTaskHelper';
+import { FormQuickTaskPrefs } from './FormQuickTaskPrefs';
 
 const LOG: Logger = new Logger('FormRefresh');
-const PREF_STORE: string = 'onionnote_preferences';
+// 独立于主应用 onionnote_preferences，杜绝主进程 flush() 覆盖 :form 进程写入的 form_dim_*/form_scope_*/active_form_ids
+const PREF_STORE: string = 'onionnote_form_prefs';
 const FORM_IDS_KEY: string = 'active_form_ids';
 const FORM_DIM_PREFIX: string = 'form_dim_';
 const FORM_SCOPE_PREFIX: string = 'form_scope_';
@@ -34,17 +36,27 @@ class CardPayloadTaskItem {
   rawLine: string = '';
   text: string = '';
   source: string = '';
+  done: boolean = false;
 }
 
 /** 桌面服务卡片数据构建与主动刷新服务（单一事实源）。 */
 export class FormRefreshService {
+  private static async getFreshPrefs(context: common.Context): Promise<preferences.Preferences> {
+    // 主应用与 :form 独立进程共享 preferences 文件；每次读前清本进程缓存避免读到旧值覆盖维度/范围
+    try {
+      await preferences.removePreferencesFromCache(context, PREF_STORE);
+    } catch (_err) {
+    }
+    return await preferences.getPreferences(context, PREF_STORE);
+  }
+
   /** 注册已添加的桌面卡片及其尺寸。 */
   public static async registerForm(context: common.Context, formId: string, dimension: string): Promise<void> {
     if (formId.length === 0) {
       return;
     }
     try {
-      const store: preferences.Preferences = await preferences.getPreferences(context, PREF_STORE);
+      const store: preferences.Preferences = await FormRefreshService.getFreshPrefs(context);
       const ids: string[] = FormRefreshService.parseIdList(await store.get(FORM_IDS_KEY, '[]'));
       if (!ids.includes(formId)) {
         ids.push(formId);
@@ -63,7 +75,7 @@ export class FormRefreshService {
       return;
     }
     try {
-      const store: preferences.Preferences = await preferences.getPreferences(context, PREF_STORE);
+      const store: preferences.Preferences = await FormRefreshService.getFreshPrefs(context);
       const ids: string[] = FormRefreshService.parseIdList(await store.get(FORM_IDS_KEY, '[]'));
       const next: string[] = ids.filter((id: string): boolean => id !== formId);
       await store.put(FORM_IDS_KEY, JSON.stringify(next));
@@ -82,7 +94,7 @@ export class FormRefreshService {
     }
     let nextScope: string = FormTaskHelper.SCOPE_ALL;
     try {
-      const store: preferences.Preferences = await preferences.getPreferences(context, PREF_STORE);
+      const store: preferences.Preferences = await FormRefreshService.getFreshPrefs(context);
       const saved: preferences.ValueType = await store.get(`${FORM_SCOPE_PREFIX}${formId}`, FormTaskHelper.SCOPE_TODAY);
       const current: string = FormTaskHelper.normalizeScope(saved);
       nextScope = FormTaskHelper.toggleScope(current);
@@ -104,49 +116,83 @@ export class FormRefreshService {
     if (formId.length === 0) {
       return;
     }
-    let dim: string = FormTaskHelper.DIM_2X2;
-    let scope: string = FormTaskHelper.SCOPE_TODAY;
-    try {
-      const store: preferences.Preferences = await preferences.getPreferences(context, PREF_STORE);
-      if (dimOverride !== undefined && dimOverride.length > 0) {
-        dim = FormTaskHelper.normalizeDimension(dimOverride);
-      } else {
-        const savedDim: preferences.ValueType = await store.get(`${FORM_DIM_PREFIX}${formId}`, FormTaskHelper.DIM_2X2);
-        dim = FormTaskHelper.normalizeDimension(savedDim);
-      }
-      if (scopeOverride !== undefined && scopeOverride.length > 0) {
-        scope = FormTaskHelper.normalizeScope(scopeOverride);
-      } else {
-        const savedScope: preferences.ValueType = await store.get(`${FORM_SCOPE_PREFIX}${formId}`, FormTaskHelper.SCOPE_TODAY);
-        scope = FormTaskHelper.normalizeScope(savedScope);
-      }
-    } catch (_err) {
-      if (dimOverride !== undefined && dimOverride.length > 0) {
-        dim = FormTaskHelper.normalizeDimension(dimOverride);
-      }
-      if (scopeOverride !== undefined && scopeOverride.length > 0) {
-        scope = FormTaskHelper.normalizeScope(scopeOverride);
+    const hasDimOverride: boolean = dimOverride !== undefined && dimOverride.length > 0;
+    const hasScopeOverride: boolean = scopeOverride !== undefined && scopeOverride.length > 0;
+    let dim: string = hasDimOverride ? FormTaskHelper.normalizeDimension(dimOverride) : '';
+    let scope: string = hasScopeOverride ? FormTaskHelper.normalizeScope(scopeOverride) : FormTaskHelper.SCOPE_TODAY;
+    if (!hasDimOverride || !hasScopeOverride) {
+      try {
+        const store: preferences.Preferences = await FormRefreshService.getFreshPrefs(context);
+        if (!hasDimOverride) {
+          const savedDim: preferences.ValueType = await store.get(`${FORM_DIM_PREFIX}${formId}`, '');
+          if (typeof savedDim === 'string' && savedDim.length > 0) {
+            dim = FormTaskHelper.normalizeDimension(savedDim);
+          }
+        }
+        if (!hasScopeOverride) {
+          const savedScope: preferences.ValueType = await store.get(`${FORM_SCOPE_PREFIX}${formId}`, FormTaskHelper.SCOPE_TODAY);
+          scope = FormTaskHelper.normalizeScope(savedScope);
+        }
+      } catch (_err) {
       }
     }
     try {
-      const data: FormCardData = await FormRefreshService.buildRealData(context, dim, scope);
-      const binding: formBindingData.FormBindingData = formBindingData.createFormBindingData(data);
+      const data: FormCardData = await FormRefreshService.buildRealData(context, dim.length > 0 ? dim : FormTaskHelper.DIM_2X2, scope);
+      const payload: Record<string, Object> = {
+        'title': data.title,
+        'scope': data.scope,
+        'vaultName': data.vaultName,
+        'todayDay': data.todayDay,
+        'todayMonth': data.todayMonth,
+        'weekday': data.weekday,
+        'dailyNote': data.dailyNote,
+        'taskCount': data.taskCount,
+        'tasks': data.tasks,
+        'taskItemsJson': data.taskItemsJson,
+        'updatedAt': data.updatedAt
+      };
+      // 仅在明确知道卡片真实尺寸时下发 dimension，防止 preferences 缺失时把 4*4/2*4 卡片覆盖成 2*2
+      if (dim.length > 0) {
+        payload['dimension'] = dim;
+      }
+      const binding: formBindingData.FormBindingData = formBindingData.createFormBindingData(payload);
       await formProvider.updateForm(formId, binding);
     } catch (_err) {
       LOG.warn(`update form failed: ${formId}`);
     }
   }
 
-  /** 主动刷新所有已登记的桌面卡片（主应用新增/勾选待办后调用）。 */
-  public static async refreshAllForms(context: common.Context): Promise<void> {
+  /** 确保 formId 已登记在 active_form_ids 中（不覆盖已有尺寸与范围）。 */
+  public static async ensureFormRegistered(context: common.Context, formId: string): Promise<void> {
+    if (formId.length === 0) {
+      return;
+    }
+    try {
+      const store: preferences.Preferences = await FormRefreshService.getFreshPrefs(context);
+      const ids: string[] = FormRefreshService.parseIdList(await store.get(FORM_IDS_KEY, '[]'));
+      if (!ids.includes(formId)) {
+        ids.push(formId);
+        await store.put(FORM_IDS_KEY, JSON.stringify(ids));
+        await store.flush();
+      }
+    } catch (_err) {
+      LOG.warn('ensure form registered failed');
+    }
+  }
+
+  /** 主动刷新所有已登记的桌面卡片（可选跳过已单独刷新过的 formId）。 */
+  public static async refreshAllForms(context: common.Context, excludeFormId: string = ''): Promise<void> {
     let ids: string[] = [];
     try {
-      const store: preferences.Preferences = await preferences.getPreferences(context, PREF_STORE);
+      const store: preferences.Preferences = await FormRefreshService.getFreshPrefs(context);
       ids = FormRefreshService.parseIdList(await store.get(FORM_IDS_KEY, '[]'));
     } catch (_err) {
       return;
     }
     for (const id of ids) {
+      if (excludeFormId.length > 0 && id === excludeFormId) {
+        continue;
+      }
       await FormRefreshService.refreshForm(context, id);
     }
   }
@@ -181,24 +227,11 @@ export class FormRefreshService {
     }
     data.vaultName = vault.name.length > 0 ? vault.name : '洋葱笔记';
 
-    let dailySummary: string = '';
-    const dailyCandidates: string[] = VaultPath.dailyNoteCandidates(todayKey);
-    for (const candidate of dailyCandidates) {
-      const row: NoteRow | null = await NoteDao.findByPath(context, vault.id, candidate);
-      if (row !== null) {
-        const content: string = await manager.readNote(vault, candidate);
-        const summary: string = FormTaskHelper.formatDailySummary(content, 96);
-        if (summary.length > 0) {
-          dailySummary = summary;
-          break;
-        }
-      }
-    }
-
-    const rawItems: FormTaskItem[] = await BlockDao.findUncompletedTasks(context, vault.id, 60);
+    const showCompleted: boolean = await FormQuickTaskPrefs.loadShowCompleted(context);
+    const rawItems: FormTaskItem[] = await BlockDao.findUncompletedTasks(context, vault.id, 60, showCompleted);
     const payloadItems: CardPayloadTaskItem[] = [];
     const texts: string[] = [];
-    let totalMatched: number = 0;
+    let pendingMatched: number = 0;
     for (const item of rawItems) {
       if (FormTaskHelper.isTemplatePath(item.path)) {
         continue;
@@ -206,7 +239,9 @@ export class FormRefreshService {
       if (scope === FormTaskHelper.SCOPE_TODAY && !FormTaskHelper.isTodayDailyPath(item.path, todayKey)) {
         continue;
       }
-      totalMatched++;
+      if (!item.done) {
+        pendingMatched++;
+      }
       if (payloadItems.length >= MAX_CARD_TASKS) {
         continue;
       }
@@ -215,20 +250,19 @@ export class FormRefreshService {
       p.rawLine = item.rawLine;
       p.text = item.text;
       p.source = FormTaskHelper.shortSourceLabel(item.path, todayKey);
+      p.done = item.done;
       payloadItems.push(p);
       texts.push(item.text);
     }
-    data.taskCount = totalMatched;
+    data.taskCount = pendingMatched;
     data.tasks = texts.join('\n');
     data.taskItemsJson = JSON.stringify(payloadItems);
-    if (totalMatched === 0) {
+    if (payloadItems.length === 0) {
       data.dailyNote = scope === FormTaskHelper.SCOPE_ALL ? '全库暂无待办事项' : '今天没有待办事项';
-    } else if (dailySummary.length > 0) {
-      data.dailyNote = dailySummary;
     } else {
       data.dailyNote = scope === FormTaskHelper.SCOPE_ALL
-        ? `全库共有 ${totalMatched} 项待办事项`
-        : `今日共有 ${totalMatched} 项待办事项`;
+        ? `全库共有 ${pendingMatched} 项待办事项`
+        : `今日共有 ${pendingMatched} 项待办事项`;
     }
     return data;
   }

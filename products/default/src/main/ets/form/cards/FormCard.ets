@@ -3,6 +3,7 @@ interface RawCardTaskItem {
   rawLine?: string;
   text?: string;
   source?: string;
+  done?: boolean;
 }
 
 class CardTaskItem {
@@ -10,6 +11,7 @@ class CardTaskItem {
   rawLine: string = '';
   text: string = '';
   source: string = '';
+  done: boolean = false;
 }
 
 interface CardMessageParams {
@@ -140,12 +142,14 @@ struct FormCard {
         const rawLine: string = typeof raw.rawLine === 'string' ? raw.rawLine : '';
         const text: string = typeof raw.text === 'string' ? raw.text : '';
         const source: string = typeof raw.source === 'string' ? raw.source : '';
+        const done: boolean = raw.done === true;
         if (path.length > 0 && rawLine.length > 0 && text.length > 0) {
           const item: CardTaskItem = new CardTaskItem();
           item.path = path;
           item.rawLine = rawLine;
           item.text = text;
           item.source = source;
+          item.done = done;
           items.push(item);
         }
       }
@@ -226,28 +230,39 @@ struct FormCard {
 
   @Builder
   taskRow(item: CardTaskItem, showSource: boolean, compact: boolean) {
-    Row({ space: 2 }) {
-      // 大触控热区（26–28vp），视觉圆环保持精致 15vp
+    Row({ space: 4 }) {
+      // 大触控热区（30–34vp），隔离点击事件防止误触其他区域
       Row() {
-        Row()
-          .width(compact ? 14 : 15)
-          .height(compact ? 14 : 15)
-          .borderRadius(compact ? 7 : 7.5)
-          .border({ width: 1.5, color: $r('app.color.design_accent') })
-          .backgroundColor($r('app.color.design_surface_solid'))
+        Row() {
+          if (item.done) {
+            Text('✓')
+              .fontSize(compact ? 9.5 : 10.5)
+              .fontWeight(FontWeight.Bold)
+              .fontColor($r('app.color.design_on_accent'))
+          }
+        }
+          .width(compact ? 15 : 16)
+          .height(compact ? 15 : 16)
+          .borderRadius(compact ? 7.5 : 8)
+          .justifyContent(FlexAlign.Center)
+          .alignItems(VerticalAlign.Center)
+          .border({ width: 1.6, color: $r('app.color.design_accent') })
+          .backgroundColor(item.done ? $r('app.color.design_accent') : $r('app.color.design_surface_solid'))
       }
-      .width(compact ? 24 : 26)
-      .height(compact ? 24 : 26)
+      .width(compact ? 30 : 34)
+      .height(compact ? 30 : 34)
       .justifyContent(FlexAlign.Center)
       .alignItems(VerticalAlign.Center)
       .flexShrink(0)
+      .hitTestBehavior(HitTestMode.Block)
       .onClick(() => {
         this.toggleTask(item);
       })
 
       Text(item.text)
         .fontSize(compact ? 11.5 : 12.5)
-        .fontColor($r('app.color.design_text_primary'))
+        .fontColor(item.done ? $r('app.color.design_text_secondary') : $r('app.color.design_text_primary'))
+        .decoration({ type: item.done ? TextDecorationType.LineThrough : TextDecorationType.None })
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .layoutWeight(1)
@@ -334,28 +349,36 @@ struct FormCard {
   layout2x2() {
     Column({ space: 6 }) {
       Row({ space: 6 }) {
-        this.dateBadge(22)
-        Text(this.scopeShortTitle())
-          .fontSize(13)
-          .fontWeight(FontWeight.Bold)
-          .fontColor($r('app.color.design_text_primary'))
-          .maxLines(1)
-        Text(this.countBadgeText())
-          .fontSize(10)
-          .fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.design_tint_violet_fg'))
-          .padding({ left: 5, right: 5, top: 1, bottom: 1 })
-          .borderRadius(6)
-          .backgroundColor($r('app.color.design_tint_violet_pill'))
+        // 仅标题胶囊响应范围切换，避免包裹 Blank/+ /↻ 导致误触
+        Row({ space: 5 }) {
+          this.dateBadge(22)
+          Text(this.scopeShortTitle())
+            .fontSize(13)
+            .fontWeight(FontWeight.Bold)
+            .fontColor($r('app.color.design_text_primary'))
+            .maxLines(1)
+          Text(this.countBadgeText())
+            .fontSize(10)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.design_tint_violet_fg'))
+            .padding({ left: 5, right: 5, top: 1, bottom: 1 })
+            .borderRadius(6)
+            .backgroundColor($r('app.color.design_tint_violet_pill'))
+        }
+        .alignItems(VerticalAlign.Center)
+        .padding({ right: 2, top: 2, bottom: 2 })
+        .borderRadius(8)
+        .hitTestBehavior(HitTestMode.Block)
+        .onClick(() => {
+          this.toggleScope();
+        })
+
         Blank()
         this.refreshCircleButton(22)
         this.addCircleButton(24)
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
-      .onClick(() => {
-        this.toggleScope();
-      })
 
       if (this.parseTaskItems(3).length > 0) {
         Column({ space: 4 }) {
@@ -488,6 +511,12 @@ struct FormCard {
               .fontSize(11)
               .fontColor($r('app.color.design_tint_violet_fg'))
           }
+          .padding({ right: 4, top: 2, bottom: 2 })
+          .hitTestBehavior(HitTestMode.Block)
+          .onClick(() => {
+            this.toggleScope();
+          })
+
           Text(`${this.vaultName}${this.todayMonth.length > 0 ? ' · ' + this.todayMonth + this.todayDay + '日 ' + this.weekday : ''}`)
             .fontSize(10.5)
             .fontColor($r('app.color.design_text_secondary'))
@@ -496,9 +525,6 @@ struct FormCard {
         }
         .layoutWeight(1)
         .alignItems(HorizontalAlign.Start)
-        .onClick(() => {
-          this.toggleScope();
-        })
 
         Row({ space: 4 }) {
           Text('+')
@@ -524,33 +550,10 @@ struct FormCard {
       .width('100%')
       .alignItems(VerticalAlign.Center)
 
-      // 中段：今日日记柔和纸感引文条
-      Row({ space: 8 }) {
-        Column()
-          .width(3)
-          .height(28)
-          .borderRadius(2)
-          .backgroundColor($r('app.color.design_cover_ochre'))
-        Text(this.dailyNote.length > 0 ? this.dailyNote : this.emptyTitle())
-          .fontSize(11.5)
-          .fontColor($r('app.color.design_text_secondary'))
-          .maxLines(2)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .layoutWeight(1)
-      }
-      .width('100%')
-      .padding({ left: 10, right: 10, top: 8, bottom: 8 })
-      .borderRadius(12)
-      .backgroundColor($r('app.color.design_tint_ochre_bg'))
-      .alignItems(VerticalAlign.Center)
-      .onClick(() => {
-        this.openRouter('daily_note');
-      })
-
-      // 待办清单（最多 5 条，避免与底部更新时间重叠，带来源标签）
-      if (this.parseTaskItems(5).length > 0) {
+      // 待办清单（移除摘要预览行后直显待办，最多 6 条，带来源标签）
+      if (this.parseTaskItems(6).length > 0) {
         Column({ space: 5 }) {
-          ForEach(this.parseTaskItems(5), (item: CardTaskItem) => {
+          ForEach(this.parseTaskItems(6), (item: CardTaskItem) => {
             this.taskRow(item, true, false)
           }, (item: CardTaskItem, idx: number): string => `4x4_${idx}_${item.path}_${item.rawLine}`)
         }

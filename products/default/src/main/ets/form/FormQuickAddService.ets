@@ -5,6 +5,7 @@ import { MarkdownParser } from '@ohos/markdown';
 import { IndexPipeline, NoteDao, VaultManager, VaultPath } from '@ohos/vault';
 import { FormTaskHelper } from './FormTaskHelper';
 import { FormRefreshService } from './FormRefreshService';
+import { FormQuickTaskPrefs } from './FormQuickTaskPrefs';
 
 const LOG: Logger = new Logger('FormQuickAdd');
 
@@ -35,7 +36,8 @@ export async function appendQuickTaskToToday(
       break;
     }
   }
-  const nextContent: string | null = FormTaskHelper.appendTaskToDailyNote(existing, clean, todayKey);
+  const taskTag: string = await FormQuickTaskPrefs.loadTag(context);
+  const nextContent: string | null = FormTaskHelper.appendTaskToDailyNote(existing, clean, todayKey, taskTag);
   if (nextContent === null) {
     return false;
   }

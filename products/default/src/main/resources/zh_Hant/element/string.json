@@ -2043,6 +2043,34 @@
     {
       "name": "sync_toast_desc",
       "value": "手動同步或有檔案變更完成時彈出簡要結果（無變更背景靜默）"
+    },
+    {
+      "name": "settings_quick_task_tag",
+      "value": "快捷待辦標籤"
+    },
+    {
+      "name": "settings_quick_task_tag_hint",
+      "value": "從桌面卡片新增待辦到今日日記「待辦事項」標題下時自動追加，留空則不加標籤"
+    },
+    {
+      "name": "settings_quick_task_tag_placeholder",
+      "value": "例如：#task"
+    },
+    {
+      "name": "settings_quick_task_tag_none",
+      "value": "無標籤"
+    },
+    {
+      "name": "settings_quick_task_tag_saved",
+      "value": "快捷待辦標籤已儲存"
+    },
+    {
+      "name": "settings_card_show_completed",
+      "value": "卡片顯示已完成待辦"
+    },
+    {
+      "name": "settings_card_show_completed_desc",
+      "value": "開啟後在桌面卡片顯示已完成項（帶勾選標記與刪除線），關閉則僅顯示未完成項"
     }
   ]
 }

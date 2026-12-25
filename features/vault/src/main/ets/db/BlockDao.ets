@@ -8,6 +8,7 @@ export class FormTaskItem {
   path: string = '';
   rawLine: string = '';
   text: string = '';
+  done: boolean = false;
 }
 
 /** 块级索引数据访问（大纲来源于此）。 */
@@ -150,23 +151,34 @@ export class BlockDao {
   }
 
   /**
-   * 直接从 RDB 块索引查询未完成待办任务（按笔记 mtime 倒序），
+   * 直接从 RDB 块索引查询待办任务（按笔记 mtime 倒序），
    * 避免桌面卡片刷新时全仓 O(N) 磁盘扫盘。
+   * includeCompleted=true 时同时返回已完成条目（未完成排在前）。
    */
   public static async findUncompletedTasks(context: common.Context, vaultId: number,
-    limit: number = 5): Promise<FormTaskItem[]> {
+    limit: number = 5, includeCompleted: boolean = false): Promise<FormTaskItem[]> {
     const items: FormTaskItem[] = [];
     if (vaultId <= 0 || limit <= 0) {
       return items;
     }
     const store = await DbHelper.getStore();
     const fetchLimit: number = Math.max(limit * 8, 40);
-    const args: Array<relationalStore.ValueType> = [vaultId, MdBlockType.LIST, '%[ ] %', fetchLimit];
-    const result = await store.querySql(
-      'SELECT n.path, b.block_text FROM block b JOIN note n ON n.id = b.note_id ' +
-      'WHERE n.vault_id = ? AND b.type = ? AND b.block_text LIKE ? ' +
-      'ORDER BY n.mtime DESC, b.ordinal ASC LIMIT ?', args);
-    const taskPattern: RegExp = /^\s*[-*+]\s+\[ \]\s/;
+    const args: Array<relationalStore.ValueType> = includeCompleted
+      ? [vaultId, MdBlockType.LIST, '%[ ] %', '%[x] %', '%[X] %', fetchLimit]
+      : [vaultId, MdBlockType.LIST, '%[ ] %', fetchLimit];
+    const sql: string = includeCompleted
+      ? 'SELECT n.path, b.block_text FROM block b JOIN note n ON n.id = b.note_id ' +
+        'WHERE n.vault_id = ? AND b.type = ? AND (b.block_text LIKE ? OR b.block_text LIKE ? OR b.block_text LIKE ?) ' +
+        'ORDER BY n.mtime DESC, b.ordinal ASC LIMIT ?'
+      : 'SELECT n.path, b.block_text FROM block b JOIN note n ON n.id = b.note_id ' +
+        'WHERE n.vault_id = ? AND b.type = ? AND b.block_text LIKE ? ' +
+        'ORDER BY n.mtime DESC, b.ordinal ASC LIMIT ?';
+    const result = await store.querySql(sql, args);
+    const taskPattern: RegExp = includeCompleted
+      ? /^\s*[-*+]\s+\[([ xX])\]\s/
+      : /^\s*[-*+]\s+\[ \]\s/;
+    const pendingItems: FormTaskItem[] = [];
+    const doneItems: FormTaskItem[] = [];
     if (result.goToFirstRow()) {
       do {
         const notePath: string = result.getString(0);
@@ -174,24 +186,37 @@ export class BlockDao {
         const lines: string[] = blockText.split('\n');
         for (const raw of lines) {
           const cleanLine: string = raw.endsWith('\r') ? raw.substring(0, raw.length - 1) : raw;
-          if (!taskPattern.test(cleanLine)) {
+          const match: RegExpMatchArray | null = cleanLine.match(taskPattern);
+          if (match === null) {
             continue;
           }
+          const isDone: boolean = includeCompleted && (match[1] === 'x' || match[1] === 'X');
           const entry: FormTaskItem = new FormTaskItem();
           entry.path = notePath;
           entry.rawLine = cleanLine;
-          entry.text = cleanLine.trim().replace(/^[-*+]\s+\[ \]\s*/, '');
-          items.push(entry);
-          if (items.length >= limit) {
-            break;
+          entry.text = cleanLine.trim().replace(/^[-*+]\s+\[[ xX]\]\s*/, '');
+          entry.done = isDone;
+          if (isDone) {
+            doneItems.push(entry);
+          } else {
+            pendingItems.push(entry);
           }
-        }
-        if (items.length >= limit) {
-          break;
         }
       } while (result.goToNextRow());
     }
     result.close();
+    for (const entry of pendingItems) {
+      items.push(entry);
+      if (items.length >= limit) {
+        return items;
+      }
+    }
+    for (const entry of doneItems) {
+      items.push(entry);
+      if (items.length >= limit) {
+        return items;
+      }
+    }
     return items;
   }
 

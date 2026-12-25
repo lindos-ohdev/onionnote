@@ -285,14 +285,33 @@ export default function abilityHardeningTest() {
     });
 
     it('supports form card quick task append, dimensions, source label, and summary', 0, () => {
-      // 追加待办到今日日记（空文件自动加标题，已有内容自动补换行，纯空白拒绝）
-      expect(FormTaskHelper.appendTaskToDailyNote('', '买牛奶', '2026-12-25'))
-        .assertEqual('# 2026-12-25\n\n- [ ] 买牛奶\n');
-      expect(FormTaskHelper.appendTaskToDailyNote('# 2026-12-25\n正文', '写周报', '2026-12-25'))
-        .assertEqual('# 2026-12-25\n正文\n- [ ] 写周报\n');
-      expect(FormTaskHelper.appendTaskToDailyNote('# 2026-12-25\n', '开会\n评审', '2026-12-25'))
-        .assertEqual('# 2026-12-25\n- [ ] 开会 评审\n');
+      // 追加待办到今日日记「待办事项」标题下（缺失则自动创建，支持自动追加 #task 标签与去重）
+      expect(FormTaskHelper.normalizeTaskTag('task')).assertEqual('#task');
+      expect(FormTaskHelper.normalizeTaskTag('  #todo  extra')).assertEqual('#todo');
+      expect(FormTaskHelper.normalizeTaskTag('   ')).assertEqual('');
+      expect(FormTaskHelper.appendTaskToDailyNote('', '买牛奶', '2026-12-25', '#task'))
+        .assertEqual('# 2026-12-25\n\n## 待办事项\n\n- [ ] 买牛奶 #task\n');
+      expect(FormTaskHelper.appendTaskToDailyNote('# 2026-12-25\n\n正文', '写周报', '2026-12-25', 'task'))
+        .assertEqual('# 2026-12-25\n\n正文\n\n## 待办事项\n\n- [ ] 写周报 #task\n');
+      expect(FormTaskHelper.appendTaskToDailyNote(
+        '# 2026-12-25\n\n## 待办事项\n- [ ] 旧任务 #task\n\n## 随笔\n今天不错\n',
+        '开会\n评审',
+        '2026-12-25',
+        '#task'
+      )).assertEqual('# 2026-12-25\n\n## 待办事项\n- [ ] 旧任务 #task\n- [ ] 开会 评审 #task\n\n## 随笔\n今天不错\n');
+      // 文本已含 #task 时不重复追加
+      expect(FormTaskHelper.appendTaskToDailyNote(
+        '# 2026-12-25\n\n## 待办事项\n',
+        '已带标签 #task',
+        '2026-12-25',
+        '#task'
+      )).assertEqual('# 2026-12-25\n\n## 待办事项\n- [ ] 已带标签 #task\n');
       expect(FormTaskHelper.appendTaskToDailyNote('x', '   ', '2026-12-25')).assertNull();
+
+      // 双向勾选切换（供开启「显示已完成」的卡片直接取消勾选）
+      const checkedOut: string | null = FormTaskHelper.applyFormTaskToggleAny('- [ ] 喝水\n', '- [ ] 喝水');
+      expect(checkedOut !== null && checkedOut.startsWith('- [x] 喝水')).assertTrue();
+      expect(FormTaskHelper.applyFormTaskToggleAny('- [x] 喝水\n', '- [x] 喝水')).assertEqual('- [ ] 喝水\n');
 
       // 尺寸规范化
       expect(FormTaskHelper.normalizeDimension(1)).assertEqual(FormTaskHelper.DIM_1X2);

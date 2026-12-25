@@ -225,9 +225,11 @@ export class VaultManager {
     await ZipTransfer.exportZip(this.context, vault.rootPath, uri);
   }
 
-  /** 创建当前仓库的本地 zip 备份快照，并按上限清理旧备份。 */
+  /** 创建当前仓库的本地 zip 备份快照，并按上限清理旧备份（兼容沙箱与 Documents/自选目录仓库）。 */
   public async createBackup(vault: VaultInfo, maxKeep: number = 5): Promise<string> {
-    if (vault.rootPath.length === 0 || !fileIo.accessSync(vault.rootPath)) {
+    const repo: RepoFs = this.repo(vault);
+    if (!repo.rootAvailable()) {
+      LOG.warn(`createBackup skipped: vault root unavailable, id=${vault.id}`);
       return '';
     }
     const backupsDir: string = `${this.context.filesDir}/backups`;
@@ -237,7 +239,23 @@ export class VaultManager {
     const now: number = Date.now();
     const fileName: string = `vault_${vault.id}_${now}.zip`;
     const destPath: string = `${backupsDir}/${fileName}`;
-    await ZipTransfer.compressToFile(vault.rootPath, destPath);
+    const hasRawRoot: boolean = vault.rootPath.length > 0 && fileIo.accessSync(vault.rootPath);
+    if (hasRawRoot) {
+      await ZipTransfer.compressToFile(vault.rootPath, destPath);
+    } else {
+      const stageDir: string = `${this.context.cacheDir}/backup_${vault.id}_${now}`;
+      try {
+        fileIo.mkdirSync(stageDir, true);
+        const copied: number = this.stageRepoFiles(repo, stageDir);
+        if (copied === 0) {
+          LOG.warn(`createBackup skipped: no readable files staged, id=${vault.id}`);
+          return '';
+        }
+        await ZipTransfer.compressToFile(stageDir, destPath);
+      } finally {
+        this.removeDirectory(stageDir);
+      }
+    }
     const all: VaultBackupInfo[] = this.listBackups(vault);
     for (let i = maxKeep; i < all.length; i++) {
       try {
@@ -249,6 +267,30 @@ export class VaultManager {
       }
     }
     return fileName;
+  }
+
+  /** 将 RepoFs（如 Documents/自选目录 uri 仓库）内所有文件暂存到沙箱目录以便 zlib 打包备份。 */
+  private stageRepoFiles(repo: RepoFs, stageDir: string): number {
+    const relFiles: string[] = repo.listFilesRecursive('', 12);
+    let copied: number = 0;
+    for (const rel of relFiles) {
+      const norm: string = VaultPath.normalize(rel);
+      if (norm.length === 0 || norm.startsWith('.history/') || norm.startsWith('.trash/')) {
+        continue;
+      }
+      const destFile: string = `${stageDir}/${norm}`;
+      const parentDir: string = VaultPath.dirname(destFile);
+      if (parentDir.length > 0 && !fileIo.accessSync(parentDir)) {
+        fileIo.mkdirSync(parentDir, true);
+      }
+      try {
+        ZipTransfer.copyUriToFile(repo.locate(norm), destFile);
+        copied++;
+      } catch (error) {
+        LOG.warn(`stage backup file failed: rel=${norm}`);
+      }
+    }
+    return copied;
   }
 
   /** 列出指定仓库的本地备份快照（按创建时间倒序）。 */
@@ -282,13 +324,18 @@ export class VaultManager {
     return list;
   }
 
-  /** 从本地备份快照恢复仓库内容并重新扫描索引。 */
+  /** 从本地备份快照恢复仓库内容并重新扫描索引（兼容沙箱与 Documents/自选目录仓库）。 */
   public async restoreBackup(vault: VaultInfo, backupName: string): Promise<boolean> {
     const backupsDir: string = `${this.context.filesDir}/backups`;
     const backupFile: string = `${backupsDir}/${backupName}`;
-    if (vault.rootPath.length === 0 || !fileIo.accessSync(backupFile)) {
+    if (!fileIo.accessSync(backupFile)) {
       return false;
     }
+    const repo: RepoFs = this.repo(vault);
+    if (!repo.rootAvailable()) {
+      return false;
+    }
+    const hasRawRoot: boolean = vault.rootPath.length > 0 && fileIo.accessSync(vault.rootPath);
     const tempDir: string = `${this.context.cacheDir}/restore_${Date.now()}`;
     const stashDir: string = `${this.context.cacheDir}/stash_${Date.now()}`;
     fileIo.mkdirSync(tempDir, true);
@@ -297,6 +344,14 @@ export class VaultManager {
     try {
       await ZipTransfer.decompressFromFile(backupFile, tempDir);
       const extractedRoot: string = this.resolveImportRoot(tempDir);
+      if (!hasRawRoot) {
+        // Documents/自选目录仓库：先写回全部解压文件并重扫索引（不粗暴清空用户目录）。
+        await this.writeDirectoryIntoRepo(extractedRoot, '', repo);
+        await NoteDao.removeByVault(this.context, vault.id);
+        await this.scanVault(vault);
+        stashConsumed = true;
+        return true;
+      }
       // 现行内容先整体挪进 stash 再拷入备份内容：恢复中途失败可原样搬回。
       // 旧实现"先清空后拷贝"一旦失败会把仓库留在半空状态（数据丢失）。
       fileIo.mkdirSync(stashDir, true);
@@ -349,6 +404,36 @@ export class VaultManager {
     } catch (error) {
       LOG.error('rollback from stash failed, stash kept for manual recovery');
       return false;
+    }
+  }
+
+  private async writeDirectoryIntoRepo(srcDir: string, relPrefix: string, repo: RepoFs): Promise<void> {
+    const entries: string[] = fileIo.listFileSync(srcDir);
+    for (const name of entries) {
+      const srcPath: string = `${srcDir}/${name}`;
+      const relPath: string = relPrefix.length === 0 ? name : `${relPrefix}/${name}`;
+      const stat: fileIo.Stat = fileIo.statSync(srcPath);
+      if (stat.isDirectory()) {
+        repo.mkdir(relPath, true);
+        await this.writeDirectoryIntoRepo(srcPath, relPath, repo);
+      } else {
+        const f: fileIo.File = fileIo.openSync(srcPath, fileIo.OpenMode.READ_ONLY);
+        try {
+          const buf: ArrayBuffer = new ArrayBuffer(stat.size);
+          let offset: number = 0;
+          while (offset < stat.size) {
+            const read: number = fileIo.readSync(f.fd, buf, { offset: offset, length: stat.size - offset });
+            if (read <= 0) {
+              break;
+            }
+            offset += read;
+          }
+          const payload: ArrayBuffer = offset === stat.size ? buf : buf.slice(0, offset);
+          await repo.writeBytes(relPath, payload);
+        } finally {
+          fileIo.closeSync(f);
+        }
+      }
     }
   }
 

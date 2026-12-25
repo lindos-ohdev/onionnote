@@ -2043,6 +2043,34 @@
     {
       "name": "sync_toast_desc",
       "value": "手动同步或有文件变更完成时弹出简要结果（无变更后台静默）"
+    },
+    {
+      "name": "settings_quick_task_tag",
+      "value": "快捷待办标签"
+    },
+    {
+      "name": "settings_quick_task_tag_hint",
+      "value": "从桌面卡片新增待办到今日日记「待办事项」标题下时自动追加，留空则不加标签"
+    },
+    {
+      "name": "settings_quick_task_tag_placeholder",
+      "value": "例如：#task"
+    },
+    {
+      "name": "settings_quick_task_tag_none",
+      "value": "无标签"
+    },
+    {
+      "name": "settings_quick_task_tag_saved",
+      "value": "快捷待办标签已保存"
+    },
+    {
+      "name": "settings_card_show_completed",
+      "value": "卡片显示已完成待办"
+    },
+    {
+      "name": "settings_card_show_completed_desc",
+      "value": "开启后在桌面卡片显示已完成项（带勾选标记和删除线），关闭则仅显示未完成项"
     }
   ]
 }
