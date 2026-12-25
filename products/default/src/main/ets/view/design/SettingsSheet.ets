@@ -349,9 +349,9 @@ export struct SettingsSheet {
                 .width('100%')
                 .margin({ top: 10 })
 
-                if (this.quickFolderChoices().length > 0) {
+                if (this.quickFolderChoices(this.newNoteFolderInput, this.vm.newNoteFolder).length > 0) {
                   Flex({ wrap: FlexWrap.Wrap }) {
-                    ForEach(this.quickFolderChoices(), (folderPath: string) => {
+                    ForEach(this.quickFolderChoices(this.newNoteFolderInput, this.vm.newNoteFolder), (folderPath: string) => {
                       Text(folderPath)
                         .fontSize(11)
                         .fontColor(this.vm.newNoteFolder === folderPath
@@ -438,7 +438,7 @@ export struct SettingsSheet {
                     this.toast($r('app.string.settings_daily_note_saved'));
                   })
 
-                ForEach(this.quickDailyFolderChoices(), (folderPath: string) => {
+                ForEach(this.quickDailyFolderChoices(this.dailyNoteFolderInput, this.vm.dailyNoteFolder), (folderPath: string) => {
                   Text(folderPath)
                     .fontSize(11)
                     .fontColor(this.vm.dailyNoteFolder === folderPath
@@ -719,19 +719,18 @@ export struct SettingsSheet {
     this.toast($r('app.string.settings_daily_note_saved'));
   }
 
-  private quickDailyFolderChoices(): string[] {
-    const result: string[] = ['日记'];
-    for (const f of this.quickFolderChoices()) {
-      if (!result.includes(f)) {
-        result.push(f);
-      }
-    }
-    return result.length > 10 ? result.slice(0, 10) : result;
+  private quickDailyFolderChoices(query: string = '', saved: string = ''): string[] {
+    const q: string = query.trim().toLowerCase();
+    if (q.length === 0 || q === saved.trim().toLowerCase()) { return []; }
+    const result: string[] = '日记'.indexOf(q) >= 0 ? ['日记'] : [];
+    for (const f of this.quickFolderChoices(query, saved)) { if (!result.includes(f)) { result.push(f); } }
+    return result;
   }
 
-  private quickFolderChoices(): string[] {
-    const all: string[] = this.vm.listAllFolders();
-    return all.length > 12 ? all.slice(0, 12) : all;
+  private quickFolderChoices(query: string = '', saved: string = ''): string[] {
+    const q: string = query.trim().toLowerCase();
+    if (q.length === 0 || q === saved.trim().toLowerCase()) { return []; }
+    return this.vm.listAllFolders().filter((f: string): boolean => f.toLowerCase().indexOf(q) >= 0);
   }
 
   /** 主题模式单选胶囊。 */
