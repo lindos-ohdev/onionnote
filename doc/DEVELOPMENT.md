@@ -51,6 +51,14 @@
   - **修复跨进程 `preferences` 缓存导致全库勾选后跳回今日待办（2026-12-25）**：`FormRefreshService` 与 `FormQuickTaskPrefs` 统一新增 `getFreshPrefs()`（读取前调用 `preferences.removePreferencesFromCache`），确保主应用与独立 `:form` 进程共享的 `form_dim_*`/`form_scope_*`/`quick_task_*` 始终读取最新值。`Mate 90 Pro` 实测切至 `全库待办` 勾选完成后仍稳定停留在 `全库待办 2`。
   - **全仓审计加固（2026-12-25）**：① 将服务卡片偏好从 `onionnote_preferences` 彻底剥离到独立存储 **`onionnote_form_prefs`**（`FormRefreshService` + `FormQuickTaskPrefs` 读写全走 `getFreshPrefs()`），杜绝主应用 `VaultViewModel`/`SyncViewModel`/`NoteSortPrefs` 的 `flush()` 覆盖 `:form` 进程写入的卡片状态；② `FormExtensionAbility.handleToggleTask` 改为始终直接调用 `refreshForm(context, formId)` 立即刷新本卡片并自动补登记 `ensureFormRegistered`，再通过 `refreshAllForms(context, formId)` 刷新其他卡片，杜绝旧卡片因缺失于 `active_form_ids` 而勾选后不刷新的问题。
   - **修复 `Documents`/自选目录仓库快照备份与恢复失效（2026-12-25）**：`VaultManager.createBackup`/`restoreBackup` 原先在 `vault.rootPath.length === 0` 时直接返回空/失败（`userDir` 仓库只有 `rootUri`）；改为通过 `RepoFs` 暂存至沙箱临时目录后走 `zlib.compressFile`（跳过 `.history/`、`.trash/`），恢复时通过 `repo.writeBytes` 写回并重建索引（不清空用户目录）。`vault` 单测 **41/41**、`devecocli build` 成功。
+  - **晚间批次：卡片滑动、Mermaid 布局、工具栏定制、下拉同步、配置随仓同步、云端时间显示与工作台通屏（2026-12-25）**：
+    - **卡片待办纵向滑动**（`d3e2ee2`）：`MAX_CARD_TASKS` 提升至 `30`；`2*2`/`2*4`/`4*4` 待办列表改为纵向 `List` + `ListItem`（`scrollBar(Auto)`、`edgeEffect(Spring)`、`clip(true)`），不与桌面翻页冲突。
+    - **Mermaid 流程图布局与渲染修复**（`7287627`）：修复纵向 `TD` 层间距误用 `nodeWidth` 导致 9 节点被撑至 ~2200vp、节点贴左对齐与并行节点重叠的根因；改用「`Canvas` 画连线/贝塞尔箭头 + 原生 ArkUI 组件画节点」自适应深浅色、CJK/ASCII 视觉宽度估算、外层横滑容器及 `@Monitor('source', 'rootNodeId')`。`markdown` 单测 **112/112** 通过。
+    - **快捷工具栏定制（第一/二期）+ 代码块 `{ }` + `⋯` 上方托盘**（`dadb82a`）：新增 `EditorToolbarPrefs.ets`、`EditorToolbarSetting.ets`（设置 → 编辑与新建 → 快捷工具栏），支持 ↑/↓ 自定义顺序、显隐开关、主栏/菜单切换、点击频次静默统计与手动「按使用频率重排」；`↶`/`↷` 固定右侧；新增代码块 `{ }` 按钮（阅读态右上角一键复制）；修复 `linearGradient` 渐隐方向（`angle: 90`）；将 `⋯` 由会抢焦点收起键盘且向下弹出的 `.bindMenu()` 替换为工具栏上方不可聚焦的横向滚动托盘 `moreTray()`。
+    - **笔记/收藏页下拉 WebDAV 同步**（`eff1099`）：新增浮空三态胶囊 `PullSyncIndicator.ets`（`↓ 下拉同步` / `↑ 松开立即同步` / `正在同步…` / `✓ 已同步`，含相对时间、450ms 防闪烁、1200ms 冷却、未配置 5s 冷却轻提示、失败提示、无障碍朗读），`Refresh` builder 留空防文字侵入标题栏，进入 `Done` 即启动 2 秒倒计时后淡出隐藏。
+    - **非敏感配置项随仓持久化与 WebDAV 双向同步**（`a2dbb5d`）：新增 `AppSettingsBackup.ets`（`.onionnote/settings.json`），白名单同步排版/主题/排序/工具栏布局（剥离高频 `counts`）/目录设置/卡片待办设置；按 `vaultId` 隔离哈希与时间戳、严禁写入账号密码/URL/本地路径/卡片 ID、读写 `onionnote_form_prefs` 前清缓存、远端恢复后异步回调即时重载内存态与刷新卡片。
+    - **云端时间同步与首页真实修改时间显示**（`becdfb9`、`068bc5d`）：提取 `SyncMtimeHelper.ets`，统一归一化毫秒/秒级远端 `mtime`；规划期仅收集 `plan.mtimeRepairs`（严格只读），推迟至 `persistSyncState()` 提交期执行并回读磁盘 `mtime` 更新基线，且仅在远端时间严格早于本地 >60s 时回写（防 WebDAV `PUT` 上传时间反向覆盖旧笔记）；`HomeNoteCards.ets` 全部 5 种卡片优先展示真实 `mtime`（无则回退 `openedAt`），跨年日期显示完整 `YYYY-MM-DD`。`default` 单测 **99/99** 通过。
+    - **工作台查看/编辑页底部通屏修复**（`2e1025c`）：移除 `WorkspaceView.ets` 最外层硬编码 `.padding({ bottom: this.bottomInset })`，让阅读、编辑、分栏、外部预览与侧栏均延展至屏幕最底端；`editFab` 与键盘收起态 `EditorToolbar` 按 `bottomInset` 单独避让系统手势条（键盘弹出态零重复留白）。
 
 ## 近期变更（2026-12-24，v1.6.9 小版本发布）
 
