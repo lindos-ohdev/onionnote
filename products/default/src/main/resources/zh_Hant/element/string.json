@@ -1030,7 +1030,7 @@
     },
     {
       "name": "design_more_templates_sub",
-      "value": "會議紀錄 · 週報 · 讀書筆記"
+      "value": "從範本快速新增筆記"
     },
     {
       "name": "design_more_sync",
@@ -1930,31 +1930,31 @@
     },
     {
       "name": "design_more_trash_sub",
-      "value": "檢視、復原或清除已刪筆記"
+      "value": "復原或清除已刪筆記"
     },
     {
       "name": "design_more_editor_sub_root_on",
-      "value": "新增至根目錄 · 連按兩下編輯已開啟"
+      "value": "根目錄 · 雙擊編輯開"
     },
     {
       "name": "design_more_editor_sub_root_off",
-      "value": "新增至根目錄 · 連按兩下編輯未開啟"
+      "value": "根目錄 · 雙擊編輯關"
     },
     {
       "name": "design_more_editor_sub_current_on",
-      "value": "新增至目前目錄 · 連按兩下編輯已開啟"
+      "value": "目前目錄 · 雙擊編輯開"
     },
     {
       "name": "design_more_editor_sub_current_off",
-      "value": "新增至目前目錄 · 連按兩下編輯未開啟"
+      "value": "目前目錄 · 雙擊編輯關"
     },
     {
       "name": "design_more_editor_sub_folder_on",
-      "value": "新增至 %s · 連按兩下編輯已開啟"
+      "value": "%s · 雙擊編輯開"
     },
     {
       "name": "design_more_editor_sub_folder_off",
-      "value": "新增至 %s · 連按兩下編輯未開啟"
+      "value": "%s · 雙擊編輯關"
     },
     {
       "name": "design_more_about_version_sub",

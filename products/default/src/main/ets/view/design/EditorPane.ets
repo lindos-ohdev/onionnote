@@ -92,6 +92,7 @@ export struct EditorPane {
   @Event onRequestInsertTemplate: () => void = (): void => {};
   @Event onRequestSaveAsTemplate: () => void = (): void => {};
   @Event onNoteMutated: () => void = (): void => {};
+  @Event onFabVisibleChange: (visible: boolean) => void = (_visible: boolean): void => {};
   @Event onPreviewImage: (uri: string) => void = (_uri: string): void => {};
   /** 外部只读预览时请求导入当前仓库（editAfter 表示导入成功后立即进入编辑态）。 */
   @Event onRequestImportExternal: (editAfter: boolean) => void = (_editAfter: boolean): void => {};
@@ -139,6 +140,10 @@ export struct EditorPane {
   private editorStackHeight: number = 0;
   /** 编辑器面板自身实际宽度（vp），用于超宽屏缩进居中排版。 */
   @Local paneWidthVp: number = 0;
+  private lastReadingScrollY: number = 0;
+  private lastFabVisible: boolean = true;
+
+  @Computed get isCompactHeader(): boolean { return this.paneWidthVp > 0 && this.paneWidthVp < 420; }
 
   @Computed
   get effectiveDecorAvoidVp(): number {
@@ -245,6 +250,8 @@ export struct EditorPane {
     this.completionItems = [];
     this.wysiwygCompletion = null;
     this.readingSelecting = false;
+    this.lastReadingScrollY = 0;
+    this.setFabVisible(true);
     this.docController.scrollToTop();
     this.sourceMode = false;
     this.clearFormatState();
@@ -686,9 +693,8 @@ export struct EditorPane {
       onOpenAttachment: (target: string): void => {
         this.vm.openAttachmentByTarget(target);
       },
-      onSelectionChange: (active: boolean): void => {
-        this.readingSelecting = active;
-      }
+      onSelectionChange: (active: boolean): void => { this.readingSelecting = active; },
+      onScrollOffset: (yOffset: number): void => { this.handleReadingScroll(yOffset); }
     })
     .width('100%')
     .height('100%')
@@ -717,11 +723,11 @@ export struct EditorPane {
 
   /** 窄屏顶栏左侧返回与文件侧栏按钮（编辑器标题栏与窄屏空态兜底顶栏共用）。 */
   @Builder
-  narrowNavButtons(inHdsTitleBar: boolean = false) {
+  narrowNavButtons(inHdsTitleBar: boolean = false, compact: boolean = false) {
     Button({ type: ButtonType.Circle }) {
-      SymbolGlyph($r('sys.symbol.chevron_left')).fontSize(20).fontColor([$r('app.color.design_text_primary')])
+      SymbolGlyph($r('sys.symbol.chevron_left')).fontSize(compact ? 19 : 20).fontColor([$r('app.color.design_text_primary')])
     }
-    .width(40).height(40).padding(0).margin({ right: 6 }).flexShrink(0)
+    .width(compact ? 38 : 40).height(compact ? 38 : 40).padding(0).margin({ right: compact ? 4 : 6 }).flexShrink(0)
     .attributeModifier(new HeaderGlassBtnModifier(inHdsTitleBar && this.glassMaterial !== undefined))
     .systemMaterial(inHdsTitleBar ? this.glassMaterial : undefined)
     .hoverEffect(HoverEffect.Highlight)
@@ -729,9 +735,9 @@ export struct EditorPane {
     .onClick(() => { this.onRequestExit(); })
     if (this.vm.vaults.length > 0) {
       Button({ type: ButtonType.Circle }) {
-        SymbolGlyph($r('sys.symbol.rectangle_lefthalf_inset_filled')).fontSize(20).fontColor([$r('app.color.design_text_primary')])
+        SymbolGlyph($r('sys.symbol.rectangle_lefthalf_inset_filled')).fontSize(compact ? 19 : 20).fontColor([$r('app.color.design_text_primary')])
       }
-      .width(40).height(40).padding(0).margin({ right: 6 }).flexShrink(0)
+      .width(compact ? 38 : 40).height(compact ? 38 : 40).padding(0).margin({ right: compact ? 4 : 6 }).flexShrink(0)
       .attributeModifier(new HeaderGlassBtnModifier(inHdsTitleBar && this.glassMaterial !== undefined))
       .systemMaterial(inHdsTitleBar ? this.glassMaterial : undefined)
       .hoverEffect(HoverEffect.Highlight)
@@ -766,7 +772,7 @@ export struct EditorPane {
   editorHeader(inHdsTitleBar: boolean = false) {
     Row() {
       if (!this.isWide) {
-        this.narrowNavButtons(inHdsTitleBar)
+        this.narrowNavButtons(inHdsTitleBar, this.isCompactHeader)
       }
       // 标题区占据中间剩余弹性宽度；2in1 沉浸态下底层兼作自由窗口拖拽热区，避免 Blank 与 flexShrink 互相挤压导致右侧越界
       Stack({ alignContent: Alignment.Start }) {
@@ -893,25 +899,27 @@ export struct EditorPane {
           })
       } else {
         if (this.vm.selectedPath.length > 0) {
-          Button({ type: ButtonType.Circle }) {
-            SymbolGlyph(this.vm.isBookmarked(this.vm.selectedPath) ? $r('sys.symbol.star_fill') : $r('sys.symbol.star'))
-              .fontSize(20).fontColor([this.vm.isBookmarked(this.vm.selectedPath) ? $r('app.color.design_accent') : $r('app.color.design_text_primary')])
+          if (this.isWide || !this.isCompactHeader) {
+            Button({ type: ButtonType.Circle }) {
+              SymbolGlyph(this.vm.isBookmarked(this.vm.selectedPath) ? $r('sys.symbol.star_fill') : $r('sys.symbol.star'))
+                .fontSize(this.isCompactHeader ? 19 : 20).fontColor([this.vm.isBookmarked(this.vm.selectedPath) ? $r('app.color.design_accent') : $r('app.color.design_text_primary')])
+            }
+            .width(this.isCompactHeader ? 38 : 40).height(this.isCompactHeader ? 38 : 40).padding(0).margin({ left: this.isCompactHeader ? 4 : 6 }).flexShrink(0)
+            .attributeModifier(new HeaderGlassBtnModifier(inHdsTitleBar && this.glassMaterial !== undefined))
+            .systemMaterial(inHdsTitleBar ? this.glassMaterial : undefined).hoverEffect(HoverEffect.Highlight)
+            .accessibilityText(this.vm.isBookmarked(this.vm.selectedPath) ? $r('app.string.bookmark_remove') : $r('app.string.bookmark_add'))
+            .onClick(() => {
+              this.vm.toggleBookmark(this.vm.selectedPath).then((added: boolean): void => {
+                this.getUIContext().getPromptAction().showToast({ message: added ? $r('app.string.msg_bookmark_added') : $r('app.string.msg_bookmark_removed') });
+              });
+            })
           }
-          .width(40).height(40).padding(0).margin({ left: 6 }).flexShrink(0)
-          .attributeModifier(new HeaderGlassBtnModifier(inHdsTitleBar && this.glassMaterial !== undefined))
-          .systemMaterial(inHdsTitleBar ? this.glassMaterial : undefined).hoverEffect(HoverEffect.Highlight)
-          .accessibilityText(this.vm.isBookmarked(this.vm.selectedPath) ? $r('app.string.bookmark_remove') : $r('app.string.bookmark_add'))
-          .onClick(() => {
-            this.vm.toggleBookmark(this.vm.selectedPath).then((added: boolean): void => {
-              this.getUIContext().getPromptAction().showToast({ message: added ? $r('app.string.msg_bookmark_added') : $r('app.string.msg_bookmark_removed') });
-            });
-          })
-          if (this.isWide && !this.vm.isExternalMode) {
+          if (this.isWide && !this.vm.isExternalMode && (!this.isCompactHeader || this.splitActive)) {
             Button({ type: ButtonType.Circle }) {
               SymbolGlyph($r('sys.symbol.doc_text_on_doc_text')).fontSize(19)
                 .fontColor([this.splitActive ? $r('app.color.design_accent') : $r('app.color.design_text_primary')])
             }
-            .width(40).height(40).padding(0).margin({ left: 6 }).flexShrink(0)
+            .width(this.isCompactHeader ? 38 : 40).height(this.isCompactHeader ? 38 : 40).padding(0).margin({ left: this.isCompactHeader ? 4 : 6 }).flexShrink(0)
             .attributeModifier(new HeaderGlassBtnModifier(inHdsTitleBar && this.glassMaterial !== undefined, this.splitActive))
             .systemMaterial(inHdsTitleBar ? this.glassMaterial : undefined).hoverEffect(HoverEffect.Highlight)
             .accessibilityText($r('app.string.action_split')).keyboardShortcut('\\', [ModifierKey.CTRL])
@@ -920,9 +928,9 @@ export struct EditorPane {
         }
         Button({ type: ButtonType.Circle }) {
           SymbolGlyph(this.isWide ? $r('sys.symbol.rectangle_grid_1x2') : $r('sys.symbol.info_circle'))
-            .fontSize(20).fontColor([$r('app.color.design_text_primary')])
+            .fontSize(this.isCompactHeader ? 19 : 20).fontColor([$r('app.color.design_text_primary')])
         }
-        .width(40).height(40).padding(0).margin({ left: 6 }).flexShrink(0)
+        .width(this.isCompactHeader ? 38 : 40).height(this.isCompactHeader ? 38 : 40).padding(0).margin({ left: this.isCompactHeader ? 4 : 6 }).flexShrink(0)
         .attributeModifier(new HeaderGlassBtnModifier(inHdsTitleBar && this.glassMaterial !== undefined))
         .systemMaterial(inHdsTitleBar ? this.glassMaterial : undefined).hoverEffect(HoverEffect.Highlight)
         .accessibilityText($r('app.string.action_info'))
@@ -931,7 +939,7 @@ export struct EditorPane {
           Button({ type: ButtonType.Circle }) {
             MoreDotsIcon({ iconSize: 18, tintColor: $r('app.color.design_text_primary'), iconOpacity: 0.9 })
           }
-          .width(40).height(40).padding(0).margin({ left: 6 }).flexShrink(0)
+          .width(this.isCompactHeader ? 38 : 40).height(this.isCompactHeader ? 38 : 40).padding(0).margin({ left: this.isCompactHeader ? 4 : 6 }).flexShrink(0)
           .attributeModifier(new HeaderGlassBtnModifier(inHdsTitleBar && this.glassMaterial !== undefined))
           .systemMaterial(inHdsTitleBar ? this.glassMaterial : undefined).hoverEffect(HoverEffect.Highlight)
           .accessibilityText($r('app.string.note_more_actions')).bindMenu(this.noteActionsMenuBuilder)
@@ -968,7 +976,7 @@ export struct EditorPane {
     .width('100%')
     .height(56).margin({ top: inHdsTitleBar ? 0 : this.topInset })
     .padding({
-      left: this.isWide ? 20 : 16,
+      left: this.isWide && !this.isCompactHeader ? 20 : 16,
       right: 16 + this.effectiveDecorAvoidVp
     })
     .alignItems(VerticalAlign.Center)
@@ -1039,6 +1047,14 @@ export struct EditorPane {
   @Builder
   noteActionsMenuBuilder() {
     Menu() {
+      MenuItem({
+        symbolStartIcon: new SymbolGlyphModifier(this.vm.isBookmarked(this.vm.selectedPath) ? $r('sys.symbol.star_fill') : $r('sys.symbol.star')),
+        content: this.vm.isBookmarked(this.vm.selectedPath) ? $r('app.string.bookmark_remove') : $r('app.string.bookmark_add')
+      }).onClick(() => {
+        this.vm.toggleBookmark(this.vm.selectedPath).then((added: boolean): void => {
+          this.getUIContext().getPromptAction().showToast({ message: added ? $r('app.string.msg_bookmark_added') : $r('app.string.msg_bookmark_removed') });
+        });
+      })
       MenuItem({
         symbolStartIcon: new SymbolGlyphModifier(NoteMenuIcons.COPY_ALL),
         content: $r('app.string.action_copy_all')
@@ -1145,6 +1161,15 @@ export struct EditorPane {
     }
     return this.swipeStartX < EditorPane.EDGE_GESTURE_ZONE ||
       this.swipeStartX > this.contentWidth - EditorPane.EDGE_GESTURE_ZONE;
+  }
+
+  private setFabVisible(visible: boolean): void {
+    if (visible !== this.lastFabVisible) { this.lastFabVisible = visible; this.onFabVisibleChange(visible); }
+  }
+  private handleReadingScroll(yOffset: number): void {
+    if (yOffset <= 24) { this.setFabVisible(true); this.lastReadingScrollY = yOffset; return; }
+    if (yOffset - this.lastReadingScrollY > 18 && yOffset > 64) { this.setFabVisible(false); this.lastReadingScrollY = yOffset; }
+    else if (this.lastReadingScrollY - yOffset > 14) { this.setFabVisible(true); this.lastReadingScrollY = yOffset; }
   }
 
   /** 正文触摸：按下即收起窄屏弹层（信息面板 / 文件侧栏）。 */

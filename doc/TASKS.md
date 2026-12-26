@@ -19,6 +19,26 @@
 
 ## 进行中
 
+### [2026-12-26] 多形态设备笔记列表标题宽度与卡片信息架构优化
+- 状态：已完成
+- 目标：根治折叠展开态（`Mate X7` `md` `707.2vp`）及窄分栏自由窗（`2in1` `840–950vp` / 手动拖窄）下笔记列表标题严重截断（`Markdo...`）的问题，并消除全端列表卡片的行 2 路径冗余。
+- 范围：`HomeNoteCards.ets`、`DesignIndex.ets`（保持 `4755/4756` 行棘轮上限）、`SearchResultHeader.ets`、`EditorPane.ets`（`1801/1815` 行）、`WorkspaceView.ets`（`1862/1864` 行）、三 locale `string.json`（543 键）、`doc/DEVELOPMENT.md`、`doc/TASKS.md`。
+- 方案要点：
+  - `DesignIndex.ets`：`md` 下 `railBar` 收敛 `80 → 64vp`（padding `12 → 4`，保留 `56vp` 点击项与 `48vp` FAB）；修复 `splitNavBarWidthVp()` 在 `840vp` 的 `-83.5vp` 断崖（`md: min(400, max(280, w*0.5))`、`lg: min(560, max(400, w*0.4))`）；`navBarWidthRange([280, 640])` 收紧为 `[340, 640]` 防止 `lg` 拖窄压碎 `HdsNavigation` 标题与排序芯片。
+  - `HomeNoteCards.ets`：三类列表卡片统一去除行 2 冗余 `item.path`，时间移至行 2 与目录徽章并排（徽章补 `flexShrink(1)+Ellipsis`，时间 `flexShrink(0)`）；`HomeRecentNoteCard`/`HomeBookmarkNoteCard` 使用 `@Local cardWidthVp` + `@Computed isCompact`（扣减多选框 `28vp` 后 `< 300vp`）并保留 ≥40×42vp `responseRegion`；`HomeTimelineNoteRow` 将收藏星移至行 2。
+  - `SearchResultHeader.ets`：多选态改用 `Flex({ wrap: FlexWrap.Wrap })`，修复 `Mate X7` 展开窄栏下「移入回收站」右侧裁切。
+  - `EditorPane.ets` / `WorkspaceView.ets`：新增 `isCompactHeader`（`paneWidthVp < 420vp`）收紧圆按钮为 `38vp`/间距 `4vp`；`isWide` 窄栏收起已存在于 `...` 菜单的「分屏双开」按钮（分屏激活时保留），`!isWide` 窄栏将「收藏」收进 `...` 菜单首项（全端同步补齐菜单入口）；阅读态接入 `MdDocumentView.onScrollOffset` 实现下滑自动隐藏编辑 FAB、上滑/回顶/切篇自动恢复（复用现有 `@Monitor`）。
+  - 三 locale `string.json`：精简 `模板库`、`最近删除`、`编辑与新建` 副标题文案（543/543/543），消除 `Mate X7` `更多` 页最后 3 处省略号。
+- 分步清单：
+  - [x] 四台模拟器取证与华为文档核对
+  - [x] 修改 `DesignIndex.ets`、`HomeNoteCards.ets`、`SearchResultHeader.ets`
+  - [x] 修改 `EditorPane.ets`、`WorkspaceView.ets` 与三 locale `string.json`
+  - [x] 跑通 `check arkts`、`default` 单测（106/106）、`devecocli build` 与 `audit-guard.ps1`
+  - [x] 全四台模拟器重装实测（列表/时间线/收藏/多选/更多/右栏顶栏/FAB 滚隐/折叠态/拖窄极限）
+  - [x] 补充 `doc/DEVELOPMENT.md` 并汇报完整结果
+- 风险与回滚：`git checkout` 可完整回滚。
+- 最新进度：2026-12-26 13:46 全部完成并四端复测通过（无裁切、无重叠、无回归）。
+
 ### [2026-12-26] 代码块行号升级为 `LayoutManager` 双单 `Text`（恢复跨行划词复制）
 - 状态：已完成
 - 目标：在保留软折行像素级对齐与不复制行号的前提下，用 `TextController.getLayoutManager()` + 单只读行号 `Text` + 单完整代码 `Text` 恢复原生跨行拖选复制，消除 400 行悬崖并规避 `Canvas` 8192px 纹理上限。

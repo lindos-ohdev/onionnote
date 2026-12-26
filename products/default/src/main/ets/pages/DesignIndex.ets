@@ -86,7 +86,7 @@ const BAR_GAP_VP: number = 12;                // 胶囊与 FAB 间距
 const SLIDER_WIDTH_VP: number = 76;           // 滑块指示器宽度（适配三页签底栏）
 const SLIDER_HEIGHT_VP: number = 54;          // 滑块指示器高度
 const SLIDER_RADIUS_VP: number = 27;          // 滑块指示器圆角
-const RAIL_WIDTH_VP: number = 80;             // 宽屏 navigation rail 宽度
+const RAIL_WIDTH_VP: number = 80;             // 宽屏 lg navigation rail 宽度（md 收敛为 64）
 const RAIL_ITEM_VP: number = 56;              // rail 页签单元边长
 const RAIL_FAB_VP: number = 48;               // rail 底部 FAB 边长（收敛尺寸不抢居中页签重心）
 const WIDE_CONTENT_MAX_VP: number = 420;     // 宽 navBar 下 search/more 内容限宽（超出部分水平居中）
@@ -806,7 +806,7 @@ struct DesignIndex {
         .hideTitleBar(true)
       .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
         .navBarWidth(this.splitNavBarWidthVp())
-        .navBarWidthRange([280, 640])
+        .navBarWidthRange([340, 640])
         .minContentWidth(360)
         .padding({ left: this.leftInset, right: this.rightInset })
         .backgroundColor($r('app.color.design_bg'))
@@ -984,10 +984,9 @@ struct DesignIndex {
     this.applyKeyboardAvoidMode();
   }
 
-  /** Split 分栏 navBar 宽度：md 取 1/2 屏宽、lg 取 2/5 屏宽，均夹在 [280, 560] vp。 */
+  /** Split 分栏 navBar 宽度：md/lg 在 840vp 处连续衔接于 400vp，消除 0.5x→0.4x 断崖。 */
   private splitNavBarWidthVp(): number {
-    const ratio: number = this.widthBp === Breakpoints.LG ? 0.4 : 0.5;
-    return Math.min(560, Math.max(280, this.screenWidthVp * ratio));
+    return this.widthBp === Breakpoints.LG ? Math.min(560, Math.max(400, this.screenWidthVp * 0.4)) : Math.min(400, Math.max(280, this.screenWidthVp * 0.5));
   }
 
   /** 宽屏 Split 分栏空栈时自动压入工作台占位（EditorPane 空态），无动画。 */
@@ -1559,10 +1558,10 @@ struct DesignIndex {
 
       this.fabButton(RAIL_FAB_VP)
     }
-    .width(RAIL_WIDTH_VP)
+    .width(this.widthBp === Breakpoints.LG ? RAIL_WIDTH_VP : 64)
     .height('100%')
     .alignItems(HorizontalAlign.Center)
-    .padding({ top: this.topInset + 8, bottom: this.bottomInset + 16, left: 12, right: 12 })
+    .padding({ top: this.topInset + 8, bottom: this.bottomInset + 16, left: this.widthBp === Breakpoints.LG ? 12 : 4, right: this.widthBp === Breakpoints.LG ? 12 : 4 })
     .backgroundColor($r('app.color.design_glass_bg'))
     .border({ width: { right: 0.5 }, color: $r('app.color.design_stroke') })
   }
@@ -2122,7 +2121,7 @@ struct DesignIndex {
             .each((ri: RepeatItem<RecentNoteItem>) => {
               ListItem() {
                 HomeBookmarkNoteCard({
-                  item: ri.item, mtimeSec: this.vm.mtimeByPath.get(ri.item.path) ?? 0,
+                  item: ri.item, mtimeSec: this.vm.mtimeByPath.get(ri.item.path) ?? 0, dayKey: this.vm.dayKey,
                   selected: this.isWide && this.vm.selectedPath === ri.item.path,
                   onOpen: (p: string): void => { this.openHomeNoteCard(p); },
                   onToggleBookmark: (p: string): void => { this.toggleHomeBookmarkCard(p); },
@@ -2369,7 +2368,7 @@ struct DesignIndex {
   @Computed
   get drawerWidthVp(): number {
     if (this.isWide && this.swiperWidthVp > 0) {
-      const navW: number = this.swiperWidthVp + RAIL_WIDTH_VP;
+      const navW: number = this.swiperWidthVp + (this.widthBp === Breakpoints.LG ? RAIL_WIDTH_VP : 64);
       const candidate: number = Math.round(navW * 0.82);
       return Math.min(304, Math.max(220, candidate));
     }

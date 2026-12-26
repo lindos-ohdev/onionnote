@@ -117,7 +117,7 @@ export struct WorkspaceView {
   private treeMenuAnchorY: number = 0;
   private treeMenuPlace: Placement = Placement.BottomLeft; // 菜单展开方向：下方不足时切 TopLeft 向上展开
   @Local rootWidthVp: number = 400;   // 根容器尺寸（vp，菜单钳制基准）
-  @Local rootHeightVp: number = 800;
+  @Local rootHeightVp: number = 800; @Local fabVisible: boolean = true;
 
   private docController: MdDocumentViewController = new MdDocumentViewController();
   private secondaryDocController: MdDocumentViewController = new MdDocumentViewController();
@@ -757,9 +757,7 @@ export struct WorkspaceView {
       onOpenTag: (tag: string): void => {
         this.onOpenTag(tag);
       },
-      onNoteMutated: (): void => {
-        this.onNoteMutated();
-      },
+      onNoteMutated: (): void => { this.onNoteMutated(); }, onFabVisibleChange: (v: boolean): void => { DesignMotion.animateMicro(this.getUIContext(), () => { this.fabVisible = v; }); },
       onPreviewImage: (uri: string): void => {
         this.animAssign((): void => {
           this.previewImageUri = uri;
@@ -1391,6 +1389,7 @@ export struct WorkspaceView {
     .accessibilityText($r('app.string.action_edit'))
     .keyboardShortcut('e', [ModifierKey.CTRL])
     .transition(DesignMotion.sheetCardTransition(0.84))
+    .opacity(this.fabVisible ? 1 : 0).scale({ x: this.fabVisible ? 1 : 0.72, y: this.fabVisible ? 1 : 0.72 }).hitTestBehavior(this.fabVisible ? HitTestMode.Default : HitTestMode.None)
     .onClick(() => {
       this.vm.startEdit();
     })

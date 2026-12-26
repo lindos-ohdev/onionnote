@@ -16,35 +16,38 @@ export struct SearchResultHeader {
   @Event onTrash: () => void = (): void => {};
 
   build() {
-    Row({ space: 8 }) {
-      Text(this.countLabel)
-        .fontSize(12)
-        .fontColor($r('app.color.design_text_secondary'))
-        .layoutWeight(1)
-      if (this.selecting) {
+    if (this.selecting) {
+      Flex({
+        wrap: FlexWrap.Wrap,
+        justifyContent: FlexAlign.End,
+        alignItems: ItemAlign.Center
+      }) {
         Text(this.selectedCount >= this.totalCount && this.totalCount > 0 ?
           $r('app.string.action_deselect_all') : $r('app.string.action_select_all'))
           .fontSize(12)
           .fontColor($r('app.color.design_accent'))
-          .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+          .padding({ left: 8, right: 8, top: 5, bottom: 5 })
+          .margin({ left: 4, top: 2, bottom: 2 })
           .onClick(() => {
             this.onSelectAll();
           })
         Text($r('app.string.action_cancel'))
           .fontSize(12)
           .fontColor($r('app.color.design_text_primary'))
-          .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+          .padding({ left: 9, right: 9, top: 5, bottom: 5 })
           .borderRadius(12)
           .backgroundColor($r('app.color.design_elevated'))
+          .margin({ left: 4, top: 2, bottom: 2 })
           .onClick(() => {
             this.onCancel();
           })
         Text($r('app.string.action_move'))
           .fontSize(12)
           .fontColor($r('app.color.design_text_primary'))
-          .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+          .padding({ left: 9, right: 9, top: 5, bottom: 5 })
           .borderRadius(12)
           .backgroundColor($r('app.color.design_elevated'))
+          .margin({ left: 4, top: 2, bottom: 2 })
           .enabled(this.selectedCount > 0)
           .opacity(this.selectedCount > 0 ? 1 : 0.4)
           .onClick(() => {
@@ -53,24 +56,34 @@ export struct SearchResultHeader {
         Text($r('app.string.action_trash'))
           .fontSize(12)
           .fontColor($r('app.color.design_on_accent'))
-          .padding({ left: 12, right: 12, top: 5, bottom: 5 })
+          .padding({ left: 10, right: 10, top: 5, bottom: 5 })
           .borderRadius(12)
           .backgroundColor($r('app.color.design_accent'))
+          .margin({ left: 4, top: 2, bottom: 2 })
           .enabled(this.selectedCount > 0)
           .opacity(this.selectedCount > 0 ? 1 : 0.4)
           .onClick(() => {
             this.onTrash();
           })
-      } else if (this.hasResults) {
-        Text($r('app.string.search_select'))
-          .fontSize(12)
-          .fontColor($r('app.color.design_accent'))
-          .padding({ left: 10, right: 10, top: 5, bottom: 5 })
-          .onClick(() => {
-            this.onStartSelect();
-          })
       }
+      .width('100%')
+    } else {
+      Row({ space: 8 }) {
+        Text(this.countLabel)
+          .fontSize(12)
+          .fontColor($r('app.color.design_text_secondary'))
+          .layoutWeight(1)
+        if (this.hasResults) {
+          Text($r('app.string.search_select'))
+            .fontSize(12)
+            .fontColor($r('app.color.design_accent'))
+            .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+            .onClick(() => {
+              this.onStartSelect();
+            })
+        }
+      }
+      .width('100%')
     }
-    .width('100%')
   }
 }

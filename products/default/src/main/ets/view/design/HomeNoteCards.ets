@@ -31,9 +31,10 @@ struct CardMoreDotsButton {
         iconOpacity: 0.78
       })
     }
-    .width(this.compact ? 30 : 36)
-    .height(this.compact ? 28 : 36)
+    .width(this.compact ? 28 : 36)
+    .height(this.compact ? 30 : 36)
     .borderRadius(this.compact ? 10 : 12)
+    .responseRegion(this.compact ? { x: -6, y: -6, width: 40, height: 42 } : { x: 0, y: 0, width: 36, height: 36 })
     .hoverEffect(HoverEffect.Highlight)
     .accessibilityText($r('app.string.note_more_actions'))
     .onClick((event: ClickEvent) => {
@@ -123,9 +124,19 @@ export struct HomeRecentNoteCard {
     },
     (): void => { this.onLongPressEnd(); }
   );
+  /** 卡片实际宽度（vp），配合多选框扣减驱动紧凑态，避免折叠展开窄左栏标题截断。 */
+  @Local cardWidthVp: number = 0;
+
+  @Computed
+  get isCompact(): boolean {
+    if (this.cardWidthVp <= 0) {
+      return false;
+    }
+    return this.cardWidthVp - (this.selectionMode ? 28 : 0) < 300;
+  }
 
   build() {
-    Row({ space: 12 }) {
+    Row({ space: this.isCompact ? 6 : 12 }) {
       if (this.selectionMode) {
         Text(this.checked ? '✓' : '')
           .fontSize(12)
@@ -137,20 +148,30 @@ export struct HomeRecentNoteCard {
           .backgroundColor(this.checked ? $r('app.color.design_accent') : $r('app.color.design_elevated'))
           .border({ width: 1, color: $r('app.color.design_stroke') })
       }
-      Stack() {
-        SymbolGlyph(isDailyNotePath(this.item.path, this.dailyNoteFolder) ? $r('sys.symbol.calendar') : $r('sys.symbol.doc_plaintext'))
-          .fontSize(18)
-          .fontColor([noteTintFg(this.item.path)])
-          .width(20)
-          .height(20)
+      if (!this.isCompact) {
+        Stack() {
+          SymbolGlyph(isDailyNotePath(this.item.path, this.dailyNoteFolder) ? $r('sys.symbol.calendar') : $r('sys.symbol.doc_plaintext'))
+            .fontSize(18)
+            .fontColor([noteTintFg(this.item.path)])
+            .width(20)
+            .height(20)
+        }
+        .width(38)
+        .height(42)
+        .borderRadius(11)
+        .backgroundColor(noteTintPill(this.item.path))
       }
-      .width(38)
-      .height(42)
-      .borderRadius(11)
-      .backgroundColor(noteTintPill(this.item.path))
 
       Column({ space: 5 }) {
-        Row({ space: 6 }) {
+        Row({ space: 5 }) {
+          if (this.isCompact && isDailyNotePath(this.item.path, this.dailyNoteFolder)) {
+            SymbolGlyph($r('sys.symbol.calendar'))
+              .fontSize(14)
+              .fontColor([noteTintFg(this.item.path)])
+              .width(15)
+              .height(15)
+              .flexShrink(0)
+          }
           Text(this.item.title)
             .fontSize(15.5)
             .fontWeight(FontWeight.Medium)
@@ -164,7 +185,22 @@ export struct HomeRecentNoteCard {
               .fontColor([$r('app.color.design_accent')])
               .width(14)
               .height(14)
+              .flexShrink(0)
           }
+        }
+        .width('100%')
+
+        Row({ space: 8 }) {
+          Text(noteFolderBadge(this.item.path))
+            .fontSize(11)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(noteTintFg(this.item.path))
+            .padding({ left: 7, right: 7, top: 2, bottom: 2 })
+            .borderRadius(7)
+            .backgroundColor(noteTintPill(this.item.path))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .flexShrink(1)
           if (NoteTimeFormatter.effectiveNoteTimeMs(this.mtimeSec, this.item.openedAt) > 0) {
             Text(this.dayKey.length >= 0 ? formatNoteDisplayTime(NoteTimeFormatter.effectiveNoteTimeMs(this.mtimeSec, this.item.openedAt)) : '')
               .fontSize(11.5)
@@ -174,39 +210,21 @@ export struct HomeRecentNoteCard {
           }
         }
         .width('100%')
-
-        Row({ space: 6 }) {
-          Text(noteFolderBadge(this.item.path))
-            .fontSize(11)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(noteTintFg(this.item.path))
-            .padding({ left: 7, right: 7, top: 2, bottom: 2 })
-            .borderRadius(7)
-            .backgroundColor(noteTintPill(this.item.path))
-            .maxLines(1)
-          Text(this.item.path)
-            .fontSize(11.5)
-            .fontColor($r('app.color.design_text_secondary'))
-            .opacity(0.85)
-            .layoutWeight(1)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-        }
-        .width('100%')
+        .alignItems(VerticalAlign.Center)
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
 
       CardMoreDotsButton({
         tintColor: noteTintFg(this.item.path),
-        compact: false,
+        compact: this.isCompact,
         onTap: (x: number, y: number): void => {
           this.onMore(this.item.path, x, y);
         }
       })
     }
     .width('100%')
-    .padding({ left: 12, right: 10, top: 12, bottom: 12 })
+    .padding({ left: 12, right: this.isCompact ? 6 : 10, top: 12, bottom: 12 })
     .borderRadius(16)
     .backgroundColor(noteTintBg(this.item.path))
     .border({
@@ -214,6 +232,12 @@ export struct HomeRecentNoteCard {
       color: this.selected ? $r('app.color.design_accent') : noteTintPill(this.item.path)
     })
     .hoverEffect(HoverEffect.Highlight)
+    .onAreaChange((_oldVal: Area, newVal: Area): void => {
+      const w: number = Number(newVal.width);
+      if (w > 0 && w !== this.cardWidthVp) {
+        this.cardWidthVp = w;
+      }
+    })
     .gestureModifier(this.longPressMod)
     .onMouse((event: MouseEvent): void => {
       if (event.button === MouseButton.Right && event.action === MouseAction.Press) {
@@ -231,6 +255,7 @@ export struct HomeRecentNoteCard {
 export struct HomeBookmarkNoteCard {
   @Param item: RecentNoteItem = new RecentNoteItem();
   @Param mtimeSec: number = 0;
+  @Param dayKey: string = '';
   @Param selected: boolean = false;
   @Event onOpen: (path: string) => void = (_path: string): void => {};
   @Event onToggleBookmark: (path: string) => void = (_path: string): void => {};
@@ -249,32 +274,60 @@ export struct HomeBookmarkNoteCard {
     },
     (): void => { this.onLongPressEnd(); }
   );
+  @Local cardWidthVp: number = 0;
+
+  @Computed
+  get isCompact(): boolean {
+    return this.cardWidthVp > 0 && this.cardWidthVp < 300;
+  }
 
   build() {
-    Row({ space: 12 }) {
-      Stack() {
-        SymbolGlyph($r('sys.symbol.star_fill'))
-          .fontSize(16)
-          .fontColor([$r('app.color.design_accent')])
-          .width(18)
-          .height(18)
+    Row({ space: this.isCompact ? 6 : 12 }) {
+      if (!this.isCompact) {
+        Stack() {
+          SymbolGlyph($r('sys.symbol.star_fill'))
+            .fontSize(16)
+            .fontColor([$r('app.color.design_accent')])
+            .width(18)
+            .height(18)
+        }
+        .width(36)
+        .height(36)
+        .borderRadius(10)
+        .backgroundColor(noteTintPill(this.item.path))
+        .onClick(() => {
+          this.onToggleBookmark(this.item.path);
+        })
       }
-      .width(36)
-      .height(36)
-      .borderRadius(10)
-      .backgroundColor(noteTintPill(this.item.path))
-      .onClick(() => {
-        this.onToggleBookmark(this.item.path);
-      })
 
-      Column({ space: 4 }) {
-        Text(noteTitleFromPath(this.item.path))
-          .fontSize(15.5)
-          .fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.design_text_primary'))
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-        Row({ space: 6 }) {
+      Column({ space: 5 }) {
+        Row({ space: 5 }) {
+          if (this.isCompact) {
+            Stack() {
+              SymbolGlyph($r('sys.symbol.star_fill'))
+                .fontSize(13)
+                .fontColor([$r('app.color.design_accent')])
+                .width(14)
+                .height(14)
+            }
+            .width(18)
+            .height(20)
+            .flexShrink(0)
+            .responseRegion({ x: -6, y: -6, width: 30, height: 32 })
+            .onClick(() => {
+              this.onToggleBookmark(this.item.path);
+            })
+          }
+          Text(noteTitleFromPath(this.item.path))
+            .fontSize(15.5)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.design_text_primary'))
+            .layoutWeight(1)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
+        .width('100%')
+        Row({ space: 8 }) {
           Text(noteFolderBadge(this.item.path))
             .fontSize(11)
             .fontWeight(FontWeight.Medium)
@@ -283,29 +336,32 @@ export struct HomeBookmarkNoteCard {
             .borderRadius(7)
             .backgroundColor(noteTintPill(this.item.path))
             .maxLines(1)
-          Text(this.item.path)
-            .fontSize(11.5)
-            .fontColor($r('app.color.design_text_secondary'))
-            .opacity(0.85)
-            .layoutWeight(1)
-            .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .flexShrink(1)
+          if (NoteTimeFormatter.effectiveNoteTimeMs(this.mtimeSec, this.item.openedAt) > 0) {
+            Text(this.dayKey.length >= 0 ? formatNoteDisplayTime(NoteTimeFormatter.effectiveNoteTimeMs(this.mtimeSec, this.item.openedAt)) : '')
+              .fontSize(11.5)
+              .fontColor(noteTintFg(this.item.path))
+              .maxLines(1)
+              .flexShrink(0)
+          }
         }
         .width('100%')
+        .alignItems(VerticalAlign.Center)
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
 
       CardMoreDotsButton({
         tintColor: noteTintFg(this.item.path),
-        compact: false,
+        compact: this.isCompact,
         onTap: (x: number, y: number): void => {
           this.onMore(this.item.path, x, y);
         }
       })
     }
     .width('100%')
-    .padding({ left: 12, right: 10, top: 12, bottom: 12 })
+    .padding({ left: 12, right: this.isCompact ? 6 : 10, top: 12, bottom: 12 })
     .borderRadius(16)
     .backgroundColor(noteTintBg(this.item.path))
     .border({
@@ -313,6 +369,12 @@ export struct HomeBookmarkNoteCard {
       color: this.selected ? $r('app.color.design_accent') : noteTintPill(this.item.path)
     })
     .hoverEffect(HoverEffect.Highlight)
+    .onAreaChange((_oldVal: Area, newVal: Area): void => {
+      const w: number = Number(newVal.width);
+      if (w > 0 && w !== this.cardWidthVp) {
+        this.cardWidthVp = w;
+      }
+    })
     .gestureModifier(this.longPressMod)
     .onMouse((event: MouseEvent): void => {
       if (event.button === MouseButton.Right && event.action === MouseAction.Press) {
@@ -354,7 +416,15 @@ export struct HomeTimelineNoteRow {
     (): void => { this.onLongPressEnd(); }
   );
   /** 容器宽度驱动的紧凑态（< 320vp，适配折叠展开窄左栏、小窗分屏与多选模式）。 */
-  @Local isCompact: boolean = false;
+  @Local cardWidthVp: number = 0;
+
+  @Computed
+  get isCompact(): boolean {
+    if (this.cardWidthVp <= 0) {
+      return false;
+    }
+    return this.cardWidthVp - (this.selectionMode ? 28 : 0) < 320;
+  }
 
   build() {
     Row({ space: this.isCompact ? 8 : 12 }) {
@@ -402,64 +472,51 @@ export struct HomeTimelineNoteRow {
             .border({ width: 1, color: $r('app.color.design_stroke') })
           }
 
-          Column({ space: 4 }) {
-            Text(this.item.title)
-              .fontSize(this.isCompact ? 15 : 16)
-              .fontWeight(FontWeight.Bold)
-              .fontColor($r('app.color.design_text_primary'))
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-            Text(noteFolderBadge(this.item.path))
-              .fontSize(11)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(noteTintFg(this.item.path))
-              .padding({ left: this.isCompact ? 6 : 8, right: this.isCompact ? 6 : 8, top: 2, bottom: 2 })
-              .borderRadius(8)
-              .backgroundColor(noteTintPill(this.item.path))
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-          }
-          .alignItems(HorizontalAlign.Start)
-          .layoutWeight(1)
-
-          Row({ space: 2 }) {
-            Stack() {
-              SymbolGlyph(this.bookmarked ? $r('sys.symbol.star_fill') : $r('sys.symbol.star'))
-                .fontSize(16)
-                .fontColor([this.bookmarked ?
-                  $r('app.color.design_accent') : noteTintFg(this.item.path)])
-                .width(18)
-                .height(18)
-            }
-            .width(this.isCompact ? 28 : 32)
-            .height(this.isCompact ? 28 : 32)
-            .onClick(() => {
-              this.onToggleBookmark(this.item.path);
-            })
-
-            CardMoreDotsButton({
-              tintColor: noteTintFg(this.item.path),
-              compact: this.isCompact,
-              onTap: (x: number, y: number): void => {
-                this.onMore(this.item.path, x, y);
-              }
-            })
-          }
-        }
-        .width('100%')
-
-        Row({ space: 6 }) {
-          SymbolGlyph($r('sys.symbol.doc_plaintext'))
-            .fontSize(13)
-            .fontColor([noteTintFg(this.item.path)])
-            .width(14)
-            .height(14)
-          Text(this.item.path)
-            .fontSize(12)
-            .fontColor($r('app.color.design_text_secondary'))
+          Text(this.item.title)
+            .fontSize(this.isCompact ? 15 : 16)
+            .fontWeight(FontWeight.Bold)
+            .fontColor($r('app.color.design_text_primary'))
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .layoutWeight(1)
+
+          CardMoreDotsButton({
+            tintColor: noteTintFg(this.item.path),
+            compact: this.isCompact,
+            onTap: (x: number, y: number): void => {
+              this.onMore(this.item.path, x, y);
+            }
+          })
+        }
+        .width('100%')
+        .alignItems(VerticalAlign.Center)
+
+        Row({ space: 6 }) {
+          Text(noteFolderBadge(this.item.path))
+            .fontSize(11)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(noteTintFg(this.item.path))
+            .padding({ left: this.isCompact ? 6 : 8, right: this.isCompact ? 6 : 8, top: 2, bottom: 2 })
+            .borderRadius(8)
+            .backgroundColor(noteTintPill(this.item.path))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .flexShrink(1)
+          Blank()
+          Stack() {
+            SymbolGlyph(this.bookmarked ? $r('sys.symbol.star_fill') : $r('sys.symbol.star'))
+              .fontSize(15)
+              .fontColor([this.bookmarked ?
+                $r('app.color.design_accent') : noteTintFg(this.item.path)])
+              .width(16)
+              .height(16)
+          }
+          .width(24)
+          .height(24)
+          .flexShrink(0)
+          .onClick(() => {
+            this.onToggleBookmark(this.item.path);
+          })
           if (NoteTimeFormatter.effectiveNoteTimeMs(this.mtimeSec, this.item.openedAt) > 0) {
             Text(this.dayKey.length >= 0 ? formatNoteDisplayTime(NoteTimeFormatter.effectiveNoteTimeMs(this.mtimeSec, this.item.openedAt)) : '')
               .fontSize(11)
@@ -469,6 +526,7 @@ export struct HomeTimelineNoteRow {
           }
         }
         .width('100%')
+        .alignItems(VerticalAlign.Center)
       }
       .layoutWeight(1)
       .padding(this.isCompact ? 10 : 14)
@@ -493,12 +551,8 @@ export struct HomeTimelineNoteRow {
     .alignItems(VerticalAlign.Top)
     .onAreaChange((_oldVal: Area, newVal: Area): void => {
       const w: number = Number(newVal.width);
-      if (w > 0) {
-        const effective: number = w - (this.selectionMode ? 28 : 0);
-        const next: boolean = effective < 320;
-        if (next !== this.isCompact) {
-          this.isCompact = next;
-        }
+      if (w > 0 && w !== this.cardWidthVp) {
+        this.cardWidthVp = w;
       }
     })
   }

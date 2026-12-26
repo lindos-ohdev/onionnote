@@ -105,6 +105,20 @@
 - **验证**：`devecocli check arkts` 0 错误、`devecocli build` 成功、`audit-guard` `FAIL=0`；`2in1` 实测 `Doc2in1Test` 授权弹窗点击「允许」后成功创建 `日记/2026-12/2026-12-26.md`（零 `.tmp` 残留、零应用错误）；`Custom2in1Test` 经系统 FilePicker 选 `Documents/docs2`（含中文/空格/括号、空文件、`残留.md.tmp`）成功纳管并过滤 `.tmp`、创建嵌套日记成功、冷启动 `activated 1 custom vault permission(s)` 自动恢复、导出 zip 弹窗正常、删除仅移除应用登记且 `docs2/` 磁盘文件 100% 保留；`Mate 90 Pro` 新建弹窗已正确隐藏 `文档` 与无关开关。
 - **已知差异**：手机端（`Mate 90 Pro`）系统 FilePicker `selectMode: FOLDER` 在「浏览」模式下无直选底栏（需点右上角 `多选`），官方 `@ohos.file.picker` 亦注明部分目录选择选项仅 `2in1` 支持；真机 `nova 14 Ultra` 上线后建议复验。
 
+## 近期变更（2026-12-26，多形态设备笔记列表标题宽度与卡片信息架构优化）
+
+- **根因诊断**：
+  1. **结构性宽度被挤压**：`Mate X7` 展开（`2210×2416@500dpi`，`707.2vp` `md`）下 `minContentWidth(360)` 将 `navBarWidth` 钳制为 `347.2vp`，`railBar(80vp)` 占去左栏 23%，`filesPage` 仅剩 `267.2vp`（`morePage` 副标题同步大面积截断）；且 `splitNavBarWidthVp()` 在 `840vp` 从 `0.5×` 突降至 `0.4×`（`-83.5vp` 断崖），`navBarWidthRange([280, 640])` 允许 `lg` 拖窄至 `200vp` 压碎 `HdsNavigation` 标题与排序芯片。
+  2. **卡片信息架构冗余（全端共性）**：`HomeRecentNoteCard`（默认视图，此前 `d348094` 仅修了 `HomeTimelineNoteRow`）固定铬占去 `120vp`（左图标框 `50` + 右三点 `48` + padding `22`），行 1 标题与时间互抢（仅剩 `~73vp`，跨年日期 `~43vp`），行 2 同时展示 `noteFolderBadge` 与完整 `item.path`（与 `noteTitleFromPath` 100% 重复，常截断成 `示例/...` / `Temp...`）。
+  3. **华为文档对照**：《屏幕类型布局场景》（`bpta-multi-device-screen-layout`）建议在 `lg ≥ 840vp` 将底部导航挪移为侧边栏；综合折痕区（`Mate X7` `foldCreaseRegion` `327.7–379.5vp`）与 `773vp` 方形屏垂直高度（底部胶囊占 `104vp`），本项目在 `md` 保留侧边栏但收敛宽度至 `64vp`，从卡片 IA 根治宽度饥饿。
+- **改动**：
+  - [DesignIndex.ets](products/default/src/main/ets/pages/DesignIndex.ets)（`4755/4756` 行）：`md` 下 `railBar` 收敛 `80 → 64vp`（padding `12 → 4`，保留 `56vp` 点击项与 `48vp` FAB），`drawerWidthVp` 同步跟随；`splitNavBarWidthVp()` 在 `840vp` 连续衔接于 `400vp`；`navBarWidthRange` 收紧为 `[340, 640]`；`HomeBookmarkNoteCard` 补传 `dayKey`。
+  - [HomeNoteCards.ets](products/default/src/main/ets/view/design/HomeNoteCards.ets)：`HomeRecentNoteCard`/`HomeBookmarkNoteCard`/`HomeTimelineNoteRow` 统一去除行 2 冗余 `item.path`，时间移至行 2 与 `noteFolderBadge`（补 `flexShrink(1)+Ellipsis`）并排、`time` 设为 `flexShrink(0)`；前两者新增 `@Local cardWidthVp` + `@Computed isCompact`（扣减多选框后 `< 300vp`，隐藏通用图标框、保留日记/收藏行内图标与 `responseRegion` ≥40×42vp 触控热区）；`HomeTimelineNoteRow` 将收藏星移至行 2 释放标题宽度。
+  - [SearchResultHeader.ets](products/default/src/main/ets/view/design/SearchResultHeader.ets)：多选态改用 `Flex({ wrap: FlexWrap.Wrap })`，修复 `Mate X7` 展开窄栏下「移入回收站」右侧裁切。
+  - [EditorPane.ets](products/default/src/main/ets/view/design/EditorPane.ets)（`1801/1815` 行）/ [WorkspaceView.ets](products/default/src/main/ets/view/design/WorkspaceView.ets)（`1862/1864` 行）：新增 `isCompactHeader`（`paneWidthVp < 420vp`），紧凑态收紧按钮为 `38vp`/间距 `4vp`，宽栏窄分屏隐藏已存在于 `...` 的分屏双开按钮（激活态保留），窄屏将收藏收进 `...` 菜单首项（全端补齐）；接入 `MdDocumentView.onScrollOffset` 实现下滑自动隐藏编辑 FAB、上滑/回顶/切篇恢复。
+  - 三 locale `string.json`（543/543/543）：精简 `模板库`、`最近删除`、`编辑与新建` 副标题文案。
+- **验证**：`devecocli check arkts` 0 错误、`default` 单测 **106/106**、`devecocli build` 成功、`audit-guard` `FAIL=0`；四台模拟器全量重装实测通过（`Mate X7` 展开左右双栏标题均 100% 完整、`更多` 页全部 8 条副标题无省略、下滑 FAB 自动隐藏不遮挡正文且上滑恢复、`Mate X7` 折叠态与 `Mate 90 Pro` 大字体标题宽度显著提升、`Huawei_2in1_Foldable` 自由窗与 `MatePad Pro 13` 常规及拖窄至 `340vp` 极限均无回归）。
+
 ## 近期变更（2026-12-26，列表时间方案 A 绝对时间 + 自然日，并修复同步 `mtime` 修复漏调）
 
 - **问题**：

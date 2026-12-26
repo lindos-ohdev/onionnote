@@ -1030,7 +1030,7 @@
     },
     {
       "name": "design_more_templates_sub",
-      "value": "Meetings · Weekly · Reading"
+      "value": "Create from templates"
     },
     {
       "name": "design_more_sync",
@@ -1930,31 +1930,31 @@
     },
     {
       "name": "design_more_trash_sub",
-      "value": "View, restore, or empty deleted notes"
+      "value": "Restore or empty deleted notes"
     },
     {
       "name": "design_more_editor_sub_root_on",
-      "value": "Save to root · double-tap edit on"
+      "value": "Root · double-tap on"
     },
     {
       "name": "design_more_editor_sub_root_off",
-      "value": "Save to root · double-tap edit off"
+      "value": "Root · double-tap off"
     },
     {
       "name": "design_more_editor_sub_current_on",
-      "value": "Save to current folder · double-tap edit on"
+      "value": "Current · double-tap on"
     },
     {
       "name": "design_more_editor_sub_current_off",
-      "value": "Save to current folder · double-tap edit off"
+      "value": "Current · double-tap off"
     },
     {
       "name": "design_more_editor_sub_folder_on",
-      "value": "Save to %s · double-tap edit on"
+      "value": "%s · double-tap on"
     },
     {
       "name": "design_more_editor_sub_folder_off",
-      "value": "Save to %s · double-tap edit off"
+      "value": "%s · double-tap off"
     },
     {
       "name": "design_more_about_version_sub",
