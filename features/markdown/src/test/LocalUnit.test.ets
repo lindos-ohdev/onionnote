@@ -1185,5 +1185,32 @@ export default function markdownParserTest() {
         expect(steps < 16).assertTrue();
       }
     });
+
+    it('keepsIntrawordStarMultiplicationAndPreservesCjkAndNestedEmphasis', 0, () => {
+      // 词内/算式单星号必须保持纯文本（不得把 2*3*4 吃成斜体 234）
+      const literalCases: string[] = ['2*3*4', '1920*1080*60', 'a*b*c', 'foo*bar*baz'];
+      for (const sample of literalCases) {
+        const doc = MarkdownParser.parse(sample);
+        expect(doc.blocks.length).assertEqual(1);
+        expect(doc.blocks[0].inlines.length).assertEqual(1);
+        expect(doc.blocks[0].inlines[0].type).assertEqual(MdInlineType.TEXT);
+        expect(doc.blocks[0].inlines[0].text).assertEqual(sample);
+      }
+      // 粗体包裹算式：外层粗体保留，内层 2*3*4 不误成斜体
+      const boldMath = MarkdownParser.parse('**2*3*4**');
+      expect(boldMath.blocks[0].inlines[0].type).assertEqual(MdInlineType.STRONG);
+      expect(boldMath.blocks[0].inlines[0].children[0].type).assertEqual(MdInlineType.TEXT);
+      expect(boldMath.blocks[0].inlines[0].children[0].text).assertEqual('2*3*4');
+      // 斜体包裹算式：findMarkerEnd 跳过词内 *，匹配最外层闭合
+      const italicMath = MarkdownParser.parse('*2*3*4*');
+      expect(italicMath.blocks[0].inlines[0].type).assertEqual(MdInlineType.EMPHASIS);
+      expect(italicMath.blocks[0].inlines[0].children[0].type).assertEqual(MdInlineType.TEXT);
+      expect(italicMath.blocks[0].inlines[0].children[0].text).assertEqual('2*3*4');
+      // 中文无空格斜体与 ** 词内粗体不得受影响
+      const cjkEm = MarkdownParser.parse('中文*强调*中文');
+      expect(cjkEm.blocks[0].inlines.some((n) => n.type === MdInlineType.EMPHASIS)).assertTrue();
+      const boldWord = MarkdownParser.parse('**BoldWord**N**ormalWord**');
+      expect(boldWord.blocks[0].inlines.filter((n) => n.type === MdInlineType.STRONG).length).assertEqual(2);
+    });
   });
 }

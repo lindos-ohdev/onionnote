@@ -314,11 +314,9 @@ export class InlineParser {
   /** 解析 *斜体* / **粗体** / ***粗斜体*** / _斜体_ / __粗体__。 */
   private parseEmphasis(text: string, start: number, end: number, marker: string,
     depth: number): InlineParseResult | null {
-    if (marker === '_') {
-      const previous: string = start > 0 ? text.charAt(start - 1) : ' ';
-      if (this.isWordChar(previous)) {
-        return null;
-      }
+    const previous: string = start > 0 ? text.charAt(start - 1) : ' ';
+    if (marker === '_' && this.isWordChar(previous)) {
+      return null;
     }
     let runLength: number = 0;
     while (start + runLength < end && text.charAt(start + runLength) === marker) {
@@ -329,6 +327,12 @@ export class InlineParser {
     }
     const contentStart: number = start + runLength;
     if (contentStart >= end || text.charAt(contentStart) === ' ' || text.charAt(contentStart) === '\n') {
+      return null;
+    }
+    // 单星号被 ASCII 字母数字夹在词内/算式内（如 2*3*4、1920*1080*60、a*b*c）不作为斜体起始，
+    // 保留中文无空格斜体（中文*强调*中文）与 ** 粗体（**Bold**N**ormal**）。
+    if (marker === '*' && runLength === 1 &&
+      this.isWordChar(previous) && this.isWordChar(text.charAt(contentStart))) {
       return null;
     }
     const close: number = this.findMarkerEnd(text, contentStart, end, marker, runLength, depth);
@@ -391,7 +395,10 @@ export class InlineParser {
         const prev: string = index > 0 ? text.charAt(index - 1) : ' ';
         const next: string = index + run < end ? text.charAt(index + run) : '';
         const intrawordUnderscore: boolean = marker === '_' && this.isWordChar(next);
-        if (run >= markerLength && prev !== ' ' && prev !== '\n' && prev !== '\t' && !intrawordUnderscore) {
+        const intrawordStar: boolean = marker === '*' && markerLength === 1 && run === 1 &&
+          this.isWordChar(prev) && this.isWordChar(next);
+        if (run >= markerLength && prev !== ' ' && prev !== '\n' && prev !== '\t' &&
+          !intrawordUnderscore && !intrawordStar) {
           return index;
         }
         if (depth < 16) {
