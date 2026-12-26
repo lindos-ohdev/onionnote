@@ -105,6 +105,12 @@
 - **验证**：`devecocli check arkts` 0 错误、`devecocli build` 成功、`audit-guard` `FAIL=0`；`2in1` 实测 `Doc2in1Test` 授权弹窗点击「允许」后成功创建 `日记/2026-12/2026-12-26.md`（零 `.tmp` 残留、零应用错误）；`Custom2in1Test` 经系统 FilePicker 选 `Documents/docs2`（含中文/空格/括号、空文件、`残留.md.tmp`）成功纳管并过滤 `.tmp`、创建嵌套日记成功、冷启动 `activated 1 custom vault permission(s)` 自动恢复、导出 zip 弹窗正常、删除仅移除应用登记且 `docs2/` 磁盘文件 100% 保留；`Mate 90 Pro` 新建弹窗已正确隐藏 `文档` 与无关开关。
 - **已知差异**：手机端（`Mate 90 Pro`）系统 FilePicker `selectMode: FOLDER` 在「浏览」模式下无直选底栏（需点右上角 `多选`），官方 `@ohos.file.picker` 亦注明部分目录选择选项仅 `2in1` 支持；真机 `nova 14 Ultra` 上线后建议复验。
 
+## 近期变更（2026-12-26，发布 v1.6.14）
+
+- **范围**：合入 `f54f8b9`（多形态列表卡片信息架构、窄栏顶栏、多选换行、`更多` 页副标题精简、阅读态编辑 FAB 自动滚隐）与 `7831188`（`< 1120vp` 分屏双开自动收起左栏、`NoteHistoryStack` 会话级访问历史后退/前进）。
+- **版本**：`AppScope/app.json5` 升至 `1.6.14`（`versionCode: 1000816`、`buildVersion: "29"`），同步更新 `README.md`、`doc/TASKS.md`。
+- **产物**：GitHub Release `v1.6.14` 仅附带未签名 `onionnote-1.6.14-unsigned.hap`；本地单独保留发布签名 `onionnote-1.6.14-release-signed.app` 并经 `hap-sign-tool verify-app`/`verify-profile` 校验。
+
 ## 近期变更（2026-12-26，分屏双开宽度自动折叠 P0 与访问历史后退/前进 P1）
 
 - **方案决策**：保留「分屏双开」服务同时对照场景，明确不做 Chrome 式多标签栏（避免窄屏截断回归与 `VaultViewModel` 单文档架构冲突）；补齐会话级访问历史栈解决来回跳转痛点。
