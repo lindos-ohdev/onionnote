@@ -19,6 +19,23 @@
 
 ## 进行中
 
+### [2026-12-26] 发布 v1.6.12 小版本
+- 状态：已完成
+- 目标：一并合入桌面卡片 `#task` 清理/排版升级（`2202303`）与阅读器 `2*3*4` 词内单星号误判斜体修复（`a1d8015`），发布 `v1.6.12`（`versionCode: 1000814`、`buildVersion: "27"`）。
+- 范围：`AppScope/app.json5`、`README.md`、`doc/DEVELOPMENT.md`、`doc/TASKS.md`、Release 产物。
+
+### [2026-12-26] 桌面服务卡片去除 `#task` 前缀、全尺寸字号与排版优化及复杂待办清理
+- 状态：已完成
+- 目标：在所有规格桌面服务卡片（`1*2` / `2*2` / `2*4` / `4*4`）隐藏前缀/尾随 `#task`（及用户配置的快捷待办标签），只展示干净的待办正文；优化复杂/奇葩待办的显示清理（Markdown 语法、链接、Wiki 链接、冗余元数据、空白与超长词换行）；按 HarmonyOS 官方设计规范优化全尺寸字号与行数并完成模拟器视觉实测。
+- 范围：`FormTaskHelper.ets`、`FormRefreshService.ets`、`cards/FormCard.ets`、`QuickTaskTagSetting.ets`、`features/vault/src/main/ets/db/BlockDao.ets`、`products/default/src/test/AbilityHardening.test.ets`、`doc/DEVELOPMENT.md`。**不做**：修改磁盘源笔记内容、改动 `FormTaskLocator` 原文定位语义。
+- 分步清单：
+  - [x] 完成代码审计、HarmonyOS 服务卡片规范调研与 `Mate 90 Pro` 基线截图
+  - [x] 实现 `formatDisplayText`、有序任务对齐、`locateText` 透传、`QuickTaskTagSetting` 刷新与 `FormCard` 四尺寸排版/字号升级
+  - [x] 补充极端复杂待办单测（`AbilityHardening.test.ets`），运行 `check arkts`、单测与 `devecocli build`
+  - [x] 在 `Mate 90 Pro` 模拟器上实测全部 4 种规格（`1*2` / `2*2` / `2*4` / `4*4`）与 14 条极端/奇葩待办的视觉截图与交互（当场抓出 `@Builder` 按值传参切断响应式更新的真 Bug、孤立 `·` 换行及 `2*2` 断行密度微调并复测通过）
+  - [x] 汇总报告并更新 `doc/DEVELOPMENT.md`、`audit-guard.ps1`
+- 最新进度：2026-12-26 已全部完成：`check arkts` 0 错误、`vault` **44/44** / `default` **105/105**、`devecocli build` 成功、`audit-guard` `FAIL=0`，四尺寸卡片视觉与交互（切换全库/勾选回写/跨卡同步/直达源笔记）全部验证通过。
+
 ### [2026-12-26] 发布 v1.6.11 小版本
 - 状态：已完成
 - 目标：发布 `v1.6.11`（`versionCode: 1000813`、`buildVersion: "26"`），包含云端 WebDAV 拉取真实 `mtime` 修复与全仓 `sha256` 大小写/时间戳边界统一。

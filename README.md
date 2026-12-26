@@ -6,7 +6,7 @@
 
 **HarmonyOS 原生 · 本地优先 · 双链 Markdown 知识库应用**
 
-[![Version](https://img.shields.io/badge/version-v1.6.11-6F5BD6?style=flat-square)](AppScope/app.json5)
+[![Version](https://img.shields.io/badge/version-v1.6.12-6F5BD6?style=flat-square)](AppScope/app.json5)
 [![Platform](https://img.shields.io/badge/HarmonyOS-API%2024%2B%20(%E5%85%BC%E5%AE%B9%2026.0.0)-262321?style=flat-square)](#构建与运行)
 [![ArkTS](https://img.shields.io/badge/ArkTS-ComponentV2%20%2B%20Trace-556F5A?style=flat-square)](#技术架构与模块结构)
 [![Local-First](https://img.shields.io/badge/Storage-Local--First%20%2B%20WebDAV-7A6842?style=flat-square)](#五webdav-流式安全同步与本地快照备份)
@@ -15,7 +15,7 @@
 面向 HarmonyOS 生态的本地优先（Local-First）Markdown 知识库与双链笔记应用。<br/>
 纯血 ArkTS 原生渲染与所见即所得写作 · HiDPI 表格与矢量图表 · 毫秒级 RDB / FTS5 中文检索引擎 · WebDAV 流式增量同步 · 全场景多端自适应。
 
-[**华为应用市场邀请测试**](https://appgallery.huawei.com/apptest/iccQPCNYX4) · [**GitHub Release (v1.6.11)**](https://github.com/lindos-ohdev/onionnote/releases/tag/v1.6.11) · [界面预览](#界面预览) · [核心特性](#核心特性) · [架构设计](#技术架构与模块结构) · [构建与运行](#构建与运行)
+[**华为应用市场邀请测试**](https://appgallery.huawei.com/apptest/iccQPCNYX4) · [**GitHub Release (v1.6.12)**](https://github.com/lindos-ohdev/onionnote/releases/tag/v1.6.12) · [界面预览](#界面预览) · [核心特性](#核心特性) · [架构设计](#技术架构与模块结构) · [构建与运行](#构建与运行)
 
 <br/>
 
@@ -30,7 +30,7 @@
 | 渠道 | 适用对象与说明 | 获取入口 |
 |---|---|---|
 | **华为应用市场（AppGallery 邀请测试）** | 推荐终端用户直接使用，官方商店通道分发与自动更新（当前处于公开邀请测试阶段） | [**加入邀请测试体验**](https://appgallery.huawei.com/apptest/iccQPCNYX4)<br/>`https://appgallery.huawei.com/apptest/iccQPCNYX4` |
-| **GitHub Releases（未签名包）** | 供开发者源码对照、模拟器调试或自行配置个人签名证书重签安装（严禁分发调试签名包） | [`onionnote-1.6.11-unsigned.hap`](https://github.com/lindos-ohdev/onionnote/releases/download/v1.6.11/onionnote-1.6.11-unsigned.hap)（[v1.6.11 发布页](https://github.com/lindos-ohdev/onionnote/releases/tag/v1.6.11)） |
+| **GitHub Releases（未签名包）** | 供开发者源码对照、模拟器调试或自行配置个人签名证书重签安装（严禁分发调试签名包） | [`onionnote-1.6.12-unsigned.hap`](https://github.com/lindos-ohdev/onionnote/releases/download/v1.6.12/onionnote-1.6.12-unsigned.hap)（[v1.6.12 发布页](https://github.com/lindos-ohdev/onionnote/releases/tag/v1.6.12)） |
 
 ---
 
@@ -38,7 +38,7 @@
 
 | 项目 | 说明 |
 |---|---|
-| **当前版本** | `v1.6.11`（`versionCode: 1000813`） |
+| **当前版本** | `v1.6.12`（`versionCode: 1000814`） |
 | **应用包名** | `com.mrsong.onionnote`（`vendor: mrsong`） |
 | **入口与扩展能力** | `DefaultAbility`、桌面服务卡片（`FormExtensionAbility`）、系统 `.md` / 纯文本分享接收（`ShareExtensionAbility`）、系统文件「打开方式」（`file` scheme `viewData` / `editData`）、应用数据备份恢复（`DefaultBackupAbility`）与桌面长按快捷方式 |
 | **适配设备形态** | 手机（Phone）、折叠屏 / 阔直屏（Foldable）、平板（Tablet）与 PC / 2in1 键盘操作 |
@@ -179,7 +179,7 @@ products/default (UI · ViewModel · 能力扩展)
 <summary><b>展开查看完整工程目录结构</b></summary>
 
 ```text
-AppScope/                         应用级配置与版本信息（v1.6.11, versionCode: 1000813）
+AppScope/                         应用级配置与版本信息（v1.6.12, versionCode: 1000814）
 common/                           HAR：通用 UI、响应式工具、统一动效与硬件加密存储
   constants/                      CommonConstants
   ui/                             EmptyState、FileTreeView、FileTreeDataSource、MoreDotsIcon
@@ -254,7 +254,7 @@ hdc install -r products/default/build/default/outputs/default/default-default-si
 hdc shell aa start -a DefaultAbility -b com.mrsong.onionnote
 ```
 
-> 上架合规与安全说明：GitHub Release 仅发布未签名包 `onionnote-1.6.11-unsigned.hap`，不包含开发者签名证书与任何敏感凭据；终端用户请优先通过 [**华为应用市场邀请测试**](https://appgallery.huawei.com/apptest/iccQPCNYX4) 获取官方签名体验包。
+> 上架合规与安全说明：GitHub Release 仅发布未签名包 `onionnote-1.6.12-unsigned.hap`，不包含开发者签名证书与任何敏感凭据；终端用户请优先通过 [**华为应用市场邀请测试**](https://appgallery.huawei.com/apptest/iccQPCNYX4) 获取官方签名体验包。
 
 ---
 
@@ -262,6 +262,7 @@ hdc shell aa start -a DefaultAbility -b com.mrsong.onionnote
 
 | 版本 | 核心里程碑 |
 |---|---|
+| **`v1.6.12`** | **桌面服务卡片隐藏 `#task`、复杂待办显示清理与四尺寸字号排版升级 + 修复阅读器词内/算式单星号误判斜体**：1）所有规格桌面卡片（`1*2`/`2*2`/`2*4`/`4*4`）自动隐藏行首/行尾独立 `#task` 与用户配置的快捷待办标签（复用 `TagRules.isTagChar` 边界，保留 `#task/work`、`#tasks`、句中 `#task` 及其他业务标签），清理 Markdown 链接/图片/Wiki 链接/强调/HTML/冗余元数据并保留优先级与紧凑截止日期（`·\u00A0MM-DD`），空壳待办回退原文；2）`BlockDao` 与 `FormTaskHelper` 对齐支持有序任务（`1. [ ]`），`FormRefreshService` 透传原文 `locateText` 保障跳转精准，`QuickTaskTagSetting` 保存标签即刷新卡片；3）对照 HarmonyOS 规范升级四尺寸字号与紧凑热区（文案 ≥ `10fp`、正文 ≥ `12fp`、开放 `maxLines(2)`，优化长串软断行不拆短日期），修复 ArkUI V1 `@Builder` 按值传参切断响应式更新的真 Bug；4）修复 `InlineParser` 对词内/算式单星号（如 `2*3*4`、`1920*1080*60`、`a*b*c`）误判斜体的问题（保留中文无空格斜体与 `**` 词内粗体）。 |
 | **`v1.6.11`** | **修复云端 WebDAV 拉回丢失真实修改时间 & 统一全仓哈希大小写与时间戳边界**：1）`WebDavProvider.list()` 通过 `mergeManifestEntry` 保留 `.onionnote/manifest.json` 的原始 `mtime`（`PROPFIND` 被 PUT 重置或缺失时，经 `sha256` 校验精确还原真实修改时间）；2）`streamToPath()` 捕获 HTTP `GET Last-Modified` 头兜底，`<getlastmodified>` 补 `xmlUnescape()`；3）新增单一事实源 `SyncMtimeHelper.sameHash()`（大小写不敏感且拒绝空哈希），统一收敛 `SyncMtimeHelper`、`SyncEngine` 全部 6 处哈希判等、`ConflictResolver` 与 `WebDavProvider.manifestKeyOf*`，消除 HarmonyOS 大写 `sha256` 与其它客户端小写 `sha256` 导致的误重复拉取；4）`pullRemote` 消费还原后的真实时间戳（消除假「云端刚更新」横幅），`RepoFs.utimes()` 补整型保护、路径防误传与诊断日志，并统一过滤负值/`NaN` 异常时间戳。 |
 | **`v1.6.10`** | **大仓库防冻屏优化、桌面服务卡片升级、列表时间方案 A 与公共目录兼容修复**：1）大仓库性能重构：新增 `VaultTreeScanner` 在 `TaskPool` 子线程单遍迭代扫描并剪枝 `.history`/`.trash`，URI 仓库 12ms 时间片让帧；`DbHelper.runInTransaction` 将单篇索引合并为单写事务并串行化防 `14800024`；`scanVault` 改为差异更新并跳过未变更文件 `sha256`；`selectVault` 首屏立即可用并后台异步增量索引（带 `indexRunGen` 代际取消）；`NoteSortPrefs` 缓存 `intl.Collator`；`refreshAllTags` 改 O(T)、`shelfNotes` 改 O(1)。2,500 篇笔记模拟器实测冷启动首帧 ~200ms、0 冻屏；2）桌面服务卡片：右侧标签改为修改时间（方案 B），修复空待办行虚增角标计数与超长英文/标识提前截断（`\u200B` 渲染断词），加固 `pathFilter`、`ResultSet` 关闭、`safeFormId` 与偏好串行队列；3）首页列表时间统一为方案 A（今天 `HH:mm` / 自然日昨天 / `MM-DD` / `YYYY-MM-DD`）并补齐 `HomeTimelineNoteRow` 窄栏紧凑态；4）修复成功同步路径漏调 `mtimeRepairs`、`Documents/` 公共目录 `renameSync -13` 与手机端误露 `文档` 入口；5）含下拉同步胶囊零遮挡、隐藏目录过滤、Mermaid 跑道形节点与工具栏定制等体验完善。 |
 | **`v1.6.9`** | **用户自选目录仓库、批量选择与同步可诊断性增强**：1）全面收口 `RepoFs` 仓库根抽象，新增 userDir 仓库（`location_type`/`root_uri` 持久化、真实路径列出/读写、原子写与安全删除、权限持久化与失效提示），修复自选目录空列表/无法新建，并在仓库管理页展示实际位置；2）笔记与搜索结果支持「选择」全选、批量移入回收站与批量移动；3）修复 `RichEditor` 同步重入导致的 `Stack overflow` 崩溃（引用计数事务守卫）；4）笔记列表默认「最近修改」排序，时间/文件名双向切换并持久化（#13）；5）修复抽屉返回后主 `Swiper` 过冲冻结与窄屏侧栏 `FileTreeView` 底边越界；6）同步网络异常（代理/VPN、DNS、证书、明文 HTTP 拦截等）统一输出「原因 + 错误码 + 请求阶段 + 原始信息」，首条连接失败即中止整轮，目录不可用/未配置时不再静默返回（#12）；7）DB 迁移失败不再抬升 `user_version`，`readText` 失败不再静默成空串，`scanVault` 先校验仓库根再清索引，降低升级数据风险。 |

@@ -24,6 +24,22 @@
   - **复测与单测验证**：重装 `Mate 90 Pro` 后实测通过——`今日待办 1`（与可见行一致）且长词占满行宽显示 `#task ExtremeLongCardTaskTitle_...`、`01:09` 完整无裁切；勾选后删除线正常、角标实时变为 `0`、徽章更新为 `01:14`；切回 `全库待办 4` 未完成排前且全为 `昨天`、纵向滑动可见已完成区且无重叠；点击正文正常跳回 `2026-12-25` 笔记，`hilog` 零异常。`default` 单测 **101/101** 通过、`devecocli build` 成功、`audit-guard` `FAIL=0`。
 - **桌面服务卡片右侧标签改为方案 B（2026-12-26）**：[BlockDao.ets](features/vault/src/main/ets/db/BlockDao.ets) 在 `FormTaskItem` 与 `findUncompletedTasks` 透传 `n.mtime`；[FormRefreshService.ets](products/default/src/main/ets/form/FormRefreshService.ets) 复用 [NoteTimeFormatter.ets](products/default/src/main/ets/viewmodel/NoteTimeFormatter.ets) 单一事实源生成 `HH:mm` / `昨天` / `MM-DD` / `YYYY-MM-DD`，彻底消除原 `shortSourceLabel` 按 6 字符硬截断把 `2026-12-25` 切成 `2026-1…` 的问题；排序保持 `ORDER BY n.mtime DESC, b.ordinal ASC`；移除已无引用的 `FormTaskHelper.shortSourceLabel`。
 
+## 近期变更（2026-12-26，v1.6.12 小版本发布 & 阅读器词内/算式单星号修复）
+
+- **修复阅读器词内/算式单星号误判斜体**：[InlineParser.ets](features/markdown/src/main/ets/parser/InlineParser.ets) `parseEmphasis` 与 `findMarkerEnd` 对称拦截被 ASCII 字母数字夹住的单星号（`marker === '*' && runLength === 1 && isWordChar(prev) && isWordChar(next)`），根治 `2*3*4` 被误渲染为斜体 `234`（以及 `1920*1080*60`、`a*b*c`、`foo*bar*baz`），同时保留中文无空格斜体（`中文*强调*中文`）、`**` 词内粗体（`**BoldWord**N**ormalWord**`）与外层包裹算式（`**2*3*4**`、`*2*3*4*`）。[LocalUnit.test.ets](features/markdown/src/test/LocalUnit.test.ets) 新增 `keepsIntrawordStarMultiplicationAndPreservesCjkAndNestedEmphasis` 回归用例。
+- **发布范围**：`v1.6.11` 后至 `a1d8015`（`2202303` 桌面卡片清理与四尺寸字号排版升级 + `a1d8015` 阅读器单星号边界修复），版本号升至 `1.6.12`（`versionCode: 1000814`、`buildVersion: "27"`）。
+- **发布前验证**：`check arkts` 0 错误、`markdown` **114/114**、`vault` **44/44**、`default` **105/105**（共 **263/263**）；`Mate 90 Pro` 全尺寸卡片实测 + 阅读器 `note_external_edit.md` 中 `2*3*4` 原样显示验收通过。
+
+## 近期变更（2026-12-26，桌面服务卡片去除 `#task` 与全尺寸视觉/复杂待办优化）
+
+- **第一性原理根因**：① `BlockDao.findUncompletedTasks` 透传原始行体，`FormCard` 原样渲染 `#task ` 与 Markdown/元数据噪音（在 `2*2` 约 `84vp` 文本列中吃掉 ~45% 宽度，仅能显示 3–4 个字）；② 四尺寸硬编码 `maxLines(1)` 且字号偏小（`9.5fp` 时间徽章/`11.5fp` 正文），浪费 `4*4` 纵向空间且 `2*2` 顶栏宽度紧逼；③ `ForEach` 键缺少 `item.text` 导致显示规则变更后易滞留旧文本；④ `breakableDisplayText` 原 `{8,}` 会误拆 `2026-12-26` 等短日期；⑤ `QuickTaskTagSetting.saveTag` 后未即时刷新桌面卡片。
+- **修复与优化**：
+  - [FormTaskHelper.ets](products/default/src/main/ets/form/FormTaskHelper.ets)：新增纯函数 `formatDisplayText(rawText, configuredTag, currentYear?)`（复用 `TagRules.isTagChar` 与 `TaskMetadata.apply` 单一事实源）：精确剥离行首/行尾独立 `#task` 与用户配置标签（保留 `#task/work`、`#tasks`、`#task_v2`、句中 `#task` 及其他业务标签）；清理 HTML 注释、图片、Markdown 链接（线性扫描兼容 URL 圆括号）、Wiki 链接（`[[a|b]]`、`[[a#b]]`）、常见行内强调/代码/简单 HTML 与基础实体；仅保留高信号优先级图标与紧凑截止日期（` ·\u00A0MM-DD` / 跨年 `YYYY-MM-DD`，不间断空格防止行尾孤立 `·`）；空壳待办（如仅 `- [ ] #task`）回退原文防空白行。
+  - [BlockDao.ets](features/vault/src/main/ets/db/BlockDao.ets) 与 [FormTaskHelper.ets](products/default/src/main/ets/form/FormTaskHelper.ets) 对齐支持有序任务（`1. [ ]` ↔ `1. [x]`）；[FormRefreshService.ets](products/default/src/main/ets/form/FormRefreshService.ets) 透传原文 `locateText` 给 `FormTaskLocator`，保证点击清理后的正文仍精准定位源笔记；[QuickTaskTagSetting.ets](products/default/src/main/ets/view/design/QuickTaskTagSetting.ets) 保存标签后立即调用 `FormRefreshService.refreshAllForms`。
+  - [FormCard.ets](products/default/src/main/ets/form/cards/FormCard.ets)：对照 HarmonyOS 服务卡片设计规范升级四尺寸字号与紧凑热区（所有文案 ≥ `10fp`、正文 ≥ `12fp`）：`1*2` 标题 `13fp`/副标 `11fp`、`2*2` 正文 `12fp`（`lineHeight: 15.5`, `maxLines(2)`, 顶栏紧致适配）、`2*4` 左栏收窄至 `29%` + 正文 `12.5fp`（`maxLines(2)`）、`4*4` 正文 `13.5fp`（`lineHeight: 18.5`, `maxLines(2)`）+ 时间徽章 `10.5fp` + 页脚 `10.5fp`；`breakableDisplayText` 改为 `≥12` 字符且优先在 `/ _ - . ? & = :` 后软断行；`ForEach` 键补入 `item.text`。
+- **模拟器实测抓出的真 Bug 与复测**：首次实测在 `Mate 90 Pro` 上发现 `taskCount` 从 `0 → 14` 但列表仍停空态——根因是 ArkUI V1 `@Builder` 按值传入 `items: CardTaskItem[]` 切断了 `@LocalStorageProp('taskItemsJson')` 的响应式依赖跟踪；已改为在 `@Builder` 内直读 `this.parseTaskItems(30)` 并加 `cachedJson` 单次解析缓存。同时按真实截图修正孤立 `·` 换行（改 `\u00A0`）与 `2*2` 正文 `12fp` 密度。
+- **验证**：`check arkts` 0 错误、`vault` **44/44**、`default` **105/105**（新增 `cleans #task tags and extreme markdown syntax for form card display` 覆盖 15+ 类极端用例）、`devecocli build` 成功；`Mate 90 Pro` 实测 `1*2`/`2*2`/`2*4`/`4*4` 四尺寸卡片 + 14 条极端待办（含超长无空格 50 字符英文词完整 2 行换行、URL 优雅断行、有序任务勾选、`1*2`↔`4*4` 跨卡计数同步 `14→13`、回写 `✅ 2026-12-26` 及点击直达 `note_external_edit.md`）全部通过。
+
 ## 近期变更（2026-12-26，v1.6.11 小版本发布）
 
 - **发布范围**：`v1.6.10` 后至 `2f95d7c`（含规则调整为「极端条件测试必做」与云端拉取真实 `mtime` 修复 + 全仓 `sha256` 大小写与时间戳边界统一），版本号升至 `1.6.11`（`versionCode: 1000813`、`buildVersion: "26"`）。
