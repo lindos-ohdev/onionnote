@@ -4,6 +4,6 @@
   "description": "onionnote domain models and service interfaces.",
   "main": "Index.ets",
   "author": "",
-  "license": "Apache-2.0",
+  "license": "LicenseRef-MITNC-1.0",
   "dependencies": {}
 }

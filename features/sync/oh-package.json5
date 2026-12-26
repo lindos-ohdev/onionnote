@@ -4,7 +4,7 @@
   "description": "onionnote sync engine and providers.",
   "main": "Index.ets",
   "author": "",
-  "license": "Apache-2.0",
+  "license": "LicenseRef-MITNC-1.0",
   "dependencies": {
     "@ohos/domain": "file:../domain",
     "@ohos/common": "file:../../common",

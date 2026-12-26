@@ -70,7 +70,7 @@
     },
     {
       "name": "about_open_source",
-      "value": "Open Source"
+      "value": "Source & License"
     },
     {
       "name": "about_github",
@@ -78,11 +78,11 @@
     },
     {
       "name": "about_license",
-      "value": "Open Source License (MIT)"
+      "value": "License (MITNC-1.0)"
     },
     {
       "name": "about_copyright",
-      "value": "© 2026 lindos-ohdev · MIT License"
+      "value": "© 2026 lindos-ohdev · MITNC-1.0"
     },
     {
       "name": "sync_title",
@@ -1074,7 +1074,7 @@
     },
     {
       "name": "design_more_about_sub",
-      "value": "Open source on GitHub"
+      "value": "Source on GitHub"
     },
     {
       "name": "design_search_mode_full",
@@ -1966,7 +1966,7 @@
     },
     {
       "name": "design_more_about_version_sub",
-      "value": "v%s · Open source & privacy"
+      "value": "v%s · License & privacy"
     },
     {
       "name": "settings_editor_vault_section",

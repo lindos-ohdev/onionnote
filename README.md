@@ -10,7 +10,7 @@
 [![Platform](https://img.shields.io/badge/HarmonyOS-API%2024%2B%20(%E5%85%BC%E5%AE%B9%2026.0.0)-262321?style=flat-square)](#构建与运行)
 [![ArkTS](https://img.shields.io/badge/ArkTS-ComponentV2%20%2B%20Trace-556F5A?style=flat-square)](#技术架构与模块结构)
 [![Local-First](https://img.shields.io/badge/Storage-Local--First%20%2B%20WebDAV-7A6842?style=flat-square)](#五webdav-流式安全同步与本地快照备份)
-[![License](https://img.shields.io/badge/License-MIT-4B5563?style=flat-square)](LICENSE)
+[![License](https://img.shields.io/badge/License-MITNC--1.0-4B5563?style=flat-square)](LICENSE)
 
 面向 HarmonyOS 生态的本地优先（Local-First）Markdown 知识库与双链笔记应用。<br/>
 纯血 ArkTS 原生渲染与所见即所得写作 · HiDPI 表格与矢量图表 · 毫秒级 RDB / FTS5 中文检索引擎 · WebDAV 流式增量同步 · 全场景多端自适应。
@@ -292,8 +292,8 @@ hdc shell aa start -a DefaultAbility -b com.mrsong.onionnote
 
 ---
 
-## 相关文档与开源许可
+## 相关文档与许可
 
 * 架构决策与详细开发日志：[`doc/DEVELOPMENT.md`](doc/DEVELOPMENT.md)
 * 工程规范与构建/发布约定：[`AGENTS.md`](AGENTS.md)
-* 开源许可证：本项目基于 [`MIT License`](LICENSE) 开源。
+* 许可证：本项目后续版本采用 [`MIT + NO CLAUDE License (MITNC-1.0)`](LICENSE)（`LicenseRef-MITNC-1.0`，源码可见/非 OSI 认证开源许可；此前已按 `MIT License` 发布的版本仍沿用原许可）。

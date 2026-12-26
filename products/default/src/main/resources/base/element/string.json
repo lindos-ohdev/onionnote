@@ -70,7 +70,7 @@
     },
     {
       "name": "about_open_source",
-      "value": "开源"
+      "value": "源码与许可"
     },
     {
       "name": "about_github",
@@ -78,11 +78,11 @@
     },
     {
       "name": "about_license",
-      "value": "开源许可（MIT）"
+      "value": "许可协议（MITNC-1.0）"
     },
     {
       "name": "about_copyright",
-      "value": "© 2026 lindos-ohdev · MIT License"
+      "value": "© 2026 lindos-ohdev · MITNC-1.0"
     },
     {
       "name": "sync_title",
@@ -1074,7 +1074,7 @@
     },
     {
       "name": "design_more_about_sub",
-      "value": "GitHub 开源项目"
+      "value": "GitHub 源码仓库"
     },
     {
       "name": "design_search_mode_full",
@@ -1966,7 +1966,7 @@
     },
     {
       "name": "design_more_about_version_sub",
-      "value": "v%s · 开源与隐私"
+      "value": "v%s · 许可与隐私"
     },
     {
       "name": "settings_editor_vault_section",
