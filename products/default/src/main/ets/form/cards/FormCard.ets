@@ -2,6 +2,7 @@ interface RawCardTaskItem {
   path?: string;
   rawLine?: string;
   text?: string;
+  locateText?: string;
   source?: string;
   done?: boolean;
 }
@@ -10,6 +11,7 @@ class CardTaskItem {
   path: string = '';
   rawLine: string = '';
   text: string = '';
+  locateText: string = '';
   source: string = '';
   done: boolean = false;
 }
@@ -61,6 +63,9 @@ struct FormCard {
   @LocalStorageProp('taskCount') taskCount: number = 0;
   @LocalStorageProp('taskItemsJson') taskItemsJson: string = '[]';
   @LocalStorageProp('updatedAt') updatedAt: string = '';
+
+  private cachedJson: string = '';
+  private cachedItems: CardTaskItem[] = [];
 
   private isAllScope(): boolean {
     return this.scope === 'all';
@@ -126,10 +131,13 @@ struct FormCard {
   }
 
   private parseTaskItems(maxCount: number): CardTaskItem[] {
-    const items: CardTaskItem[] = [];
-    if (this.taskItemsJson.length === 0 || maxCount <= 0) {
-      return items;
+    if (maxCount <= 0 || this.taskItemsJson.length === 0) {
+      return [];
     }
+    if (this.cachedJson === this.taskItemsJson && this.cachedItems.length <= maxCount) {
+      return this.cachedItems;
+    }
+    const items: CardTaskItem[] = [];
     try {
       const parsed: RawCardTaskItem[] = JSON.parse(this.taskItemsJson) as RawCardTaskItem[];
       if (!Array.isArray(parsed)) {
@@ -142,6 +150,7 @@ struct FormCard {
         const path: string = typeof raw.path === 'string' ? raw.path : '';
         const rawLine: string = typeof raw.rawLine === 'string' ? raw.rawLine : '';
         const text: string = typeof raw.text === 'string' ? raw.text : '';
+        const locateText: string = typeof raw.locateText === 'string' ? raw.locateText : '';
         const source: string = typeof raw.source === 'string' ? raw.source : '';
         const done: boolean = raw.done === true;
         if (path.length > 0 && rawLine.length > 0 && text.length > 0) {
@@ -149,6 +158,7 @@ struct FormCard {
           item.path = path;
           item.rawLine = rawLine;
           item.text = text;
+          item.locateText = locateText;
           item.source = source;
           item.done = done;
           items.push(item);
@@ -156,6 +166,8 @@ struct FormCard {
       }
     } catch (_error) {
     }
+    this.cachedJson = this.taskItemsJson;
+    this.cachedItems = items;
     return items;
   }
 
@@ -197,13 +209,18 @@ struct FormCard {
   }
 
   /**
-   * 卡片不支持 wordBreak(WordBreak.BREAK_ALL)（编译报错 11706006），默认 BREAK_WORD 会把空格后的
-   * 长英文/标识整词推到下一行并在 maxLines(1) 下变成 "#task ..."。仅在渲染副本中为连续 ≥8 个
-   * 非空白 ASCII 字符插入零宽空格，不改动底层 item.text / openRouter / toggleTask 数据。
+   * 卡片不支持 wordBreak(WordBreak.BREAK_ALL)（编译报错 11706006）。
+   * 仅对 ≥12 字符的连续非空白 ASCII 串（URL、长标识、哈希等）做显示级软断行：
+   * - 不拆短词与日期（如 2026-12-26、v1.6.11、HarmonyOS）；
+   * - 优先在 / _ - . ? & = : 之后插入零宽空格；
+   * - 若不含分隔符的子段仍 ≥12 字符，再按字符插入零宽空格，避免 maxLines(2) 异常截断。
    */
   private breakableDisplayText(text: string): string {
-    return text.replace(/[A-Za-z0-9_.\-/]{8,}/g, (segment: string): string => {
-      return segment.split('').join('\u200B');
+    return text.replace(/[A-Za-z0-9_.\-/:?&=+@#%]{12,}/g, (segment: string): string => {
+      const soft: string = segment.replace(/([/_\-.?&=:])/g, '$1\u200B');
+      return soft.replace(/[A-Za-z0-9+@#%]{12,}/g, (pure: string): string => {
+        return pure.split('').join('\u200B');
+      });
     });
   }
 
@@ -245,28 +262,29 @@ struct FormCard {
   }
 
   @Builder
-  taskRow(item: CardTaskItem, showSource: boolean, compact: boolean) {
-    Row({ space: 4 }) {
-      // 大触控热区（30–34vp），隔离点击事件防止误触其他区域
+  taskRow(item: CardTaskItem, showSource: boolean, mode: number) {
+    // mode: 0=2x2紧凑, 1=2x4中等, 2=4x4宽松
+    Row({ space: mode === 0 ? 3 : 4 }) {
+      // 独立触控热区（24–28vp 宽 × ≥28–34vp 高），兼顾窄卡正文宽度与点击精度
       Row() {
         Row() {
           if (item.done) {
             Text('✓')
-              .fontSize(compact ? 9.5 : 10.5)
+              .fontSize(mode === 2 ? 10.5 : 10)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.design_on_accent'))
           }
         }
-          .width(compact ? 15 : 16)
-          .height(compact ? 15 : 16)
-          .borderRadius(compact ? 7.5 : 8)
-          .justifyContent(FlexAlign.Center)
-          .alignItems(VerticalAlign.Center)
-          .border({ width: 1.6, color: $r('app.color.design_accent') })
-          .backgroundColor(item.done ? $r('app.color.design_accent') : $r('app.color.design_surface_solid'))
+        .width(mode === 0 ? 14 : (mode === 1 ? 14.5 : 15.5))
+        .height(mode === 0 ? 14 : (mode === 1 ? 14.5 : 15.5))
+        .borderRadius(mode === 0 ? 7 : (mode === 1 ? 7.25 : 7.75))
+        .justifyContent(FlexAlign.Center)
+        .alignItems(VerticalAlign.Center)
+        .border({ width: 1.5, color: $r('app.color.design_accent') })
+        .backgroundColor(item.done ? $r('app.color.design_accent') : $r('app.color.design_surface_solid'))
       }
-      .width(compact ? 30 : 34)
-      .height(compact ? 30 : 34)
+      .width(mode === 0 ? 24 : (mode === 1 ? 26 : 28))
+      .height(mode === 0 ? 28 : (mode === 1 ? 30 : 34))
       .justifyContent(FlexAlign.Center)
       .alignItems(VerticalAlign.Center)
       .flexShrink(0)
@@ -276,19 +294,20 @@ struct FormCard {
       })
 
       Text(this.breakableDisplayText(item.text))
-        .fontSize(compact ? 11.5 : 12.5)
+        .fontSize(mode === 2 ? 13.5 : (mode === 1 ? 12.5 : 12))
+        .lineHeight(mode === 0 ? 15.5 : (mode === 1 ? 16.5 : 18.5))
         .fontColor(item.done ? $r('app.color.design_text_secondary') : $r('app.color.design_text_primary'))
         .decoration({ type: item.done ? TextDecorationType.LineThrough : TextDecorationType.None })
-        .maxLines(1)
+        .maxLines(2)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .layoutWeight(1)
         .onClick(() => {
-          this.openRouter('open_note', item.path, item.text);
+          this.openRouter('open_note', item.path, item.locateText.length > 0 ? item.locateText : item.text);
         })
 
       if (showSource && item.source.length > 0) {
         Text(item.source)
-          .fontSize(9.5)
+          .fontSize(10.5)
           .fontColor($r('app.color.design_tint_violet_fg'))
           .padding({ left: 6, right: 6, top: 2, bottom: 2 })
           .borderRadius(6)
@@ -298,11 +317,33 @@ struct FormCard {
       }
     }
     .width('100%')
-    .padding({ left: 2, right: 8, top: compact ? 2 : 4, bottom: compact ? 2 : 4 })
-    .borderRadius(compact ? 8 : 10)
+    .constraintSize({ minHeight: mode === 0 ? 30 : (mode === 1 ? 32 : 38) })
+    .padding({ left: mode === 0 ? 1 : 2, right: mode === 0 ? 6 : 8, top: mode === 0 ? 3 : 4, bottom: mode === 0 ? 3 : 4 })
+    .borderRadius(mode === 0 ? 8 : 10)
     .backgroundColor($r('app.color.design_surface_solid'))
     .border({ width: 0.5, color: $r('app.color.design_stroke') })
     .alignItems(VerticalAlign.Center)
+  }
+
+  @Builder
+  taskListSection(keyPrefix: string, showSource: boolean, mode: number, emptyHint: string) {
+    if (this.parseTaskItems(30).length > 0) {
+      List({ space: mode === 0 ? 4 : 5 }) {
+        ForEach(this.parseTaskItems(30), (item: CardTaskItem) => {
+          ListItem() {
+            this.taskRow(item, showSource, mode)
+          }
+        }, (item: CardTaskItem, idx: number): string =>
+          `${keyPrefix}_${idx}_${item.path}_${item.rawLine}_${item.text}_${item.done ? 1 : 0}_${item.source}`)
+      }
+      .width('100%')
+      .layoutWeight(1)
+      .scrollBar(BarState.Auto)
+      .edgeEffect(EdgeEffect.Spring)
+      .clip(true)
+    } else {
+      this.emptyTaskState(emptyHint)
+    }
   }
 
   @Builder
@@ -337,12 +378,12 @@ struct FormCard {
       this.dateBadge(28)
       Column({ space: 1 }) {
         Text(this.scopeShortTitle())
-          .fontSize(12.5)
+          .fontSize(13)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.design_text_primary'))
           .maxLines(1)
         Text(this.taskCount > 0 ? `${this.taskCount} 项` : '无待办')
-          .fontSize(10.5)
+          .fontSize(11)
           .fontColor($r('app.color.design_text_secondary'))
           .maxLines(1)
       }
@@ -351,7 +392,7 @@ struct FormCard {
       .onClick(() => {
         this.toggleScope();
       })
-      this.addCircleButton(26)
+      this.addCircleButton(28)
     }
     .width('100%')
     .height('100%')
@@ -364,25 +405,26 @@ struct FormCard {
   @Builder
   layout2x2() {
     Column({ space: 6 }) {
-      Row({ space: 6 }) {
+      Row({ space: 4 }) {
         // 仅标题胶囊响应范围切换，避免包裹 Blank/+ /↻ 导致误触
-        Row({ space: 5 }) {
-          this.dateBadge(22)
+        Row({ space: 4 }) {
+          this.dateBadge(20)
           Text(this.scopeShortTitle())
-            .fontSize(13)
+            .fontSize(12.5)
             .fontWeight(FontWeight.Bold)
             .fontColor($r('app.color.design_text_primary'))
             .maxLines(1)
           Text(this.countBadgeText())
-            .fontSize(10)
+            .fontSize(10.5)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.design_tint_violet_fg'))
-            .padding({ left: 5, right: 5, top: 1, bottom: 1 })
+            .padding({ left: 4, right: 4, top: 1, bottom: 1 })
             .borderRadius(6)
             .backgroundColor($r('app.color.design_tint_violet_pill'))
+            .maxLines(1)
         }
         .alignItems(VerticalAlign.Center)
-        .padding({ right: 2, top: 2, bottom: 2 })
+        .padding({ right: 2, top: 1, bottom: 1 })
         .borderRadius(8)
         .hitTestBehavior(HitTestMode.Block)
         .onClick(() => {
@@ -390,40 +432,25 @@ struct FormCard {
         })
 
         Blank()
-        this.refreshCircleButton(22)
-        this.addCircleButton(24)
+        this.refreshCircleButton(21)
+        this.addCircleButton(22)
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
 
-      if (this.parseTaskItems(30).length > 0) {
-        List({ space: 4 }) {
-          ForEach(this.parseTaskItems(30), (item: CardTaskItem) => {
-            ListItem() {
-              this.taskRow(item, false, true)
-            }
-          }, (item: CardTaskItem, idx: number): string => `2x2_${idx}_${item.path}_${item.rawLine}_${item.done ? 1 : 0}_${item.source}`)
-        }
-        .width('100%')
-        .layoutWeight(1)
-        .scrollBar(BarState.Auto)
-        .edgeEffect(EdgeEffect.Spring)
-        .clip(true)
-      } else {
-        this.emptyTaskState('点右上角 + 记一条')
-      }
+      this.taskListSection('2x2', false, 0, '点右上角 + 记一条')
     }
     .width('100%')
     .height('100%')
-    .padding(11)
+    .padding(10)
     .backgroundColor($r('app.color.design_bg'))
   }
 
   // ==================== 2*4 横向宽卡 ====================
   @Builder
   layout2x4() {
-    Row({ space: 10 }) {
-      // 左栏：品牌瓷纸日期区 + 新增待办胶囊
+    Row({ space: 8 }) {
+      // 左栏：紧凑品牌瓷纸日期区 + 新增待办胶囊（控制在 29%，为右侧正文让出更多空间）
       Column() {
         Column({ space: 2 }) {
           Text(this.todayMonth.length > 0 ? `${this.todayMonth} ${this.weekday}` : '今日')
@@ -431,21 +458,23 @@ struct FormCard {
             .fontColor($r('app.color.design_tint_violet_fg'))
             .maxLines(1)
           Text(this.dayLabel())
-            .fontSize(30)
+            .fontSize(28)
             .fontWeight(FontWeight.Bold)
             .fontColor($r('app.color.design_text_primary'))
-            .lineHeight(34)
+            .lineHeight(32)
           Text(this.taskCount > 0 ? `${this.taskCount} 项待办` : '无待办')
             .fontSize(10.5)
             .fontColor($r('app.color.design_text_secondary'))
-          Text(`${this.scopeTitle()} ⇄`)
-            .fontSize(9.5)
+            .maxLines(1)
+          Text(`${this.scopeShortTitle()} ⇄`)
+            .fontSize(10)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.design_tint_violet_fg'))
             .padding({ left: 6, right: 6, top: 2, bottom: 2 })
             .borderRadius(6)
             .backgroundColor($r('app.color.design_tint_violet_pill'))
-            .margin({ top: 4 })
+            .margin({ top: 3 })
+            .maxLines(1)
         }
         .width('100%')
         .alignItems(HorizontalAlign.Start)
@@ -455,8 +484,8 @@ struct FormCard {
 
         Blank()
 
-        Row({ space: 5 }) {
-          Row({ space: 3 }) {
+        Row({ space: 4 }) {
+          Row({ space: 2 }) {
             Text('+')
               .fontSize(13)
               .fontWeight(FontWeight.Medium)
@@ -468,8 +497,8 @@ struct FormCard {
               .maxLines(1)
           }
           .layoutWeight(1)
-          .height(28)
-          .borderRadius(14)
+          .height(26)
+          .borderRadius(13)
           .backgroundColor($r('app.color.design_accent'))
           .justifyContent(FlexAlign.Center)
           .alignItems(VerticalAlign.Center)
@@ -477,35 +506,21 @@ struct FormCard {
             this.openRouter('quick_add_task');
           })
 
-          this.refreshCircleButton(28)
+          this.refreshCircleButton(26)
         }
         .width('100%')
         .alignItems(VerticalAlign.Center)
       }
-      .width('34%')
+      .width('29%')
+      .constraintSize({ minWidth: 82, maxWidth: 96 })
       .height('100%')
-      .padding(11)
+      .padding(9)
       .borderRadius(14)
       .backgroundColor($r('app.color.design_tint_violet_bg'))
 
       // 右栏：可滚动待办清单
       Column() {
-        if (this.parseTaskItems(30).length > 0) {
-          List({ space: 5 }) {
-            ForEach(this.parseTaskItems(30), (item: CardTaskItem) => {
-              ListItem() {
-                this.taskRow(item, false, true)
-              }
-            }, (item: CardTaskItem, idx: number): string => `2x4_${idx}_${item.path}_${item.rawLine}_${item.done ? 1 : 0}_${item.source}`)
-          }
-          .width('100%')
-          .layoutWeight(1)
-          .scrollBar(BarState.Auto)
-          .edgeEffect(EdgeEffect.Spring)
-          .clip(true)
-        } else {
-          this.emptyTaskState('点击左侧「新建待办」写入今日日记')
-        }
+        this.taskListSection('2x4', false, 1, '点左侧 + 新建')
       }
       .layoutWeight(1)
       .height('100%')
@@ -513,42 +528,44 @@ struct FormCard {
     }
     .width('100%')
     .height('100%')
-    .padding(11)
+    .padding(10)
     .backgroundColor($r('app.color.design_bg'))
   }
 
   // ==================== 4*4 全能大卡 ====================
   @Builder
   layout4x4() {
-    Column({ space: 10 }) {
+    Column({ space: 8 }) {
       // 顶栏：日期 + 仓库名 + 新建待办胶囊
       Row({ space: 8 }) {
         this.dateBadge(32)
         Column({ space: 1 }) {
           Row({ space: 6 }) {
             Text(this.scopeTitle())
-              .fontSize(15)
+              .fontSize(16)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.design_text_primary'))
+              .maxLines(1)
             Text(this.countBadgeText())
-              .fontSize(10.5)
+              .fontSize(11)
               .fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.design_tint_violet_fg'))
               .padding({ left: 6, right: 6, top: 1, bottom: 1 })
               .borderRadius(6)
               .backgroundColor($r('app.color.design_tint_violet_pill'))
+              .maxLines(1)
             Text('⇄')
-              .fontSize(11)
+              .fontSize(12)
               .fontColor($r('app.color.design_tint_violet_fg'))
           }
-          .padding({ right: 4, top: 2, bottom: 2 })
+          .padding({ right: 4, top: 1, bottom: 1 })
           .hitTestBehavior(HitTestMode.Block)
           .onClick(() => {
             this.toggleScope();
           })
 
           Text(`${this.vaultName}${this.todayMonth.length > 0 ? ' · ' + this.todayMonth + this.todayDay + '日 ' + this.weekday : ''}`)
-            .fontSize(10.5)
+            .fontSize(11)
             .fontColor($r('app.color.design_text_secondary'))
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -562,9 +579,10 @@ struct FormCard {
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.design_on_accent'))
           Text('新增待办')
-            .fontSize(11.5)
+            .fontSize(12)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.design_on_accent'))
+            .maxLines(1)
         }
         .height(30)
         .padding({ left: 11, right: 11 })
@@ -581,29 +599,14 @@ struct FormCard {
       .alignItems(VerticalAlign.Center)
 
       // 可滚动待办清单（右侧展示所属笔记修改时间，复用方案 A 单一事实源）
-      if (this.parseTaskItems(30).length > 0) {
-        List({ space: 5 }) {
-          ForEach(this.parseTaskItems(30), (item: CardTaskItem) => {
-            ListItem() {
-              this.taskRow(item, true, false)
-            }
-          }, (item: CardTaskItem, idx: number): string => `4x4_${idx}_${item.path}_${item.rawLine}_${item.done ? 1 : 0}_${item.source}`)
-        }
-        .width('100%')
-        .layoutWeight(1)
-        .scrollBar(BarState.Auto)
-        .edgeEffect(EdgeEffect.Spring)
-        .clip(true)
-      } else {
-        this.emptyTaskState('点击右上角「+ 新增待办」写入今日日记')
-      }
+      this.taskListSection('4x4', true, 2, '点击右上角「+ 新增待办」写入今日日记')
 
       Row({ space: 6 }) {
         Text(this.updatedAt.length > 0 ? `更新于 ${this.updatedAt}` : '点击刷新')
-          .fontSize(9.5)
+          .fontSize(10.5)
           .fontColor($r('app.color.design_text_secondary'))
         Text('↻')
-          .fontSize(12)
+          .fontSize(13)
           .fontColor($r('app.color.design_tint_violet_fg'))
       }
       .width('100%')
@@ -615,7 +618,7 @@ struct FormCard {
     }
     .width('100%')
     .height('100%')
-    .padding(14)
+    .padding(12)
     .backgroundColor($r('app.color.design_bg'))
   }
 

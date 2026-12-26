@@ -410,6 +410,56 @@ export default function abilityHardeningTest() {
       expect(FormTaskHelper.formatDailySummary(raw, 40)).assertEqual('今天状态不错 继续推进。');
     });
 
+    it('cleans #task tags and extreme markdown syntax for form card display', 0, () => {
+      // 前缀/大小写/全角空格/重复/冒号分隔/行尾独立 #task
+      expect(FormTaskHelper.formatDisplayText('#task 买牛奶', '#task', 2026)).assertEqual('买牛奶');
+      expect(FormTaskHelper.formatDisplayText('#TASK\u3000买牛奶', '#task', 2026)).assertEqual('买牛奶');
+      expect(FormTaskHelper.formatDisplayText('#task #task 买牛奶', '#task', 2026)).assertEqual('买牛奶');
+      expect(FormTaskHelper.formatDisplayText('#task：准备周会材料', '#task', 2026)).assertEqual('准备周会材料');
+      expect(FormTaskHelper.formatDisplayText('#task - 核对账单', '#task', 2026)).assertEqual('核对账单');
+      expect(FormTaskHelper.formatDisplayText('买牛奶 #task', '#task', 2026)).assertEqual('买牛奶');
+      expect(FormTaskHelper.formatDisplayText('**#task** 紧急处理', '#task', 2026)).assertEqual('紧急处理');
+      // 自定义配置标签同样隐藏（同时仍隐藏 #task）
+      expect(FormTaskHelper.formatDisplayText('#todo 整理报销单', '#todo', 2026)).assertEqual('整理报销单');
+      expect(FormTaskHelper.formatDisplayText('#task #todo 双标签', '#todo', 2026)).assertEqual('双标签');
+      // 严守 TagRules 边界：不得误伤复合标签、子标签、普通句中提及、无空白粘连
+      expect(FormTaskHelper.formatDisplayText('#task/work 写季度总结', '#task', 2026)).assertEqual('#task/work 写季度总结');
+      expect(FormTaskHelper.formatDisplayText('#tasks 批量处理', '#task', 2026)).assertEqual('#tasks 批量处理');
+      expect(FormTaskHelper.formatDisplayText('#task_v2 升级脚本', '#task', 2026)).assertEqual('#task_v2 升级脚本');
+      expect(FormTaskHelper.formatDisplayText('修复 #task 解析边界', '#task', 2026)).assertEqual('修复 #task 解析边界');
+      expect(FormTaskHelper.formatDisplayText('#task #work 保留业务标签', '#task', 2026)).assertEqual('#work 保留业务标签');
+      // 复杂 Markdown 语法与奇葩嵌套（链接/含括号URL/Wiki链接/图片/加粗/代码/HTML/实体）
+      expect(FormTaskHelper.formatDisplayText(
+        '#task **准备** [需求评审](https://en.wikipedia.org/wiki/Foo_(bar)) &amp; `TagRules.isTagChar` <!-- 注释 -->',
+        '#task', 2026
+      )).assertEqual('准备 需求评审 & TagRules.isTagChar');
+      expect(FormTaskHelper.formatDisplayText(
+        '#task 查看 [[项目计划/Q4#里程碑一|里程碑一]] 与 [[技术方案#并发锁]]',
+        '#task', 2026
+      )).assertEqual('查看 里程碑一 与 技术方案 · 并发锁');
+      expect(FormTaskHelper.formatDisplayText(
+        '#task foo_bar_baz 与 2*3*4 还有 <u>重点</u><br/>第二行 ![截图](a.png)',
+        '#task', 2026
+      )).assertEqual('foo_bar_baz 与 2*3*4 还有 重点 第二行 截图');
+      expect(FormTaskHelper.formatDisplayText('#task ~~旧~~ ==新== ***极重要***', '#task', 2026))
+        .assertEqual('旧 新 极重要');
+      // Obsidian-Tasks 元数据：剥离冗余字段，仅保留高信号优先级与紧凑截止日期
+      expect(FormTaskHelper.formatDisplayText(
+        '#task 提交季度报销单 📅 2026-12-30 ➕ 2026-12-20 🛫 2026-12-21 ⏫ #task',
+        '#task', 2026
+      )).assertEqual('⏫ 提交季度报销单 ·\u00A012-30');
+      expect(FormTaskHelper.formatDisplayText('#task 跨年截止 📅 2027-01-05', '#task', 2026))
+        .assertEqual('跨年截止 ·\u00A02027-01-05');
+      // 极端空壳兜底：仅含 #task 或仅含元数据，不得变成空白行
+      expect(FormTaskHelper.formatDisplayText('#task', '#task', 2026)).assertEqual('#task');
+      expect(FormTaskHelper.formatDisplayText('#task ➕ 2026-12-26', '#task', 2026)).assertEqual('#task ➕ 2026-12-26');
+      expect(FormTaskHelper.formatDisplayText('\u00A0\u200B\uFEFF  \t ', '#task', 2026)).assertEqual('');
+      // 有序任务列表勾选与取消勾选
+      const orderedDone: string | null = FormTaskHelper.applyFormTaskToggleAny('1. [ ] 买苹果\n', '1. [ ] 买苹果');
+      expect(orderedDone !== null && orderedDone.startsWith('1. [x] 买苹果')).assertTrue();
+      expect(FormTaskHelper.applyFormTaskToggleAny('1. [x] 买苹果\n', '1. [x] 买苹果')).assertEqual('1. [ ] 买苹果\n');
+    });
+
     it('formats note times by local calendar day without relative timers', 0, () => {
       const now: number = new Date(2026, 11, 25, 0, 5, 0).getTime();
       expect(NoteTimeFormatter.dayKeyOf(now)).assertEqual('2026-12-25');

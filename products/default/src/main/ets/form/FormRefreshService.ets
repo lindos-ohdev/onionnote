@@ -36,6 +36,7 @@ class CardPayloadTaskItem {
   path: string = '';
   rawLine: string = '';
   text: string = '';
+  locateText: string = '';
   source: string = '';
   done: boolean = false;
 }
@@ -246,6 +247,8 @@ export class FormRefreshService {
     data.vaultName = vault.name.length > 0 ? vault.name : '洋葱笔记';
 
     const showCompleted: boolean = await FormQuickTaskPrefs.loadShowCompleted(context);
+    const configuredTag: string = await FormQuickTaskPrefs.loadTag(context);
+    const currentYear: number = now.getFullYear();
     const pathFilter: string = scope === FormTaskHelper.SCOPE_TODAY ? todayKey : '';
     const rawItems: FormTaskItem[] = await BlockDao.findUncompletedTasks(
       context, vault.id, 60, showCompleted, pathFilter);
@@ -265,16 +268,18 @@ export class FormRefreshService {
       if (payloadItems.length >= MAX_CARD_TASKS) {
         continue;
       }
+      const displayText: string = FormTaskHelper.formatDisplayText(item.text, configuredTag, currentYear);
       const p: CardPayloadTaskItem = new CardPayloadTaskItem();
       p.path = item.path;
       p.rawLine = item.rawLine;
-      p.text = item.text;
+      p.text = displayText.length > 0 ? displayText : item.text;
+      p.locateText = item.text;
       const timeLabel: NoteTimeLabel = NoteTimeFormatter.format(
         NoteTimeFormatter.effectiveNoteTimeMs(item.mtime, 0), now.getTime());
       p.source = timeLabel.isYesterday ? '昨天' : timeLabel.text;
       p.done = item.done;
       payloadItems.push(p);
-      texts.push(item.text);
+      texts.push(p.text);
     }
     data.taskCount = pendingMatched;
     data.tasks = texts.join('\n');

@@ -1,4 +1,5 @@
-import { TaskMetadata } from '@ohos/markdown';
+import { MdListItem } from '@ohos/domain';
+import { TagRules, TaskMetadata } from '@ohos/markdown';
 import { VaultPath } from '@ohos/vault';
 
 /** 桌面卡片任务勾选交互事件载荷。 */
@@ -106,7 +107,7 @@ export class FormTaskHelper {
     }
     const cleanTarget: string = rawLine.endsWith('\r')
       ? rawLine.substring(0, rawLine.length - 1) : rawLine;
-    if (!/^\s*[-*+]\s+\[ \]\s/.test(cleanTarget)) {
+    if (!/^\s*(?:[-*+]|\d+[.)])\s+\[ \]\s/.test(cleanTarget)) {
       return null;
     }
     const toggled: string = TaskMetadata.toggle(cleanTarget, true);
@@ -133,7 +134,7 @@ export class FormTaskHelper {
     }
     const cleanTarget: string = rawLine.endsWith('\r')
       ? rawLine.substring(0, rawLine.length - 1) : rawLine;
-    const match: RegExpMatchArray | null = cleanTarget.match(/^\s*[-*+]\s+\[([ xX])\]\s/);
+    const match: RegExpMatchArray | null = cleanTarget.match(/^\s*(?:[-*+]|\d+[.)])\s+\[([ xX])\]\s/);
     if (match === null) {
       return null;
     }
@@ -375,6 +376,223 @@ export class FormTaskHelper {
       return '';
     }
     return labels[dayIndex];
+  }
+
+  /**
+   * 规范化桌面服务卡片展示用待办正文（不改动源笔记与 rawLine/locateText）：
+   * 1. 移除行首/行尾独立的 `#task` 及用户配置的快捷待办标签（大小写不敏感，复用 TagRules 边界避免误伤 `#task/work`/`#tasks`）；
+   * 2. 清理 Markdown 行内噪音（注释、图片、链接、Wiki 链接、加粗/斜体/删除线/高亮/行内代码、简单 HTML 标签与实体）；
+   * 3. 复用 TaskMetadata 剥离冗余元数据（🛫/⏳/✅/➕/🔁），仅保留高信号优先级图标与紧凑截止日期（MM-DD）；
+   * 4. 归一化非常规空白与零宽字符；若剥离后完全为空（如 `- [ ] #task`），回退为规范化原文以防出现空白行。
+   */
+  public static formatDisplayText(
+    rawText: string,
+    configuredTag: string = '#task',
+    currentYear: number = new Date().getFullYear()
+  ): string {
+    const fallback: string = FormTaskHelper.normalizeSpaces(rawText);
+    if (fallback.length === 0) {
+      return '';
+    }
+    const tagsToStrip: string[] = ['#task'];
+    const normConfigured: string = FormTaskHelper.normalizeTaskTag(configuredTag);
+    if (normConfigured.length > 0 && normConfigured.toLowerCase() !== '#task') {
+      tagsToStrip.push(normConfigured);
+    }
+
+    let text: string = fallback;
+    text = FormTaskHelper.stripHtmlComments(text);
+    text = FormTaskHelper.unwrapMarkdownLinks(text);
+    text = FormTaskHelper.unwrapWikiLinks(text);
+    text = FormTaskHelper.stripHtmlTagsAndEntities(text);
+    text = FormTaskHelper.stripEdgeTaskTags(text, tagsToStrip);
+    text = FormTaskHelper.unwrapInlineFormatting(text);
+
+    // 复用 TaskMetadata 单一事实源剥离 Obsidian-Tasks 元数据
+    const meta: MdListItem = new MdListItem();
+    text = TaskMetadata.apply(meta, text);
+    // 二次剥离：处理 `**#task** 买牛奶` 或 `#task 买牛奶 📅 2026-12-30 #task`
+    text = FormTaskHelper.stripEdgeTaskTags(text, tagsToStrip);
+    text = FormTaskHelper.normalizeSpaces(text);
+
+    if (text.length === 0) {
+      return fallback;
+    }
+
+    let result: string = FormTaskHelper.normalizeSpaces(text);
+    if (meta.priority.length > 0) {
+      result = `${meta.priority} ${result}`;
+    }
+    if (meta.dueDate.length === 10) {
+      const yearPrefix: string = `${currentYear}-`;
+      const shortDue: string = meta.dueDate.startsWith(yearPrefix)
+        ? meta.dueDate.substring(5)
+        : meta.dueDate;
+      // 使用不间断空格粘合 `·` 与截止日期，避免卡片换行时在行尾留下孤立的 `·`
+      result = `${result} ·\u00A0${shortDue}`;
+    }
+    return result;
+  }
+
+  private static normalizeSpaces(raw: string): string {
+    return raw.replace(/[\u00A0\u200B\uFEFF\u3000\t\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  private static stripHtmlComments(text: string): string {
+    let out: string = text;
+    let start: number = out.indexOf('<!--');
+    while (start >= 0) {
+      const end: number = out.indexOf('-->', start + 4);
+      if (end < 0) {
+        break;
+      }
+      out = out.substring(0, start) + ' ' + out.substring(end + 3);
+      start = out.indexOf('<!--');
+    }
+    return out;
+  }
+
+  /** 线性扫描解包 Markdown 链接/图片，兼容 URL 内单层圆括号（如维基百科词条）。 */
+  private static unwrapMarkdownLinks(text: string): string {
+    let out: string = '';
+    let i: number = 0;
+    const len: number = text.length;
+    while (i < len) {
+      const isImage: boolean = text.charAt(i) === '!' && i + 1 < len && text.charAt(i + 1) === '[';
+      const bracketStart: number = isImage ? i + 1 : i;
+      if (text.charAt(bracketStart) !== '[') {
+        out += text.charAt(i);
+        i++;
+        continue;
+      }
+      // 跳过任务框 `[ ]` / `[x]` 或未闭合括号
+      const closeBracket: number = text.indexOf(']', bracketStart + 1);
+      if (closeBracket < 0 || closeBracket + 1 >= len || text.charAt(closeBracket + 1) !== '(') {
+        out += text.charAt(i);
+        i++;
+        continue;
+      }
+      const label: string = text.substring(bracketStart + 1, closeBracket).trim();
+      const urlStart: number = closeBracket + 2;
+      let cursor: number = urlStart;
+      let depth: number = 1;
+      while (cursor < len && depth > 0) {
+        const ch: string = text.charAt(cursor);
+        if (ch === '(') {
+          depth++;
+        } else if (ch === ')') {
+          depth--;
+        }
+        cursor++;
+      }
+      if (depth !== 0) {
+        out += text.charAt(i);
+        i++;
+        continue;
+      }
+      const url: string = text.substring(urlStart, cursor - 1).trim();
+      if (isImage) {
+        out += label.length > 0 ? label : '图片';
+      } else {
+        out += label.length > 0 ? label : url;
+      }
+      i = cursor;
+    }
+    return out;
+  }
+
+  /** 解包 Obsidian Wiki 链接：`[[目标|别名]]` → `别名`，`[[目标#标题]]` → `目标 · 标题`。 */
+  private static unwrapWikiLinks(text: string): string {
+    return text.replace(/!?\[\[([^\[\]]+)\]\]/g, (_match: string, inner: string): string => {
+      const pipeIdx: number = inner.indexOf('|');
+      if (pipeIdx >= 0) {
+        const alias: string = inner.substring(pipeIdx + 1).trim();
+        if (alias.length > 0) {
+          return alias;
+        }
+      }
+      const target: string = (pipeIdx >= 0 ? inner.substring(0, pipeIdx) : inner).trim();
+      if (target.startsWith('#')) {
+        return target.substring(1).trim();
+      }
+      const hashIdx: number = target.indexOf('#');
+      if (hashIdx >= 0) {
+        const left: string = target.substring(0, hashIdx).trim();
+        const right: string = target.substring(hashIdx + 1).replace(/^#+/, '').trim();
+        if (left.length > 0 && right.length > 0) {
+          return `${left} · ${right}`;
+        }
+        return left.length > 0 ? left : right;
+      }
+      return target;
+    });
+  }
+
+  private static stripHtmlTagsAndEntities(text: string): string {
+    let out: string = text.replace(/<br\s*\/?>/gi, ' ');
+    out = out.replace(/<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s+[^<>]*)?>/g, '');
+    out = out.replace(/&nbsp;/gi, ' ')
+      .replace(/&amp;/gi, '&')
+      .replace(/&lt;/gi, '<')
+      .replace(/&gt;/gi, '>')
+      .replace(/&quot;/gi, '"');
+    return out;
+  }
+
+  /**
+   * 仅剥离行首与行尾的完整独立标签（如 `#task`），保留句中提及与 `#task/sub` / `#tasks` 等复合标签。
+   */
+  private static stripEdgeTaskTags(raw: string, tags: string[]): string {
+    let text: string = FormTaskHelper.normalizeSpaces(raw);
+    let changed: boolean = true;
+    while (changed && text.length > 0) {
+      changed = false;
+      const lower: string = text.toLowerCase();
+      for (const tag of tags) {
+        const lowerTag: string = tag.toLowerCase();
+        // 行首精确匹配：标签后必须为空白、标点或行尾，不得紧跟 TagRules.isTagChar（如 `/`、字母、数字、汉字）
+        if (lower.startsWith(lowerTag)) {
+          const nextCh: string = text.length > lowerTag.length ? text.charAt(lowerTag.length) : '';
+          if (nextCh.length === 0 || !TagRules.isTagChar(nextCh)) {
+            let rest: string = text.substring(lowerTag.length);
+            rest = rest.replace(/^[\s:：\-—–,，、]+/, '');
+            text = rest.trim();
+            changed = true;
+            break;
+          }
+        }
+        // 行尾独立匹配：前驱必须为空白（防止误删 `修复#task`）
+        if (lower.endsWith(lowerTag) && text.length > lowerTag.length) {
+          const prevIdx: number = text.length - lowerTag.length - 1;
+          const prevCh: string = text.charAt(prevIdx);
+          if (prevCh === ' ' || prevCh === '\t' || prevCh === '\u3000') {
+            text = text.substring(0, prevIdx).trim();
+            changed = true;
+            break;
+          }
+        }
+      }
+    }
+    return text;
+  }
+
+  /** 解包常见行内 Markdown 强调/代码标记，尽量不误伤 `foo_bar_baz` 与 `a * b * c`。 */
+  private static unwrapInlineFormatting(text: string): string {
+    let out: string = text;
+    // 行内代码（先解包双反引号，再单反引号）
+    out = out.replace(/``([^`]+)``/g, '$1');
+    out = out.replace(/`([^`]+)`/g, '$1');
+    // 粗斜体、粗体、删除线、高亮
+    out = out.replace(/\*\*\*([^\s*](?:[^*]*?[^\s*])?)\*\*\*/g, '$1');
+    out = out.replace(/\*\*([^\s*](?:[^*]*?[^\s*])?)\*\*/g, '$1');
+    out = out.replace(/~~([^\s~](?:[^~]*?[^\s~])?)~~/g, '$1');
+    out = out.replace(/==([^\s=](?:[^=]*?[^\s=])?)==/g, '$1');
+    out = out.replace(/(^|[\s(\[{（【])___([^\s_](?:[^_]*?[^\s_])?)___(?=$|[\s)\].,!?;:，。！？；：）】])/g, '$1$2');
+    out = out.replace(/(^|[\s(\[{（【])__([^\s_](?:[^_]*?[^\s_])?)__(?=$|[\s)\].,!?;:，。！？；：）】])/g, '$1$2');
+    // 单星号/单下划线斜体（严格边界防止误伤标识符与乘号）
+    out = out.replace(/(^|[\s(\[{（【])\*([^\s*](?:[^*]*?[^\s*])?)\*(?=$|[\s)\].,!?;:，。！？；：）】])/g, '$1$2');
+    out = out.replace(/(^|[\s(\[{（【])_([^\s_](?:[^_]*?[^\s_])?)_(?=$|[\s)\].,!?;:，。！？；：）】])/g, '$1$2');
+    return out;
   }
 
   /** 从 Markdown 笔记正文提取干净的卡片摘要（剥离 frontmatter / 标题符号 / 多余空行）。 */

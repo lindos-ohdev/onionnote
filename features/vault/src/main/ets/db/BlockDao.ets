@@ -182,8 +182,8 @@ export class BlockDao {
         'ORDER BY n.mtime DESC, b.ordinal ASC LIMIT ?';
     const result = await store.querySql(sql, args);
     const taskPattern: RegExp = includeCompleted
-      ? /^\s*[-*+]\s+\[([ xX])\]\s/
-      : /^\s*[-*+]\s+\[ \]\s/;
+      ? /^\s*(?:[-*+]|\d+[.)])\s+\[([ xX])\]\s/
+      : /^\s*(?:[-*+]|\d+[.)])\s+\[ \]\s/;
     const pendingItems: FormTaskItem[] = [];
     const doneItems: FormTaskItem[] = [];
     try {
@@ -200,7 +200,7 @@ export class BlockDao {
               continue;
             }
             const isDone: boolean = includeCompleted && (match[1] === 'x' || match[1] === 'X');
-            const taskText: string = cleanLine.trim().replace(/^[-*+]\s+\[[ xX]\]\s*/, '').trim();
+            const taskText: string = cleanLine.trim().replace(/^(?:[-*+]|\d+[.)])\s+\[[ xX]\]\s*/, '').trim();
             if (taskText.length === 0) {
               continue;
             }

@@ -77,6 +77,7 @@ export struct QuickTaskTagSetting {
     FormQuickTaskPrefs.saveTag(ctx, raw).then((normalized: string): void => {
       this.savedTag = normalized;
       this.tagInput = normalized;
+      FormRefreshService.refreshAllForms(ctx);
       try {
         promptAction.showToast({ message: $r('app.string.settings_quick_task_tag_saved') });
       } catch (_err) {
