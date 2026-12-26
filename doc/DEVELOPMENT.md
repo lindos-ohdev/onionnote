@@ -105,6 +105,16 @@
 - **验证**：`devecocli check arkts` 0 错误、`devecocli build` 成功、`audit-guard` `FAIL=0`；`2in1` 实测 `Doc2in1Test` 授权弹窗点击「允许」后成功创建 `日记/2026-12/2026-12-26.md`（零 `.tmp` 残留、零应用错误）；`Custom2in1Test` 经系统 FilePicker 选 `Documents/docs2`（含中文/空格/括号、空文件、`残留.md.tmp`）成功纳管并过滤 `.tmp`、创建嵌套日记成功、冷启动 `activated 1 custom vault permission(s)` 自动恢复、导出 zip 弹窗正常、删除仅移除应用登记且 `docs2/` 磁盘文件 100% 保留；`Mate 90 Pro` 新建弹窗已正确隐藏 `文档` 与无关开关。
 - **已知差异**：手机端（`Mate 90 Pro`）系统 FilePicker `selectMode: FOLDER` 在「浏览」模式下无直选底栏（需点右上角 `多选`），官方 `@ohos.file.picker` 亦注明部分目录选择选项仅 `2in1` 支持；真机 `nova 14 Ultra` 上线后建议复验。
 
+## 近期变更（2026-12-26，分屏双开宽度自动折叠 P0 与访问历史后退/前进 P1）
+
+- **方案决策**：保留「分屏双开」服务同时对照场景，明确不做 Chrome 式多标签栏（避免窄屏截断回归与 `VaultViewModel` 单文档架构冲突）；补齐会话级访问历史栈解决来回跳转痛点。
+- **改动**：
+  - [DesignIndex.ets](products/default/src/main/ets/pages/DesignIndex.ets)（`4755/4756` 行）：`Navigation` 增加 `.hideNavBar(this.isWide && this.vm.secondaryPath.length > 0 && this.screenWidthVp < 1120)`，使 `Mate X7` 展开（`707.2vp`）及窄自由窗（`< 1120vp`）分屏时自动收起左栏、各享半屏，`MatePad Pro 13`（`1440vp`）保留三栏，折叠回 `sm` 或关闭分屏自动恢复左栏。
+  - 新增纯逻辑 [NoteHistoryStack.ets](products/default/src/main/ets/viewmodel/NoteHistoryStack.ets)（上限 50、去重、分支截断、重命名/删除/目录前缀同步清理）与单测 [AbilityHardening.test.ets](products/default/src/test/AbilityHardening.test.ets)。
+  - [VaultViewModel.ets](products/default/src/main/ets/viewmodel/VaultViewModel.ets)（`3379/3380` 行）：`openNoteInternal` 赢得 `openToken` 后再压栈（防快速切换竞态污染历史），重命名/移动/回退前进传 `recordHistory=false`，在 `rewritePathRefs` / `removePathRefs` / `clearNavigationState` 同步维护历史，并跳过已缺失文件。
+  - [EditorPane.ets](products/default/src/main/ets/view/design/EditorPane.ets)（`1812/1815` 行）+ 三 locale `string.json`（545/545/545）：宽屏（`≥ 420vp`）按需显示 `<`/`>` 按钮，紧凑宽栏（`Mate X7` 非分屏）仅显示 `<`，窄屏保持顶栏干净，全端 `...` 菜单内提供「上一篇 / 下一篇」。
+- **验证**：`devecocli check arkts` 0 错误、`default` 单测 **107/107**、`devecocli build` 成功、`audit-guard` `FAIL=0`；四台模拟器重装实测通过（`Mate X7` 分屏自动收左栏呈 `353+353vp`、折叠回退安全、关闭分屏恢复左栏、`<` 一键回切与菜单「上一篇 / 下一篇」联动正常；`MatePad Pro 13` 保持三栏并显示 `<`/`>` 双箭头；`hilog` 零异常）。
+
 ## 近期变更（2026-12-26，多形态设备笔记列表标题宽度与卡片信息架构优化）
 
 - **根因诊断**：

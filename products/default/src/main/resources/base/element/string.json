@@ -909,6 +909,14 @@
       "value": "历史版本"
     },
     {
+      "name": "action_history_back",
+      "value": "上一篇"
+    },
+    {
+      "name": "action_history_forward",
+      "value": "下一篇"
+    },
+    {
       "name": "action_template",
       "value": "套用模板"
     },

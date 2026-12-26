@@ -773,6 +773,15 @@ export struct EditorPane {
     Row() {
       if (!this.isWide) {
         this.narrowNavButtons(inHdsTitleBar, this.isCompactHeader)
+      } else if (this.vm.canHistoryBack && (!this.isCompactHeader || !this.splitActive) || (this.vm.canHistoryForward && !this.isCompactHeader)) {
+        Button({ type: ButtonType.Circle }) { SymbolGlyph($r('sys.symbol.chevron_left')).fontSize(16).fontColor([this.vm.canHistoryBack ? $r('app.color.design_text_primary') : $r('app.color.design_text_secondary')]) }
+          .width(30).height(30).padding(0).margin({ right: 2 }).flexShrink(0).enabled(this.vm.canHistoryBack).opacity(this.vm.canHistoryBack ? 1 : 0.3).backgroundColor(Color.Transparent).hoverEffect(HoverEffect.Highlight)
+          .accessibilityText($r('app.string.action_history_back')).onClick(() => { this.vm.navigateHistoryBack(); })
+        if (!this.isCompactHeader) {
+          Button({ type: ButtonType.Circle }) { SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(16).fontColor([this.vm.canHistoryForward ? $r('app.color.design_text_primary') : $r('app.color.design_text_secondary')]) }
+            .width(30).height(30).padding(0).margin({ right: 4 }).flexShrink(0).enabled(this.vm.canHistoryForward).opacity(this.vm.canHistoryForward ? 1 : 0.3).backgroundColor(Color.Transparent).hoverEffect(HoverEffect.Highlight)
+            .accessibilityText($r('app.string.action_history_forward')).onClick(() => { this.vm.navigateHistoryForward(); })
+        }
       }
       // 标题区占据中间剩余弹性宽度；2in1 沉浸态下底层兼作自由窗口拖拽热区，避免 Blank 与 flexShrink 互相挤压导致右侧越界
       Stack({ alignContent: Alignment.Start }) {
@@ -1055,6 +1064,8 @@ export struct EditorPane {
           this.getUIContext().getPromptAction().showToast({ message: added ? $r('app.string.msg_bookmark_added') : $r('app.string.msg_bookmark_removed') });
         });
       })
+      if (this.vm.canHistoryBack) { MenuItem({ symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.chevron_left')), content: $r('app.string.action_history_back') }).onClick(() => { this.vm.navigateHistoryBack(); }) }
+      if (this.vm.canHistoryForward) { MenuItem({ symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.chevron_right')), content: $r('app.string.action_history_forward') }).onClick(() => { this.vm.navigateHistoryForward(); }) }
       MenuItem({
         symbolStartIcon: new SymbolGlyphModifier(NoteMenuIcons.COPY_ALL),
         content: $r('app.string.action_copy_all')

@@ -19,6 +19,18 @@
 
 ## 进行中
 
+### [2026-12-26] 分屏双开宽度自动折叠（P0）与访问历史后退/前进（P1）
+- 状态：已完成
+- 目标：解决 `md` / 窄 `lg`（`< 1120vp`）开启「分屏双开」变成极窄竖条的缺陷（P0）；补齐零空间税的会话级笔记访问历史后退/前进（P1）；明确不做 Chrome 式多标签栏。
+- 范围：`NoteHistoryStack.ets`（新增）、`DesignIndex.ets`（`4755/4756` 行）、`VaultViewModel.ets`（`3379/3380` 行）、`EditorPane.ets`（`1812/1815` 行）、三 locale `string.json`（545 键）、`AbilityHardening.test.ets`、`doc/DEVELOPMENT.md`。
+- 分步清单：
+  - [x] 新增纯逻辑 `NoteHistoryStack.ets`
+  - [x] 补充 `NoteHistoryStack` 边界单测并接线 `VaultViewModel` / `DesignIndex` / `EditorPane` / `string.json`
+  - [x] 跑通 `check arkts`、`default` 单测（107/107）、`devecocli build` 与 `audit-guard.ps1`（`FAIL=0`）
+  - [x] 四台模拟器重装并实测 P0（`Mate X7` 自动收左栏双栏 `353+353vp` / 折叠态安全回退 / 关闭恢复左栏 / `MatePad Pro 13` 保留三栏）与 P1（后退/前进/`...` 菜单联动）
+  - [x] 更新 `doc/DEVELOPMENT.md` 并汇报
+- 最新进度：2026-12-26 14:44 全部完成并实测通过（`hilog` 零错误）。
+
 ### [2026-12-26] 多形态设备笔记列表标题宽度与卡片信息架构优化
 - 状态：已完成
 - 目标：根治折叠展开态（`Mate X7` `md` `707.2vp`）及窄分栏自由窗（`2in1` `840–950vp` / 手动拖窄）下笔记列表标题严重截断（`Markdo...`）的问题，并消除全端列表卡片的行 2 路径冗余。

@@ -6,6 +6,7 @@ import { WysiwygTriggers } from '@ohos/markdown';
 import { ExternalLinkGuard, ExternalLinkValidation } from '../main/ets/viewmodel/ExternalLinkGuard';
 import { NoteSortPrefs } from '../main/ets/viewmodel/NoteSortPrefs';
 import { NoteTimeFormatter, NoteTimeLabel } from '../main/ets/viewmodel/NoteTimeFormatter';
+import { NoteHistoryStack } from '../main/ets/viewmodel/NoteHistoryStack';
 import { DrawerGestureHelper } from '../main/ets/viewmodel/DrawerGestureHelper';
 import { SyncHandoffHelper, SyncHandoffHint } from '../main/ets/viewmodel/SyncHandoffHelper';
 import { SyncViewModel } from '../main/ets/viewmodel/SyncViewModel';
@@ -616,6 +617,60 @@ export default function abilityHardeningTest() {
       expect(FormTaskHelper.isTemplatePath('a/template/b.md')).assertTrue();
       expect(FormTaskHelper.formatDailySummary('---\n未闭合\n# 标题\n- [ ] 任务', 20)).assertEqual('--- 未闭合');
       expect(FormTaskHelper.formatDailySummary('一二三四五六七八九十', 5)).assertEqual('一二三四五…');
+    });
+
+    it('manages note visit history stack back/forward, rename, delete, and cap', 0, () => {
+      const h: NoteHistoryStack = new NoteHistoryStack();
+      expect(h.canGoBack()).assertFalse();
+      expect(h.canGoForward()).assertFalse();
+      expect(h.goBack()).assertEqual('');
+
+      // 忽略空路径与连续重复
+      h.push('');
+      h.push('a.md');
+      h.push('a.md');
+      expect(h.size()).assertEqual(1);
+      expect(h.canGoBack()).assertFalse();
+
+      // 后退与前进
+      h.push('b.md');
+      h.push('c.md');
+      expect(h.canGoBack()).assertTrue();
+      expect(h.goBack()).assertEqual('b.md');
+      expect(h.canGoForward()).assertTrue();
+      expect(h.goBack()).assertEqual('a.md');
+      expect(h.canGoBack()).assertFalse();
+      expect(h.goForward()).assertEqual('b.md');
+
+      // 后退后打开新笔记会截断前进分支
+      h.push('d.md');
+      expect(h.canGoForward()).assertFalse();
+      expect(h.current()).assertEqual('d.md');
+      expect(h.goBack()).assertEqual('b.md');
+      expect(h.goBack()).assertEqual('a.md');
+
+      // 重命名/移动同步路径并合并相邻重复
+      h.push('x.md');
+      h.push('y.md');
+      h.renamePath('y.md', 'x.md');
+      expect(h.current()).assertEqual('x.md');
+      expect(h.goBack()).assertEqual('a.md');
+
+      // 删除当前/目录前缀与相邻去重
+      h.push('dir/1.md');
+      h.push('dir/2.md');
+      h.push('keep.md');
+      h.removeMatching((p: string): boolean => p.startsWith('dir/'));
+      expect(h.current()).assertEqual('keep.md');
+      expect(h.goBack()).assertEqual('a.md');
+
+      // 上限截断 50
+      h.clear();
+      for (let i: number = 0; i < 65; i++) {
+        h.push(`n_${i}.md`);
+      }
+      expect(h.size()).assertEqual(NoteHistoryStack.MAX_SIZE);
+      expect(h.current()).assertEqual('n_64.md');
     });
   });
 }

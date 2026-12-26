@@ -15,7 +15,7 @@ import { AttachmentResolver, BlockDao, BookmarkStorage, DbHelper, DiffLine, Exte
   TemplateStorage, TrashFolderResult, TrashMoveRecord, VaultBackupInfo, VaultManager, VaultPath,
   VaultTreeScanner, VaultTreeSnapshot } from '@ohos/vault';
 import { AbilityContextHolder } from '../defaultability/AbilityContextHolder';
-import { ExternalLinkGuard, ExternalLinkValidation } from './ExternalLinkGuard'; import { NoteTimeFormatter } from './NoteTimeFormatter';
+import { ExternalLinkGuard, ExternalLinkValidation } from './ExternalLinkGuard'; import { NoteTimeFormatter } from './NoteTimeFormatter'; import { NoteHistoryStack } from './NoteHistoryStack';
 import { CustomFontImportResult, TypographyFontHelper } from './TypographyFontHelper';
 import { VaultQueryService } from './VaultQueryService';
 
@@ -160,9 +160,8 @@ export class VaultViewModel {
   /** 局部关系图谱数据（信息面板页签用）。 */
   @Trace graph: GraphData = new GraphData();
   /** 分屏第二栏的笔记路径（宽屏分屏双开）。 */
-  @Trace secondaryPath: string = '';
-  @Trace secondaryContent: string = '';
-  @Trace secondaryDocument: MdDocument = new MdDocument();
+  @Trace secondaryPath: string = ''; @Trace canHistoryBack: boolean = false; @Trace canHistoryForward: boolean = false;
+  @Trace secondaryContent: string = ''; @Trace secondaryDocument: MdDocument = new MdDocument(); private navHistory: NoteHistoryStack = new NoteHistoryStack();
 
   private manager: VaultManager | null = null;
   private context: common.Context | null = null;
@@ -768,7 +767,24 @@ export class VaultViewModel {
 
   /** 打开笔记。 */
   public async openNote(path: string): Promise<void> {
-    await this.openNoteInternal(path);
+    await this.openNoteInternal(path, true);
+  }
+  private syncHistoryFlags(): void { this.canHistoryBack = this.navHistory.canGoBack(); this.canHistoryForward = this.navHistory.canGoForward(); }
+  public async navigateHistoryBack(): Promise<void> {
+    while (this.navHistory.canGoBack()) {
+      const target: string = this.navHistory.goBack();
+      if (this.vaultFiles.length > 0 && !this.vaultFiles.includes(target)) { this.navHistory.removeMatching((p: string): boolean => p === target); continue; }
+      this.syncHistoryFlags(); await this.openNoteInternal(target, false); return;
+    }
+    this.syncHistoryFlags();
+  }
+  public async navigateHistoryForward(): Promise<void> {
+    while (this.navHistory.canGoForward()) {
+      const target: string = this.navHistory.goForward();
+      if (this.vaultFiles.length > 0 && !this.vaultFiles.includes(target)) { this.navHistory.removeMatching((p: string): boolean => p === target); continue; }
+      this.syncHistoryFlags(); await this.openNoteInternal(target, false); return;
+    }
+    this.syncHistoryFlags();
   }
 
   /** 加载当前仓库最近访问的笔记列表。 */
@@ -950,6 +966,7 @@ export class VaultViewModel {
     if (BookmarkCodec.applyRename(this.bookmarkDoc, oldPath, newPath, Date.now())) {
       await this.persistBookmarks(true);
     }
+    this.navHistory.renamePath(oldPath, newPath); this.syncHistoryFlags();
   }
 
   /** 移除被删除笔记或目录下的书签与最近访问残留记录。 */
@@ -960,6 +977,7 @@ export class VaultViewModel {
     if (BookmarkCodec.applyDelete(this.bookmarkDoc, matches, Date.now())) {
       await this.persistBookmarks(true);
     }
+    this.navHistory.removeMatching(matches); this.syncHistoryFlags();
     if (this.context === null) {
       return;
     }
@@ -1226,7 +1244,7 @@ export class VaultViewModel {
     return true;
   }
 
-  private async openNoteInternal(path: string): Promise<void> {
+  private async openNoteInternal(path: string, recordHistory: boolean = false): Promise<void> {
     const manager: VaultManager | null = this.manager;
     if (manager === null) {
       return;
@@ -1253,6 +1271,7 @@ export class VaultViewModel {
     // heading 被误当作标题显示（document.title 链为 frontmatter → 首个 heading）。
     const title: string = VaultPath.basename(path);
     this.applyDocument(path, content, document, title);
+    if (recordHistory) { this.navHistory.push(path); this.syncHistoryFlags(); }
     await this.writePref('lastNotePath', path);
     if (token !== this.openToken) {
       return;
@@ -2430,6 +2449,7 @@ export class VaultViewModel {
    *  切库/删库时必须调用，否则分屏栏继续显示已不可达的旧仓库内容。 */
   private clearNavigationState(): void {
     this.closeSecondary();
+    this.navHistory.clear(); this.syncHistoryFlags();
   }
 
   /** 关闭当前笔记。 */

@@ -909,6 +909,14 @@
       "value": "History"
     },
     {
+      "name": "action_history_back",
+      "value": "Previous note"
+    },
+    {
+      "name": "action_history_forward",
+      "value": "Next note"
+    },
+    {
       "name": "action_template",
       "value": "Apply template"
     },

@@ -803,7 +803,7 @@ struct DesignIndex {
           this.homeDrawerShell()
         }
         .mode(this.isWide ? NavigationMode.Split : NavigationMode.Stack)
-        .hideTitleBar(true)
+        .hideTitleBar(true).hideNavBar(this.isWide && this.vm.secondaryPath.length > 0 && this.screenWidthVp < 1120)
       .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
         .navBarWidth(this.splitNavBarWidthVp())
         .navBarWidthRange([340, 640])
