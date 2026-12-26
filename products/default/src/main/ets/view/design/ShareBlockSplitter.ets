@@ -1,9 +1,9 @@
 import { MdBlock, MdBlockType, MdInline, MdInlineType } from '@ohos/domain';
 
-/** 单个代码块切片估算的最大视觉行数（320vp 宽约 32 字符/行）：确保低于 2in1 等矮窗口高度，防止静默裁切。 */
+/** 单个代码块切片估算的最大视觉行数（320vp 宽扣除左侧行号栏后约 26 字符/行）：确保低于 2in1 等矮窗口高度，防止静默裁切。 */
 export const MAX_SHARE_CODE_VISUAL_LINES: number = 18;
-/** 代码块单行估算折行宽度（字符数）。 */
-const CODE_WRAP_CHARS: number = 32;
+/** 代码块单行估算折行宽度（字符数，扣除行号栏与竖线间距）。 */
+export const SHARE_CODE_WRAP_CHARS: number = 26;
 /** 单个段落允许的最大字符数：超出则按换行/空白/定长切片。 */
 export const MAX_SHARE_PARAGRAPH_CHARS: number = 500;
 
@@ -16,7 +16,7 @@ function djb2Hash(text: string): number {
 }
 
 function estimateCodeVisualLines(line: string): number {
-  return Math.max(1, Math.ceil(line.length / CODE_WRAP_CHARS));
+  return Math.max(1, Math.ceil(line.length / SHARE_CODE_WRAP_CHARS));
 }
 
 function collectPlainText(inlines: MdInline[]): string {
@@ -50,6 +50,8 @@ function splitCodeBlock(block: MdBlock): MdBlock[] {
   let bucket: string[] = [];
   let bucketVisual: number = 0;
   let partIdx: number = 0;
+  let lineCursor: number = block.codeLineStart >= 1 ? Math.floor(block.codeLineStart) : 1;
+  let bucketStartLine: number = lineCursor;
   const flush = (): void => {
     if (bucket.length === 0) {
       return;
@@ -59,11 +61,13 @@ function splitCodeBlock(block: MdBlock): MdBlock[] {
     slice.type = MdBlockType.CODE;
     slice.lang = block.lang;
     slice.rawContent = partText;
-    slice.keyHash = djb2Hash(`code_${partIdx}_${partText}`);
+    slice.codeLineStart = bucketStartLine;
+    slice.keyHash = djb2Hash(`code_${partIdx}_${bucketStartLine}_${partText}`);
     slice.blankLinesBefore = partIdx === 0 ? block.blankLinesBefore : 0;
     result.push(slice);
     bucket = [];
     bucketVisual = 0;
+    bucketStartLine = lineCursor;
     partIdx++;
   };
   for (const line of lines) {
@@ -73,6 +77,7 @@ function splitCodeBlock(block: MdBlock): MdBlock[] {
     }
     bucket.push(line);
     bucketVisual += cost;
+    lineCursor++;
   }
   flush();
   return result;

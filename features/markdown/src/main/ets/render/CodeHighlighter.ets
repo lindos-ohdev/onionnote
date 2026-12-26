@@ -188,6 +188,33 @@ export class CodeHighlighter {
     return tokens;
   }
 
+  /**
+   * 按逻辑行切分语法着色 Token：先对整段源码做单次 `tokenize`（保证跨行块注释、
+   * 模板字符串在后续行不丢着色），再按 `\n` 拆分并剥离行尾 `\r`。
+   * 返回空数组仅当 `code` 为空串；空逻辑行保留为空 Token 数组 `[]` 以维持行号连续。
+   */
+  public static tokenizeLines(code: string, lang: string = ''): CodeToken[][] {
+    if (code.length === 0) {
+      return [];
+    }
+    const tokens: CodeToken[] = CodeHighlighter.tokenize(code, lang);
+    const lines: CodeToken[][] = [[]];
+    for (const token of tokens) {
+      const parts: string[] = token.text.split('\n');
+      for (let i: number = 0; i < parts.length; i++) {
+        if (i > 0) {
+          lines.push([]);
+        }
+        const raw: string = parts[i];
+        const clean: string = raw.endsWith('\r') ? raw.substring(0, raw.length - 1) : raw;
+        if (clean.length > 0) {
+          lines[lines.length - 1].push(new CodeToken(token.kind, clean));
+        }
+      }
+    }
+    return lines;
+  }
+
   private static isIdentStart(ch: string): boolean {
     return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch === '_';
   }

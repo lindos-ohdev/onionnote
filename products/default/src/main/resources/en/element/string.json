@@ -1905,6 +1905,14 @@
       "value": "Display web images in notes (badges, hosts). Disable to stay offline."
     },
     {
+      "name": "settings_show_code_line_numbers",
+      "value": "Show code line numbers"
+    },
+    {
+      "name": "settings_show_code_line_numbers_desc",
+      "value": "Distinguish soft wraps from newlines; disable for multi-line selection and wider code (auto-hidden over 400 lines)."
+    },
+    {
       "name": "design_more_section_create",
       "value": "Quick Create"
     },

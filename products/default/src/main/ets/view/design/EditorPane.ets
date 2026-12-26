@@ -646,6 +646,7 @@ export struct EditorPane {
       paragraphSpacingScale: this.vm.paragraphSpacingScale,
       letterSpacing: this.vm.letterSpacing,
       proseFontFamily: this.vm.customFontFamily,
+      showCodeLineNumbers: this.vm.showCodeLineNumbers,
       topOffsetVp: topOffsetVp,
       scroller: this.readingScroller,
       controller: this.docController,

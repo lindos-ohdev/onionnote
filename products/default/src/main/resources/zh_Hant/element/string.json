@@ -1905,6 +1905,14 @@
       "value": "顯示筆記中引用的網路圖片（圖床、徽章等），關閉後不聯網載入"
     },
     {
+      "name": "settings_show_code_line_numbers",
+      "value": "顯示程式碼區塊行號"
+    },
+    {
+      "name": "settings_show_code_line_numbers_desc",
+      "value": "區分自動折行與真實換行；關閉可恢復跨行選取並增加寬度（超過 400 行自動摺疊）"
+    },
+    {
       "name": "design_more_section_create",
       "value": "快捷創作"
     },

@@ -3,6 +3,7 @@ import { MdBlock, MdBlockType, MdInline, MdInlineType } from '@ohos/domain';
 import {
   MAX_SHARE_CODE_VISUAL_LINES,
   MAX_SHARE_PARAGRAPH_CHARS,
+  SHARE_CODE_WRAP_CHARS,
   splitOversizedBlocks
 } from '../main/ets/view/design/ShareBlockSplitter';
 
@@ -32,14 +33,19 @@ export default function shareBlockSplitterTest() {
       c.rawContent = lines.join('\n');
       const out: MdBlock[] = splitOversizedBlocks([c]);
       expect(out.length >= 6).assertTrue();
+      let expectedStart: number = 1;
       for (const b of out) {
         expect(b.lang).assertEqual('typescript');
+        expect(b.codeLineStart).assertEqual(expectedStart);
+        const chunkLines: string[] = b.rawContent.split('\n');
         let visual: number = 0;
-        for (const ln of b.rawContent.split('\n')) {
-          visual += Math.max(1, Math.ceil(ln.length / 32));
+        for (const ln of chunkLines) {
+          visual += Math.max(1, Math.ceil(ln.length / SHARE_CODE_WRAP_CHARS));
         }
         expect(visual <= MAX_SHARE_CODE_VISUAL_LINES).assertTrue();
+        expectedStart += chunkLines.length;
       }
+      expect(expectedStart).assertEqual(51);
       expect(out.map((b: MdBlock): string => b.rawContent).join('\n')).assertEqual(c.rawContent);
     });
 
@@ -68,6 +74,27 @@ export default function shareBlockSplitterTest() {
 
     it('handlesEmptyInput', 0, () => {
       expect(splitOversizedBlocks([]).length).assertEqual(0);
+    });
+
+    it('preservesNonDefaultCodeLineStartAcrossChunks', 0, () => {
+      const lines: string[] = [];
+      for (let i = 1; i <= 25; i++) {
+        lines.push(`const v_${i} = 'xxxxxxxxxxxxxxxxxxxx';`);
+      }
+      const c: MdBlock = new MdBlock();
+      c.type = MdBlockType.CODE;
+      c.lang = 'ts';
+      c.codeLineStart = 10;
+      c.rawContent = lines.join('\n');
+      const out: MdBlock[] = splitOversizedBlocks([c]);
+      expect(out.length >= 2).assertTrue();
+      expect(out[0].codeLineStart).assertEqual(10);
+      let cursor: number = 10;
+      for (const part of out) {
+        expect(part.codeLineStart).assertEqual(cursor);
+        cursor += part.rawContent.split('\n').length;
+      }
+      expect(cursor).assertEqual(35);
     });
   });
 }

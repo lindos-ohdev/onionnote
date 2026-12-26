@@ -23,6 +23,7 @@ export struct MdDocumentView {
   @Param paragraphSpacingScale: number = 1.0;
   @Param letterSpacing: number = 0;
   @Param proseFontFamily: string = 'HarmonyOS Sans';
+  @Param showCodeLineNumbers: boolean = true;
   @Param topOffsetVp: number = 12;
   @Param controller: MdDocumentViewController = new MdDocumentViewController();
   @Event onOpenLink: (target: string, kind: string) => void =
@@ -86,6 +87,7 @@ export struct MdDocumentView {
             paragraphSpacingScale: this.paragraphSpacingScale,
             letterSpacing: this.letterSpacing,
             proseFontFamily: this.proseFontFamily,
+            showCodeLineNumbers: this.showCodeLineNumbers,
             topGap: this.blockTopGap(index),
             onOpenLink: (target: string, kind: string): void => {
               this.onOpenLink(target, kind);

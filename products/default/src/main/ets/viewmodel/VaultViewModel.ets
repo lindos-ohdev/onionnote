@@ -150,6 +150,8 @@ export class VaultViewModel {
   @Trace doubleTapToEdit: boolean = false;
   /** 加载远程图片开关：显示笔记中引用的网络图片（图床、shields.io 徽章等），关闭后不联网加载。 */
   @Trace loadRemoteImages: boolean = true;
+  /** 代码块行号开关：开启时按逻辑行对齐软折行，关闭时回退单 Text 保留跨行划词与全宽。 */
+  @Trace showCodeLineNumbers: boolean = true;
 
   /** 反向链接面板增强：未链接提及。 */
   @Trace unlinked: UnlinkedMention[] = [];
@@ -405,6 +407,12 @@ export class VaultViewModel {
     await this.writePref('loadRemoteImages', enabled);
   }
 
+  /** 更新代码块行号开关并持久化。 */
+  public async setShowCodeLineNumbers(enabled: boolean): Promise<void> {
+    this.showCodeLineNumbers = enabled;
+    await this.writePref('showCodeLineNumbers', enabled);
+  }
+
   /** 净化新建笔记目录相对路径（先于 normalize 校验 `..` 逃逸与隐藏目录）。 */
   public static sanitizeRelativeFolder(folder: string): string {
     const rawSlash: string = folder.trim().replace(/\\/g, '/');
@@ -576,6 +584,10 @@ export class VaultViewModel {
       const remoteImages: preferences.ValueType = await store.get('loadRemoteImages', true);
       if (typeof remoteImages === 'boolean') {
         this.loadRemoteImages = remoteImages;
+      }
+      const codeLines: preferences.ValueType = await store.get('showCodeLineNumbers', true);
+      if (typeof codeLines === 'boolean') {
+        this.showCodeLineNumbers = codeLines;
       }
       const lineScale: preferences.ValueType = await store.get('lineHeightScale', 1.6);
       if (typeof lineScale === 'number') {

@@ -19,6 +19,10 @@
     {
       "name": "md_attachment_open_hint",
       "value": "文件附件 · 點擊開啟"
+    },
+    {
+      "name": "md_code_lines_collapsed",
+      "value": "· %d 行（已摺疊行號）"
     }
   ]
 }

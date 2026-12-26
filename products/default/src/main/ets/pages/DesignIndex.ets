@@ -916,7 +916,7 @@ struct DesignIndex {
         lineHeightScale: this.vm.lineHeightScale,
         paragraphSpacingScale: this.vm.paragraphSpacingScale,
         letterSpacing: this.vm.letterSpacing,
-        proseFontFamily: this.vm.customFontFamily
+        proseFontFamily: this.vm.customFontFamily, showCodeLineNumbers: this.vm.showCodeLineNumbers
       })
 
       // 首页条目操作菜单（系统 ContextMenu 命令式弹出：长按卡片 / 点按更多 / 右键触发）。

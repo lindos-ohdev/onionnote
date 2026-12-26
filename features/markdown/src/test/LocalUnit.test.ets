@@ -6,6 +6,7 @@ import { DataViewQuery } from '../main/ets/parser/DataViewQuery';
 import { HighlightSegment, SearchTextParser } from '../main/ets/parser/SearchTextParser';
 import { TaskMetadata } from '../main/ets/parser/TaskMetadata';
 import { MdBlockSpacing } from '../main/ets/render/MdBlockSpacing';
+import { CodeHighlighter, CodeTokenKind } from '../main/ets/render/CodeHighlighter';
 import { MdInlineFlattener } from '../main/ets/render/MdInlineFlattener';
 import { MermaidFlow } from '../main/ets/render/MermaidFlow';
 import { MathRenderer } from '../main/ets/render/MathRenderer';
@@ -1211,6 +1212,57 @@ export default function markdownParserTest() {
       expect(cjkEm.blocks[0].inlines.some((n) => n.type === MdInlineType.EMPHASIS)).assertTrue();
       const boldWord = MarkdownParser.parse('**BoldWord**N**ormalWord**');
       expect(boldWord.blocks[0].inlines.filter((n) => n.type === MdInlineType.STRONG).length).assertEqual(2);
+    });
+
+    it('splitsCodeTokensByLinePreservingMultilineCommentsStringsEmptyLinesAndCrlf', 0, () => {
+      // 空串返回空数组
+      expect(CodeHighlighter.tokenizeLines('').length).assertEqual(0);
+      // 单行
+      const single = CodeHighlighter.tokenizeLines('const x = 1;', 'ts');
+      expect(single.length).assertEqual(1);
+      expect(single[0][0].kind).assertEqual(CodeTokenKind.KEYWORD);
+      // 空行与末尾换行均保持连续逻辑行号（CRLF 不得残留 \r）
+      const withBlanks = CodeHighlighter.tokenizeLines('a\r\n\r\nb\r\n', 'ts');
+      expect(withBlanks.length).assertEqual(4);
+      expect(withBlanks[0][0].text).assertEqual('a');
+      expect(withBlanks[1].length).assertEqual(0);
+      expect(withBlanks[2][0].text).assertEqual('b');
+      expect(withBlanks[3].length).assertEqual(0);
+      // 跨行块注释：第二、三行必须依然保持 COMMENT 着色
+      const multiComment = CodeHighlighter.tokenizeLines('/* line1\nline2\nline3 */', 'ts');
+      expect(multiComment.length).assertEqual(3);
+      expect(multiComment[0][0].kind).assertEqual(CodeTokenKind.COMMENT);
+      expect(multiComment[1][0].kind).assertEqual(CodeTokenKind.COMMENT);
+      expect(multiComment[1][0].text).assertEqual('line2');
+      expect(multiComment[2][0].kind).assertEqual(CodeTokenKind.COMMENT);
+      // 跨行模板字符串：第二行保持 STRING 着色
+      const multiStr = CodeHighlighter.tokenizeLines('const s = `first\nsecond`;', 'ts');
+      expect(multiStr.length).assertEqual(2);
+      expect(multiStr[1][0].kind).assertEqual(CodeTokenKind.STRING);
+      expect(multiStr[1][0].text).assertEqual('second`');
+      // 120 行超大计数连续无丢失
+      const many: string[] = [];
+      for (let i: number = 1; i <= 120; i++) {
+        many.push(`line_${i}`);
+      }
+      const manyLines = CodeHighlighter.tokenizeLines(many.join('\n'), 'txt');
+      expect(manyLines.length).assertEqual(120);
+      expect(manyLines[119][0].text).assertEqual('line_120');
+
+      // 极端奇葩代码：emoji/ZWJ/制表符/连续空行/未闭合块注释/未闭合模板串/420 行超上限
+      const weird: string = '\tconst x = "🚀👨‍👩‍👧‍👦";   \r\n\r\n\r\n/* unclosed\nstill comment\n`unclosed';
+      const weirdLines = CodeHighlighter.tokenizeLines(weird, 'ts');
+      expect(weirdLines.length).assertEqual(6);
+      expect(weirdLines[1].length).assertEqual(0);
+      expect(weirdLines[2].length).assertEqual(0);
+      expect(weirdLines[3][0].kind).assertEqual(CodeTokenKind.COMMENT);
+      expect(weirdLines[4][0].kind).assertEqual(CodeTokenKind.COMMENT);
+      expect(weirdLines[5][0].kind).assertEqual(CodeTokenKind.COMMENT);
+      const huge: string[] = [];
+      for (let i: number = 1; i <= 420; i++) {
+        huge.push(`log_${i}`);
+      }
+      expect(CodeHighlighter.tokenizeLines(huge.join('\n'), 'log').length).assertEqual(420);
     });
   });
 }

@@ -18,6 +18,7 @@ const MAIN_PREF_KEYS: string[] = [
   'themeMode',
   'doubleTapToEdit',
   'loadRemoteImages',
+  'showCodeLineNumbers',
   'lineHeightScale',
   'paragraphSpacingScale',
   'letterSpacing',

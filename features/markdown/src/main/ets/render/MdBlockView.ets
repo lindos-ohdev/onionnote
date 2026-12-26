@@ -1,5 +1,6 @@
 import { DataViewEntry, DataViewResult, DataViewTask, MdBlock, MdBlockType, MdInlineSegment,
   MdListItem } from '@ohos/domain';
+import { uiAppearance } from '@kit.ArkUI';
 import { BusinessError, pasteboard } from '@kit.BasicServicesKit';
 import { DataViewQuery } from '../parser/DataViewQuery';
 import { InlineParser } from '../parser/InlineParser';
@@ -26,12 +27,19 @@ class TaskChip {
 export struct MdBlockView {
   /** 嵌入渲染的最大递归深度，超过后显示占位提示。 */
   private static readonly MAX_EMBED_DEPTH: number = 2;
+  /** 逐行渲染行号栏的最大行数上限：超出后回退单 Text 以防超大日志造成节点膨胀卡顿。 */
+  private static readonly MAX_NUMBERED_CODE_LINES: number = 400;
+  private cachedCodeRaw: string = '';
+  private cachedCodeLang: string = '';
+  private cachedCodeLines: CodeToken[][] = [];
   @Param block: MdBlock = new MdBlock();
   @Param fontSize: number = 16;
   @Param lineHeightScale: number = 1.6;
   @Param paragraphSpacingScale: number = 1.0;
   @Param letterSpacing: number = 0;
   @Param proseFontFamily: string = 'HarmonyOS Sans';
+  /** 是否在代码块左侧显示行号栏（关闭时回退单 Text 保留跨行划词与全宽）。 */
+  @Param showCodeLineNumbers: boolean = true;
   /** 与上一块之间的塌陷顶部间距（由 MdBlockSpacing 计算传入）。 */
   @Param topGap: number = 0;
   /** 嵌入深度：0 表示顶层文档。 */
@@ -435,10 +443,22 @@ export struct MdBlockView {
   codeView() {
     Column() {
       Row() {
-        Text(this.codeLangLabel())
-          .fontSize(11)
-          .fontColor($r('app.color.md_text_secondary'))
-          .layoutWeight(1)
+        Row({ space: 6 }) {
+          if (this.codeLangLabel().length > 0) {
+            Text(this.codeLangLabel())
+              .fontSize(11)
+              .fontColor($r('app.color.md_text_secondary'))
+          }
+          if (this.isCodeLinesCollapsed()) {
+            Text($r('app.string.md_code_lines_collapsed', this.getCodeLines().length))
+              .fontSize(10.5)
+              .fontColor($r('app.color.md_text_secondary'))
+              .opacity(0.75)
+              .maxLines(1)
+          }
+        }
+        .layoutWeight(1)
+        .alignItems(VerticalAlign.Center)
         SymbolGlyph(this.copied ? $r('sys.symbol.checkmark') : $r('sys.symbol.doc_text_on_doc_text'))
           .fontSize(16)
           .fontColor([$r('app.color.md_text_secondary')])
@@ -453,6 +473,105 @@ export struct MdBlockView {
       .width('100%')
       .margin({ bottom: 6 })
 
+      this.codeContentView()
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+    .padding(12)
+    .borderRadius(8)
+    .backgroundColor($r('app.color.md_card_bg'))
+  }
+
+  private getCodeLines(): CodeToken[][] {
+    if (this.cachedCodeRaw !== this.block.rawContent || this.cachedCodeLang !== this.block.lang) {
+      this.cachedCodeRaw = this.block.rawContent;
+      this.cachedCodeLang = this.block.lang;
+      this.cachedCodeLines = CodeHighlighter.tokenizeLines(this.block.rawContent, this.block.lang);
+    }
+    return this.cachedCodeLines;
+  }
+
+  private codeFontSize(): number {
+    return Math.max(10, this.fontSize - 2);
+  }
+
+  private codeLineHeight(): number {
+    return Math.round(this.codeFontSize() * 1.45);
+  }
+
+  private codeStartLine(): number {
+    return this.block.codeLineStart >= 1 ? Math.floor(this.block.codeLineStart) : 1;
+  }
+
+  private isCodeLinesCollapsed(): boolean {
+    return this.showCodeLineNumbers && this.getCodeLines().length > MdBlockView.MAX_NUMBERED_CODE_LINES;
+  }
+
+  private systemFontScale(): number {
+    try {
+      const scale: number = uiAppearance.getFontScale();
+      if (Number.isFinite(scale) && scale > 0) {
+        return Math.max(1.0, Math.min(2.5, scale));
+      }
+    } catch (_err) {
+    }
+    return 1.0;
+  }
+
+  private codeGutterWidth(lineCount: number): number {
+    const maxLineNo: number = this.codeStartLine() + Math.max(1, lineCount) - 1;
+    const digits: number = String(maxLineNo).length;
+    const scale: number = this.systemFontScale();
+    return Math.max(24, Math.ceil(digits * this.codeFontSize() * scale * 0.65 + 14));
+  }
+
+  @Builder
+  codeContentView() {
+    if (this.showCodeLineNumbers && this.getCodeLines().length > 0 &&
+      this.getCodeLines().length <= MdBlockView.MAX_NUMBERED_CODE_LINES) {
+      Column() {
+        ForEach(this.getCodeLines(), (lineTokens: CodeToken[], lineIdx: number) => {
+          Row() {
+            Text(`${this.codeStartLine() + lineIdx}`)
+              .fontSize(Math.max(10, this.codeFontSize() - 1))
+              .lineHeight(this.codeLineHeight())
+              .fontFamily('monospace')
+              .fontColor($r('app.color.md_text_secondary'))
+              .opacity(0.6)
+              .textAlign(TextAlign.End)
+              .maxLines(1)
+              .width(this.codeGutterWidth(this.getCodeLines().length))
+              .padding({ right: 8 })
+              .flexShrink(0)
+              .accessibilityLevel('no')
+            Text() {
+              ForEach(lineTokens, (token: CodeToken, tokIdx: number) => {
+                Span(token.text)
+                  .fontColor(this.codeTokenColor(token.kind))
+              }, (token: CodeToken, tokIdx: number): string =>
+                `ct_${this.block.keyHash}_${lineIdx}_${tokIdx}_${token.kind}_${token.text.length}`)
+            }
+            .fontSize(this.codeFontSize())
+            .lineHeight(this.codeLineHeight())
+            .fontFamily('monospace')
+            .fontColor($r('app.color.md_text_primary'))
+            .layoutWeight(1)
+            .padding({ left: 10 })
+            .border({ width: { left: 0.5 }, color: $r('app.color.md_divider') })
+            .constraintSize({ minHeight: this.codeLineHeight() })
+            .copyOption(CopyOptions.LocalDevice)
+            .onTextSelectionChange((selectionStart: number, selectionEnd: number) => {
+              this.onSelectionChange(selectionEnd > selectionStart);
+            })
+          }
+          .width('100%')
+          .alignItems(VerticalAlign.Top)
+        }, (_lineTokens: CodeToken[], lineIdx: number): string =>
+          `cl_${this.block.keyHash}_${this.codeStartLine()}_${this.getCodeLines().length}_${lineIdx}`)
+      }
+      .width('100%')
+      .alignItems(HorizontalAlign.Start)
+    } else {
       Text() {
         ForEach(CodeHighlighter.tokenize(this.block.rawContent, this.block.lang),
           (token: CodeToken, index: number) => {
@@ -460,20 +579,16 @@ export struct MdBlockView {
               .fontColor(this.codeTokenColor(token.kind))
           }, (token: CodeToken, index: number): string => `code_${index}_${token.kind}`)
       }
-        .fontSize(this.fontSize - 2)
-        .fontFamily('monospace')
-        .fontColor($r('app.color.md_text_primary'))
-        .width('100%')
-        .copyOption(CopyOptions.LocalDevice)
-        .onTextSelectionChange((selectionStart: number, selectionEnd: number) => {
-          this.onSelectionChange(selectionEnd > selectionStart);
-        })
+      .fontSize(this.codeFontSize())
+      .lineHeight(this.codeLineHeight())
+      .fontFamily('monospace')
+      .fontColor($r('app.color.md_text_primary'))
+      .width('100%')
+      .copyOption(CopyOptions.LocalDevice)
+      .onTextSelectionChange((selectionStart: number, selectionEnd: number) => {
+        this.onSelectionChange(selectionEnd > selectionStart);
+      })
     }
-    .width('100%')
-    .alignItems(HorizontalAlign.Start)
-    .padding(12)
-    .borderRadius(8)
-    .backgroundColor($r('app.color.md_card_bg'))
   }
 
   private codeTokenColor(kind: CodeTokenKind): ResourceColor {
@@ -840,6 +955,7 @@ export struct MdBlockView {
                 paragraphSpacingScale: this.paragraphSpacingScale,
                 letterSpacing: this.letterSpacing,
                 proseFontFamily: this.proseFontFamily,
+                showCodeLineNumbers: this.showCodeLineNumbers,
                 topGap: index === 0 ? 4 : MdBlockSpacing.topGap(
                   this.block.children[index - 1], child, this.fontSize, false,
                   this.paragraphSpacingScale),
@@ -1177,6 +1293,7 @@ export struct MdBlockView {
             paragraphSpacingScale: this.paragraphSpacingScale,
             letterSpacing: this.letterSpacing,
             proseFontFamily: this.proseFontFamily,
+            showCodeLineNumbers: this.showCodeLineNumbers,
             topGap: MdBlockSpacing.topGap(
               index > 0 ? this.embedBlocks[index - 1] : null, block, this.fontSize, false,
               this.paragraphSpacingScale),

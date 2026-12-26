@@ -160,6 +160,7 @@ export struct NoteShareCard {
   @Param paragraphSpacingScale: number = 1.0;
   @Param letterSpacing: number = 0;
   @Param proseFontFamily: string = 'HarmonyOS Sans';
+  @Param showCodeLineNumbers: boolean = true;
   @Local cardTitle: string = '';
   @Local chunks: MdBlock[][] = [];
   private progress: ShareProgressState = new ShareProgressState();
@@ -280,6 +281,7 @@ export struct NoteShareCard {
             paragraphSpacingScale: this.paragraphSpacingScale,
             letterSpacing: this.letterSpacing,
             proseFontFamily: this.proseFontFamily,
+            showCodeLineNumbers: this.showCodeLineNumbers,
             topGap: index === 0 ? 0 : 10
           })
         }, (block: MdBlock, index: number): string => `share_${index}_${block.keyHash}`)

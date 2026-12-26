@@ -129,6 +129,8 @@ export class MdBlock {
   keyHash: number = 0;
   /** 当前块之前紧邻的空行数量（纯排版元数据，不增加块节点、不写入 RDB 索引）。 */
   blankLinesBefore: number = 0;
+  /** 代码块起始逻辑行号（默认 1；分享长图分片后用于续编行号，不写入 RDB 索引）。 */
+  codeLineStart: number = 1;
   /** 容器块子节点（目前用于 Callout 递归块级内容，如块级公式、列表、代码块）。 */
   children: MdBlock[] = [];
 }

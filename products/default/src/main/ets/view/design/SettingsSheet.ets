@@ -499,52 +499,28 @@ export struct SettingsSheet {
 
             Column() {
               Row({ space: 10 }) {
-                Column({ space: 3 }) {
-                  Text($r('app.string.settings_double_tap_edit'))
-                    .fontSize(15)
-                    .fontWeight(FontWeight.Medium)
-                    .fontColor($r('app.color.design_text_primary'))
-                  Text($r('app.string.settings_double_tap_edit_desc'))
-                    .fontSize(12)
-                    .fontColor($r('app.color.design_text_secondary'))
-                }
-                .alignItems(HorizontalAlign.Start)
-                .layoutWeight(1)
-
+                this.toggleSettingLabel($r('app.string.settings_double_tap_edit'),
+                  $r('app.string.settings_double_tap_edit_desc'))
                 Toggle({ type: ToggleType.Switch, isOn: this.vm.doubleTapToEdit })
                   .selectedColor($r('app.color.design_accent'))
-                  .onChange((isOn: boolean): void => {
-                    this.vm.setDoubleTapToEdit(isOn);
-                  })
-              }
-              .width('100%')
-              .alignItems(VerticalAlign.Center)
-
-              Divider()
-                .color($r('app.color.design_stroke'))
-                .margin({ top: 14, bottom: 14 })
-
+                  .onChange((isOn: boolean): void => { this.vm.setDoubleTapToEdit(isOn); })
+              }.width('100%').alignItems(VerticalAlign.Center)
+              Divider().color($r('app.color.design_stroke')).margin({ top: 14, bottom: 14 })
               Row({ space: 10 }) {
-                Column({ space: 3 }) {
-                  Text($r('app.string.settings_load_remote_images'))
-                    .fontSize(15)
-                    .fontWeight(FontWeight.Medium)
-                    .fontColor($r('app.color.design_text_primary'))
-                  Text($r('app.string.settings_load_remote_images_desc'))
-                    .fontSize(12)
-                    .fontColor($r('app.color.design_text_secondary'))
-                }
-                .alignItems(HorizontalAlign.Start)
-                .layoutWeight(1)
-
+                this.toggleSettingLabel($r('app.string.settings_load_remote_images'),
+                  $r('app.string.settings_load_remote_images_desc'))
                 Toggle({ type: ToggleType.Switch, isOn: this.vm.loadRemoteImages })
                   .selectedColor($r('app.color.design_accent'))
-                  .onChange((isOn: boolean): void => {
-                    this.vm.setLoadRemoteImages(isOn);
-                  })
-              }
-              .width('100%')
-              .alignItems(VerticalAlign.Center)
+                  .onChange((isOn: boolean): void => { this.vm.setLoadRemoteImages(isOn); })
+              }.width('100%').alignItems(VerticalAlign.Center)
+              Divider().color($r('app.color.design_stroke')).margin({ top: 14, bottom: 14 })
+              Row({ space: 10 }) {
+                this.toggleSettingLabel($r('app.string.settings_show_code_line_numbers'),
+                  $r('app.string.settings_show_code_line_numbers_desc'))
+                Toggle({ type: ToggleType.Switch, isOn: this.vm.showCodeLineNumbers })
+                  .selectedColor($r('app.color.design_accent'))
+                  .onChange((isOn: boolean): void => { this.vm.setShowCodeLineNumbers(isOn); })
+              }.width('100%').alignItems(VerticalAlign.Center)
             }
             .width('100%')
             .padding(16)
@@ -767,6 +743,21 @@ export struct SettingsSheet {
   }
 
   /** 分组标题。 */
+  @Builder
+  toggleSettingLabel(title: ResourceStr, desc: ResourceStr) {
+    Column({ space: 3 }) {
+      Text(title)
+        .fontSize(15)
+        .fontWeight(FontWeight.Medium)
+        .fontColor($r('app.color.design_text_primary'))
+      Text(desc)
+        .fontSize(12)
+        .fontColor($r('app.color.design_text_secondary'))
+    }
+    .alignItems(HorizontalAlign.Start)
+    .layoutWeight(1)
+  }
+
   @Builder
   sectionLabel(label: ResourceStr) {
     Text(label)

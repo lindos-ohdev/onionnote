@@ -1336,7 +1336,7 @@ export struct WorkspaceView {
         lineHeightScale: this.vm.lineHeightScale,
         paragraphSpacingScale: this.vm.paragraphSpacingScale,
         letterSpacing: this.vm.letterSpacing,
-        proseFontFamily: this.vm.customFontFamily,
+        proseFontFamily: this.vm.customFontFamily, showCodeLineNumbers: this.vm.showCodeLineNumbers,
         controller: this.secondaryDocController,
         onOpenLink: (target: string, kind: string): void => {
           this.vm.openSecondaryLink(target, kind);

@@ -1905,6 +1905,14 @@
       "value": "显示笔记中引用的网络图片（图床、徽章等），关闭后不联网加载"
     },
     {
+      "name": "settings_show_code_line_numbers",
+      "value": "显示代码块行号"
+    },
+    {
+      "name": "settings_show_code_line_numbers_desc",
+      "value": "区分自动折行与真实换行；关闭可恢复跨行划词并增加宽度（超过 400 行自动折叠）"
+    },
+    {
       "name": "design_more_section_create",
       "value": "快捷创作"
     },
