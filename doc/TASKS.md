@@ -19,6 +19,12 @@
 
 ## 进行中
 
+### [2026-12-26] 代码块行号升级为 `LayoutManager` 双单 `Text`（恢复跨行划词复制）
+- 状态：已完成
+- 目标：在保留软折行像素级对齐与不复制行号的前提下，用 `TextController.getLayoutManager()` + 单只读行号 `Text` + 单完整代码 `Text` 恢复原生跨行拖选复制，消除 400 行悬崖并规避 `Canvas` 8192px 纹理上限。
+- 范围：`CodeHighlighter.ets`、`features/markdown/Index.ets`、`MdBlockView.ets`、`NoteShareCard.ets`、`LocalUnit.test.ets`、三 locale `string.json`、`doc/DEVELOPMENT.md`。
+- 最新进度：2026-12-26 11:11 全部完成：`check arkts` 0 错误、`markdown` **116/116**、`devecocli build` 成功，`Mate 90 Pro` 实测跨行长按拖选（第 1→5 行、行号未入选区）、奇葩混合代码块、420 行无折叠行号与 `Mate X7` 浅色回归均通过。
+
 ### [2026-12-26] 发布 v1.6.13 小版本
 - 状态：已完成
 - 目标：合入 Issue #14 代码块行号显示与全局开关（`87096f3`），发布 `v1.6.13`（`versionCode: 1000815`、`buildVersion: "28"`）并关闭/回复 Issue #14。

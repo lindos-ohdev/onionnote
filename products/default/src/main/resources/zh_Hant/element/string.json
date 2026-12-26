@@ -1910,7 +1910,7 @@
     },
     {
       "name": "settings_show_code_line_numbers_desc",
-      "value": "區分自動折行與真實換行；關閉可恢復跨行選取並增加寬度（超過 400 行自動摺疊）"
+      "value": "區分自動折行與真實換行，支援原生跨行選取複製；關閉可獲得更寬程式碼區域（超過 5000 行自動摺疊）"
     },
     {
       "name": "design_more_section_create",

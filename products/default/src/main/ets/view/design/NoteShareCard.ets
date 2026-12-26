@@ -282,6 +282,7 @@ export struct NoteShareCard {
             letterSpacing: this.letterSpacing,
             proseFontFamily: this.proseFontFamily,
             showCodeLineNumbers: this.showCodeLineNumbers,
+            staticCodeLineRows: true,
             topGap: index === 0 ? 0 : 10
           })
         }, (block: MdBlock, index: number): string => `share_${index}_${block.keyHash}`)

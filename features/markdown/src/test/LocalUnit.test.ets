@@ -6,7 +6,7 @@ import { DataViewQuery } from '../main/ets/parser/DataViewQuery';
 import { HighlightSegment, SearchTextParser } from '../main/ets/parser/SearchTextParser';
 import { TaskMetadata } from '../main/ets/parser/TaskMetadata';
 import { MdBlockSpacing } from '../main/ets/render/MdBlockSpacing';
-import { CodeHighlighter, CodeTokenKind } from '../main/ets/render/CodeHighlighter';
+import { CodeHighlighter, CodeLineRange, CodeTokenKind } from '../main/ets/render/CodeHighlighter';
 import { MdInlineFlattener } from '../main/ets/render/MdInlineFlattener';
 import { MermaidFlow } from '../main/ets/render/MermaidFlow';
 import { MathRenderer } from '../main/ets/render/MathRenderer';
@@ -1263,6 +1263,45 @@ export default function markdownParserTest() {
         huge.push(`log_${i}`);
       }
       expect(CodeHighlighter.tokenizeLines(huge.join('\n'), 'log').length).assertEqual(420);
+    });
+
+    it('buildsAlignedGutterTextForSoftWrapsBlankLinesUtf8AndUtf16Offsets', 0, () => {
+      expect(CodeHighlighter.buildGutterText('', [], 1)).assertEqual('');
+      expect(CodeHighlighter.countLogicalLines('')).assertEqual(0);
+      expect(CodeHighlighter.countLogicalLines('a\n\nb')).assertEqual(3);
+
+      // UTF-16 口径：行 0 折成 2 条视觉行，紧接 2 个空行，再接最后一行
+      const sample: string = 'abcdef\n\n\nxyz';
+      const utf16Ranges: CodeLineRange[] = [
+        new CodeLineRange(0, 3),   // "abc" -> 1
+        new CodeLineRange(3, 7),   // "def\n" -> ""
+        new CodeLineRange(7, 8),   // "\n" -> 2
+        new CodeLineRange(8, 9),   // "\n" -> 3
+        new CodeLineRange(9, 12)   // "xyz" -> 4
+      ];
+      expect(CodeHighlighter.buildGutterText(sample, utf16Ranges, 1)).assertEqual('1\n\n2\n3\n4');
+      expect(CodeHighlighter.buildGutterText(sample, utf16Ranges, 10)).assertEqual('10\n\n11\n12\n13');
+
+      // UTF-8 口径（含中文 + ZWJ 家庭 Emoji）：自动识别并无损映射字节偏移
+      const cjkEmoji: string = '🚀中文\n第二行\n末';
+      // UTF-8 字节: 🚀(4)+中(3)+文(3)+\n(1)=11; 第(3)+二(3)+行(3)+\n(1)=10 -> 21; 末(3) -> 24
+      expect(CodeHighlighter.utf8ByteLength(cjkEmoji)).assertEqual(24);
+      const utf8Ranges: CodeLineRange[] = [
+        new CodeLineRange(0, 7),    // "🚀中" -> 1
+        new CodeLineRange(7, 11),   // "文\n" -> ""
+        new CodeLineRange(11, 21),  // "第二行\n" -> 2
+        new CodeLineRange(21, 24)   // "末" -> 3
+      ];
+      expect(CodeHighlighter.buildGutterText(cjkEmoji, utf8Ranges, 1)).assertEqual('1\n\n2\n3');
+      // 仅含单行的 \n 不在 endIndex 的兼容场景（start=7 之前仍为 \n）
+      const noNlEnd: CodeLineRange[] = [
+        new CodeLineRange(0, 3),    // "abc" -> 1
+        new CodeLineRange(3, 6),    // "def" -> ""
+        new CodeLineRange(7, 7),    // "" (after \n) -> 2
+        new CodeLineRange(8, 8),    // "" (after \n) -> 3
+        new CodeLineRange(9, 12)    // "xyz" -> 4
+      ];
+      expect(CodeHighlighter.buildGutterText(sample, noNlEnd, 1)).assertEqual('1\n\n2\n3\n4');
     });
   });
 }

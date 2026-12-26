@@ -1910,7 +1910,7 @@
     },
     {
       "name": "settings_show_code_line_numbers_desc",
-      "value": "Distinguish soft wraps from newlines; disable for multi-line selection and wider code (auto-hidden over 400 lines)."
+      "value": "Distinguish soft wraps from newlines with native multi-line selection; disable for wider code (auto-hidden over 5000 lines)."
     },
     {
       "name": "design_more_section_create",

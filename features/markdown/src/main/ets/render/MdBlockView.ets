@@ -5,7 +5,7 @@ import { BusinessError, pasteboard } from '@kit.BasicServicesKit';
 import { DataViewQuery } from '../parser/DataViewQuery';
 import { InlineParser } from '../parser/InlineParser';
 import { MarkdownParser } from '../parser/MarkdownParser';
-import { CodeHighlighter, CodeToken, CodeTokenKind } from './CodeHighlighter';
+import { CodeHighlighter, CodeLineRange, CodeToken, CodeTokenKind } from './CodeHighlighter';
 import { MathRenderer } from './MathRenderer';
 import { MdBlockSpacing } from './MdBlockSpacing';
 import { MdInlineFlattener } from './MdInlineFlattener';
@@ -27,19 +27,23 @@ class TaskChip {
 export struct MdBlockView {
   /** 嵌入渲染的最大递归深度，超过后显示占位提示。 */
   private static readonly MAX_EMBED_DEPTH: number = 2;
-  /** 逐行渲染行号栏的最大行数上限：超出后回退单 Text 以防超大日志造成节点膨胀卡顿。 */
-  private static readonly MAX_NUMBERED_CODE_LINES: number = 400;
-  private cachedCodeRaw: string = '';
-  private cachedCodeLang: string = '';
-  private cachedCodeLines: CodeToken[][] = [];
+  /** 单 Text + LayoutManager 行号栏的逻辑行数上限（远高于逐行 Row，保障超大日志依旧流畅）。 */
+  private static readonly MAX_NUMBERED_CODE_LINES: number = 5000;
+  private codeTextController: TextController = new TextController();
+  @Local gutterText: string = '';
+  private gutterSyncTimer: number = -1;
+  private gutterSyncRetries: number = 0;
+  private lastCodeSignature: string = '';
   @Param block: MdBlock = new MdBlock();
   @Param fontSize: number = 16;
   @Param lineHeightScale: number = 1.6;
   @Param paragraphSpacingScale: number = 1.0;
   @Param letterSpacing: number = 0;
   @Param proseFontFamily: string = 'HarmonyOS Sans';
-  /** 是否在代码块左侧显示行号栏（关闭时回退单 Text 保留跨行划词与全宽）。 */
+  /** 是否在代码块左侧显示行号栏（关闭时隐藏行号并释放左侧宽度）。 */
   @Param showCodeLineNumbers: boolean = true;
+  /** 静态快照模式（分享长图等离屏场景）：跳过异步 LayoutManager 测量，改用首帧确定的逐行对齐布局。 */
+  @Param staticCodeLineRows: boolean = false;
   /** 与上一块之间的塌陷顶部间距（由 MdBlockSpacing 计算传入）。 */
   @Param topGap: number = 0;
   /** 嵌入深度：0 表示顶层文档。 */
@@ -450,7 +454,7 @@ export struct MdBlockView {
               .fontColor($r('app.color.md_text_secondary'))
           }
           if (this.isCodeLinesCollapsed()) {
-            Text($r('app.string.md_code_lines_collapsed', this.getCodeLines().length))
+            Text($r('app.string.md_code_lines_collapsed', this.logicalCodeLineCount()))
               .fontSize(10.5)
               .fontColor($r('app.color.md_text_secondary'))
               .opacity(0.75)
@@ -482,13 +486,20 @@ export struct MdBlockView {
     .backgroundColor($r('app.color.md_card_bg'))
   }
 
-  private getCodeLines(): CodeToken[][] {
-    if (this.cachedCodeRaw !== this.block.rawContent || this.cachedCodeLang !== this.block.lang) {
-      this.cachedCodeRaw = this.block.rawContent;
-      this.cachedCodeLang = this.block.lang;
-      this.cachedCodeLines = CodeHighlighter.tokenizeLines(this.block.rawContent, this.block.lang);
+  aboutToDisappear(): void {
+    if (this.gutterSyncTimer >= 0) {
+      clearTimeout(this.gutterSyncTimer);
+      this.gutterSyncTimer = -1;
     }
-    return this.cachedCodeLines;
+  }
+
+  @Monitor('block', 'fontSize', 'showCodeLineNumbers')
+  onCodeLayoutInputsChanged(): void {
+    this.scheduleGutterSync(true);
+  }
+
+  private logicalCodeLineCount(): number {
+    return CodeHighlighter.countLogicalLines(this.block.rawContent);
   }
 
   private codeFontSize(): number {
@@ -504,7 +515,7 @@ export struct MdBlockView {
   }
 
   private isCodeLinesCollapsed(): boolean {
-    return this.showCodeLineNumbers && this.getCodeLines().length > MdBlockView.MAX_NUMBERED_CODE_LINES;
+    return this.showCodeLineNumbers && this.logicalCodeLineCount() > MdBlockView.MAX_NUMBERED_CODE_LINES;
   }
 
   private systemFontScale(): number {
@@ -525,52 +536,165 @@ export struct MdBlockView {
     return Math.max(24, Math.ceil(digits * this.codeFontSize() * scale * 0.65 + 14));
   }
 
+  private scheduleGutterSync(resetRetries: boolean = false): void {
+    if (!this.showCodeLineNumbers || this.staticCodeLineRows ||
+      this.logicalCodeLineCount() === 0 || this.logicalCodeLineCount() > MdBlockView.MAX_NUMBERED_CODE_LINES) {
+      return;
+    }
+    if (resetRetries) {
+      this.gutterSyncRetries = 0;
+    }
+    if (this.gutterSyncTimer >= 0) {
+      clearTimeout(this.gutterSyncTimer);
+    }
+    this.gutterSyncTimer = setTimeout((): void => {
+      this.gutterSyncTimer = -1;
+      this.syncCodeGutter();
+    }, 16);
+  }
+
+  /**
+   * 读取单 Text 的 LayoutManager 视觉行分布，同步生成与正文像素级对齐的只读行号栏。
+   * 仅更新独立 gutterText，不触碰代码 Text，原生保留跨行拖选复制。
+   */
+  private syncCodeGutter(): void {
+    try {
+      const lm: LayoutManager | undefined = this.codeTextController.getLayoutManager();
+      if (lm === undefined) {
+        this.retryGutterLater();
+        return;
+      }
+      const visualCount: number = lm.getLineCount();
+      if (visualCount <= 0) {
+        this.retryGutterLater();
+        return;
+      }
+      const ranges: CodeLineRange[] = [];
+      for (let i: number = 0; i < visualCount; i++) {
+        const metrics = lm.getLineMetrics(i);
+        ranges.push(new CodeLineRange(metrics.startIndex, metrics.endIndex));
+      }
+      const nextGutter: string = CodeHighlighter.buildGutterText(
+        this.block.rawContent, ranges, this.codeStartLine());
+      if (nextGutter !== this.gutterText) {
+        this.gutterText = nextGutter;
+      }
+      this.gutterSyncRetries = 0;
+    } catch (_err) {
+      this.retryGutterLater();
+    }
+  }
+
+  private retryGutterLater(): void {
+    if (this.gutterSyncRetries >= 4) {
+      return;
+    }
+    this.gutterSyncRetries++;
+    if (this.gutterSyncTimer >= 0) {
+      clearTimeout(this.gutterSyncTimer);
+    }
+    this.gutterSyncTimer = setTimeout((): void => {
+      this.gutterSyncTimer = -1;
+      this.syncCodeGutter();
+    }, 48);
+  }
+
+  private fallbackSimpleGutter(): string {
+    const count: number = this.logicalCodeLineCount();
+    const start: number = this.codeStartLine();
+    const lines: string[] = [];
+    for (let i: number = 0; i < count; i++) {
+      lines.push(`${start + i}`);
+    }
+    return lines.join('\n');
+  }
+
   @Builder
   codeContentView() {
-    if (this.showCodeLineNumbers && this.getCodeLines().length > 0 &&
-      this.getCodeLines().length <= MdBlockView.MAX_NUMBERED_CODE_LINES) {
+    if (this.showCodeLineNumbers && this.staticCodeLineRows &&
+      this.logicalCodeLineCount() > 0 && this.logicalCodeLineCount() <= MdBlockView.MAX_NUMBERED_CODE_LINES) {
       Column() {
-        ForEach(this.getCodeLines(), (lineTokens: CodeToken[], lineIdx: number) => {
-          Row() {
-            Text(`${this.codeStartLine() + lineIdx}`)
-              .fontSize(Math.max(10, this.codeFontSize() - 1))
+        ForEach(CodeHighlighter.tokenizeLines(this.block.rawContent, this.block.lang),
+          (lineTokens: CodeToken[], lineIdx: number) => {
+            Row() {
+              Text(`${this.codeStartLine() + lineIdx}`)
+                .fontSize(Math.max(10, this.codeFontSize() - 1))
+                .lineHeight(this.codeLineHeight())
+                .fontFamily('monospace')
+                .fontColor($r('app.color.md_text_secondary'))
+                .opacity(0.6)
+                .textAlign(TextAlign.End)
+                .maxLines(1)
+                .width(this.codeGutterWidth(this.logicalCodeLineCount()))
+                .padding({ right: 8 })
+                .flexShrink(0)
+                .accessibilityLevel('no')
+              Text() {
+                ForEach(lineTokens, (token: CodeToken, tokIdx: number) => {
+                  Span(token.text)
+                    .fontColor(this.codeTokenColor(token.kind))
+                }, (token: CodeToken, tokIdx: number): string =>
+                  `sct_${this.block.keyHash}_${lineIdx}_${tokIdx}_${token.kind}_${token.text.length}`)
+              }
+              .fontSize(this.codeFontSize())
               .lineHeight(this.codeLineHeight())
               .fontFamily('monospace')
-              .fontColor($r('app.color.md_text_secondary'))
-              .opacity(0.6)
-              .textAlign(TextAlign.End)
-              .maxLines(1)
-              .width(this.codeGutterWidth(this.getCodeLines().length))
-              .padding({ right: 8 })
-              .flexShrink(0)
-              .accessibilityLevel('no')
-            Text() {
-              ForEach(lineTokens, (token: CodeToken, tokIdx: number) => {
-                Span(token.text)
-                  .fontColor(this.codeTokenColor(token.kind))
-              }, (token: CodeToken, tokIdx: number): string =>
-                `ct_${this.block.keyHash}_${lineIdx}_${tokIdx}_${token.kind}_${token.text.length}`)
+              .fontColor($r('app.color.md_text_primary'))
+              .layoutWeight(1)
+              .padding({ left: 10 })
+              .border({ width: { left: 0.5 }, color: $r('app.color.md_divider') })
+              .constraintSize({ minHeight: this.codeLineHeight() })
             }
-            .fontSize(this.codeFontSize())
-            .lineHeight(this.codeLineHeight())
-            .fontFamily('monospace')
-            .fontColor($r('app.color.md_text_primary'))
-            .layoutWeight(1)
-            .padding({ left: 10 })
-            .border({ width: { left: 0.5 }, color: $r('app.color.md_divider') })
-            .constraintSize({ minHeight: this.codeLineHeight() })
-            .copyOption(CopyOptions.LocalDevice)
-            .onTextSelectionChange((selectionStart: number, selectionEnd: number) => {
-              this.onSelectionChange(selectionEnd > selectionStart);
-            })
-          }
-          .width('100%')
-          .alignItems(VerticalAlign.Top)
-        }, (_lineTokens: CodeToken[], lineIdx: number): string =>
-          `cl_${this.block.keyHash}_${this.codeStartLine()}_${this.getCodeLines().length}_${lineIdx}`)
+            .width('100%')
+            .alignItems(VerticalAlign.Top)
+          }, (_lineTokens: CodeToken[], lineIdx: number): string =>
+            `scl_${this.block.keyHash}_${this.codeStartLine()}_${lineIdx}`)
       }
       .width('100%')
       .alignItems(HorizontalAlign.Start)
+    } else if (this.showCodeLineNumbers &&
+      this.logicalCodeLineCount() > 0 && this.logicalCodeLineCount() <= MdBlockView.MAX_NUMBERED_CODE_LINES) {
+      Row() {
+        Text(this.gutterText.length > 0 ? this.gutterText : this.fallbackSimpleGutter())
+          .fontSize(this.codeFontSize())
+          .lineHeight(this.codeLineHeight())
+          .fontFamily('monospace')
+          .fontColor($r('app.color.md_text_secondary'))
+          .opacity(0.6)
+          .textAlign(TextAlign.End)
+          .width(this.codeGutterWidth(this.logicalCodeLineCount()))
+          .padding({ right: 8 })
+          .flexShrink(0)
+          .accessibilityLevel('no')
+        Text(undefined, { controller: this.codeTextController }) {
+          ForEach(CodeHighlighter.tokenize(this.block.rawContent, this.block.lang),
+            (token: CodeToken, index: number) => {
+              Span(token.text)
+                .fontColor(this.codeTokenColor(token.kind))
+            }, (token: CodeToken, index: number): string =>
+              `code_${this.block.keyHash}_${index}_${token.kind}_${token.text.length}`)
+        }
+        .fontSize(this.codeFontSize())
+        .lineHeight(this.codeLineHeight())
+        .fontFamily('monospace')
+        .fontColor($r('app.color.md_text_primary'))
+        .layoutWeight(1)
+        .padding({ left: 10 })
+        .border({ width: { left: 0.5 }, color: $r('app.color.md_divider') })
+        .copyOption(CopyOptions.LocalDevice)
+        .onTextSelectionChange((selectionStart: number, selectionEnd: number) => {
+          this.onSelectionChange(selectionEnd > selectionStart);
+        })
+        .onAreaChange((_oldArea: Area, newArea: Area) => {
+          const sig: string = `${this.block.keyHash}_${this.codeStartLine()}_${this.codeFontSize()}_${newArea.width}_${newArea.height}`;
+          if (sig !== this.lastCodeSignature) {
+            this.lastCodeSignature = sig;
+            this.scheduleGutterSync(true);
+          }
+        })
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Top)
     } else {
       Text() {
         ForEach(CodeHighlighter.tokenize(this.block.rawContent, this.block.lang),

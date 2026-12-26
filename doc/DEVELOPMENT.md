@@ -24,6 +24,13 @@
   - **复测与单测验证**：重装 `Mate 90 Pro` 后实测通过——`今日待办 1`（与可见行一致）且长词占满行宽显示 `#task ExtremeLongCardTaskTitle_...`、`01:09` 完整无裁切；勾选后删除线正常、角标实时变为 `0`、徽章更新为 `01:14`；切回 `全库待办 4` 未完成排前且全为 `昨天`、纵向滑动可见已完成区且无重叠；点击正文正常跳回 `2026-12-25` 笔记，`hilog` 零异常。`default` 单测 **101/101** 通过、`devecocli build` 成功、`audit-guard` `FAIL=0`。
 - **桌面服务卡片右侧标签改为方案 B（2026-12-26）**：[BlockDao.ets](features/vault/src/main/ets/db/BlockDao.ets) 在 `FormTaskItem` 与 `findUncompletedTasks` 透传 `n.mtime`；[FormRefreshService.ets](products/default/src/main/ets/form/FormRefreshService.ets) 复用 [NoteTimeFormatter.ets](products/default/src/main/ets/viewmodel/NoteTimeFormatter.ets) 单一事实源生成 `HH:mm` / `昨天` / `MM-DD` / `YYYY-MM-DD`，彻底消除原 `shortSourceLabel` 按 6 字符硬截断把 `2026-12-25` 切成 `2026-1…` 的问题；排序保持 `ORDER BY n.mtime DESC, b.ordinal ASC`；移除已无引用的 `FormTaskHelper.shortSourceLabel`。
 
+## 近期变更（2026-12-26，代码块行号升级为 `LayoutManager` 双单 `Text` 架构，支持跨行划词复制）
+
+- **问题与突破**：v1.6.13 逐行 `Row` 方案虽能对齐软折行，但拆散 `Text` 会阻断原生跨行拖选复制且在 400 行处产生节点悬崖。现升级为 **1 个只读行号 `Text` + 1 个完整代码 `Text`（`TextController.getLayoutManager()`）**：
+  - [CodeHighlighter.ets](features/markdown/src/main/ets/render/CodeHighlighter.ets)：新增 `CodeLineRange`、`utf8ByteLength`、`buildGutterText(rawCode, lineRanges, startLine)` 与 `countLogicalLines`，依据视觉行起始位置前是否为 `\n` 输出行号或空行（自动兼容 UTF-16 与 UTF-8 偏移，覆盖中文与 ZWJ Emoji），导出至 `features/markdown/Index.ets`。
+  - [MdBlockView.ets](features/markdown/src/main/ets/render/MdBlockView.ets)：阅读态改为 `O(1)` 双单 `Text`（共用 `fontSize`/`lineHeight`/`monospace`，行号栏无 `copyOption` + `.accessibilityLevel('no')`），上限从 400 行提升至 **5000 行**（同时规避 `Canvas` 8192px 纹理上限）；新增 `staticCodeLineRows` 供 [NoteShareCard.ets](products/default/src/main/ets/view/design/NoteShareCard.ets) 离屏截图首帧确定渲染；同步更新三 locale `settings_show_code_line_numbers_desc` 文案。
+- **验证**：`check arkts` 5 文件 0 错误、`markdown` **116/116**（新增 `buildsAlignedGutterTextForSoftWrapsBlankLinesUtf8AndUtf16Offsets`）、`devecocli build` 成功；`Mate 90 Pro`（深色 `20fp`）实测奇葩混合代码块（Tab/`🚀👨‍👩‍👧‍👦🎉`/三连空行/89 字符 URL/跨行注释与模板串）像素对齐、**原生跨行长按拖选（第 `1` 行跨越空行 `2–4` 直达第 `5` 行，行号完全不进选区）**、**420 行代码块完整显示行号无折叠无冻屏**（0 `APP_FREEZE` / 0 `THREAD_BLOCK`）与 `Mate X7`（浅色）回归通过。
+
 ## 近期变更（2026-12-26，v1.6.13 小版本发布 & Issue #14 代码块行号显示）
 
 - **需求来源**：GitHub Issue #14（`lxl6125`）反馈长文本代码块难以区分自动换行与新起一行。

@@ -8,6 +8,17 @@ export enum CodeTokenKind {
   TYPE = 'type'
 }
 
+/** 排版引擎返回的视觉行字符索引区间（供单 Text + LayoutManager 行号栏对齐）。 */
+export class CodeLineRange {
+  startIndex: number = 0;
+  endIndex: number = 0;
+
+  constructor(startIndex: number = 0, endIndex: number = 0) {
+    this.startIndex = startIndex;
+    this.endIndex = endIndex;
+  }
+}
+
 /** 代码语法着色切分片段。 */
 export class CodeToken {
   kind: CodeTokenKind = CodeTokenKind.PLAIN;
@@ -213,6 +224,134 @@ export class CodeHighlighter {
       }
     }
     return lines;
+  }
+
+  /** 计算字符串的 UTF-8 字节长度（处理 UTF-16 代理对）。 */
+  public static utf8ByteLength(text: string): number {
+    let bytes: number = 0;
+    let i: number = 0;
+    const len: number = text.length;
+    while (i < len) {
+      const code: number = text.charCodeAt(i);
+      if (code < 0x80) {
+        bytes += 1;
+        i += 1;
+      } else if (code < 0x800) {
+        bytes += 2;
+        i += 1;
+      } else if (code >= 0xD800 && code <= 0xDBFF && i + 1 < len) {
+        const next: number = text.charCodeAt(i + 1);
+        if (next >= 0xDC00 && next <= 0xDFFF) {
+          bytes += 4;
+          i += 2;
+        } else {
+          bytes += 3;
+          i += 1;
+        }
+      } else {
+        bytes += 3;
+        i += 1;
+      }
+    }
+    return bytes;
+  }
+
+  /** 将 UTF-8 字节偏移数组一次性映射为 UTF-16 字符索引（线性 O(N)）。 */
+  private static mapUtf8OffsetsToUtf16(text: string, offsets: number[]): number[] {
+    const out: number[] = new Array<number>(offsets.length);
+    const len: number = text.length;
+    let i: number = 0;
+    let bytePos: number = 0;
+    let oi: number = 0;
+    while (oi < offsets.length) {
+      const target: number = offsets[oi];
+      if (target <= 0) {
+        out[oi] = 0;
+        oi++;
+        continue;
+      }
+      while (i < len && bytePos < target) {
+        const code: number = text.charCodeAt(i);
+        if (code < 0x80) {
+          bytePos += 1;
+          i += 1;
+        } else if (code < 0x800) {
+          bytePos += 2;
+          i += 1;
+        } else if (code >= 0xD800 && code <= 0xDBFF && i + 1 < len) {
+          const next: number = text.charCodeAt(i + 1);
+          if (next >= 0xDC00 && next <= 0xDFFF) {
+            bytePos += 4;
+            i += 2;
+          } else {
+            bytePos += 3;
+            i += 1;
+          }
+        } else {
+          bytePos += 3;
+          i += 1;
+        }
+      }
+      out[oi] = i;
+      oi++;
+    }
+    return out;
+  }
+
+  /**
+   * 依据排版引擎返回的视觉行区间生成与代码 `Text` 一一对应的行号栏文本：
+   * - 仅当视觉行 `0` 或上一字符为 `\n`（真实换行）时输出递增逻辑行号；
+   * - 自动软折行的续行输出空行（`""`），保持与单 `Text` 正文像素级对齐；
+   * - 自动兼容 UTF-16 与 UTF-8 两种 `LineMetrics` 索引口径（含中文与 ZWJ Emoji）。
+   */
+  public static buildGutterText(rawCode: string, lineRanges: CodeLineRange[], startLine: number = 1): string {
+    if (rawCode.length === 0 || lineRanges.length === 0) {
+      return '';
+    }
+    const baseLine: number = startLine >= 1 ? Math.floor(startLine) : 1;
+    const utf16Len: number = rawCode.length;
+    const utf8Len: number = CodeHighlighter.utf8ByteLength(rawCode);
+    const maxEnd: number = lineRanges[lineRanges.length - 1].endIndex;
+    const useUtf8: boolean = utf8Len !== utf16Len && maxEnd > utf16Len && maxEnd <= utf8Len;
+
+    let starts: number[] = [];
+    if (useUtf8) {
+      const rawStarts: number[] = lineRanges.map((r: CodeLineRange): number => r.startIndex);
+      starts = CodeHighlighter.mapUtf8OffsetsToUtf16(rawCode, rawStarts);
+    } else {
+      starts = lineRanges.map((r: CodeLineRange): number => r.startIndex);
+    }
+
+    const gutterLines: string[] = [];
+    let logicalLine: number = baseLine;
+    for (let i: number = 0; i < starts.length; i++) {
+      if (i === 0) {
+        gutterLines.push(`${logicalLine}`);
+        continue;
+      }
+      const pos: number = starts[i];
+      if (pos > 0 && pos <= utf16Len && rawCode.charAt(pos - 1) === '\n') {
+        logicalLine++;
+        gutterLines.push(`${logicalLine}`);
+      } else {
+        gutterLines.push('');
+      }
+    }
+    return gutterLines.join('\n');
+  }
+
+  /** 统计代码文本的逻辑行数（按 `\n` 计数，空串返回 0）。 */
+  public static countLogicalLines(rawCode: string): number {
+    if (rawCode.length === 0) {
+      return 0;
+    }
+    let count: number = 1;
+    for (let i: number = 0; i < rawCode.length; i++) {
+      if (rawCode.charAt(i) === '\n') {
+        count++;
+      }
+    }
+    return count;
   }
 
   private static isIdentStart(ch: string): boolean {
