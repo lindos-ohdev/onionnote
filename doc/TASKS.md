@@ -19,6 +19,17 @@
 
 ## 进行中
 
+### [2026-12-26] 发布 v1.6.13 小版本
+- 状态：已完成
+- 目标：合入 Issue #14 代码块行号显示与全局开关（`87096f3`），发布 `v1.6.13`（`versionCode: 1000815`、`buildVersion: "28"`）并关闭/回复 Issue #14。
+- 范围：`AppScope/app.json5`、`README.md`、`doc/DEVELOPMENT.md`、`doc/TASKS.md`、Release 产物。
+
+### [2026-12-26] Issue #14：代码块显示行号（对齐自动折行 + 二三阶最优解加固）
+- 状态：已完成
+- 目标：落实 GitHub Issue #14 并覆盖二阶/三阶影响：像素级对齐软折行 + `accessibilityLevel('no')` + `uiAppearance.getFontScale()` 适老化缩放 + 分享长图 `codeLineStart` 续编与 `SHARE_CODE_WRAP_CHARS = 26` + >400 行诚实折叠提示 + 全局可逆开关 `showCodeLineNumbers`（默认开，同步 `.onionnote/settings.json`）。
+- 范围：`MdModel.ets`、`CodeHighlighter.ets`、`MdBlockView.ets`、`MdDocumentView.ets`、`ShareBlockSplitter.ets`、`NoteShareCard.ets`、`VaultViewModel.ets`、`AppSettingsBackup.ets`、`SettingsSheet.ets`、`EditorPane.ets`、`WorkspaceView.ets`、`DesignIndex.ets`、三 locale `string.json`（`markdown` 与 `default`）、`LocalUnit.test.ets`、`ShareBlockSplitter.test.ets`。
+- 最新进度：2026-12-26 10:52 全部完成：三模块单测 **265/265**、`devecocli build` 成功、`Mate 90 Pro` 6 类极端代码块 + `ON/OFF` 开关实测（0 `APP_FREEZE` / 0 `THREAD_BLOCK`）与 `Mate X7` 浅色回归均通过。
+
 ### [2026-12-26] 发布 v1.6.12 小版本
 - 状态：已完成
 - 目标：一并合入桌面卡片 `#task` 清理/排版升级（`2202303`）与阅读器 `2*3*4` 词内单星号误判斜体修复（`a1d8015`），发布 `v1.6.12`（`versionCode: 1000814`、`buildVersion: "27"`）。
