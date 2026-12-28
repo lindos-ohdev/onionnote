@@ -2179,6 +2179,106 @@
     {
       "name": "sync_pull_error_hint",
       "value": "同步未完成，請檢查同步設定或網路"
+    },
+    {
+      "name": "share_detail_title",
+      "value": "儲存至洋蔥筆記"
+    },
+    {
+      "name": "share_detail_title_multi",
+      "value": "儲存 %d 篇筆記至洋蔥筆記"
+    },
+    {
+      "name": "share_detail_filename_label",
+      "value": "筆記檔名"
+    },
+    {
+      "name": "share_detail_filename_placeholder",
+      "value": "輸入檔名（自動補全 .md）"
+    },
+    {
+      "name": "share_detail_collision_hint",
+      "value": "目標資料夾已存在同名筆記，儲存時將自動加上時間戳"
+    },
+    {
+      "name": "share_detail_items_label",
+      "value": "待儲存內容（%d 項 · %s）"
+    },
+    {
+      "name": "share_detail_vault_label",
+      "value": "目標倉庫"
+    },
+    {
+      "name": "share_detail_folder_label",
+      "value": "儲存資料夾"
+    },
+    {
+      "name": "share_detail_default_badge",
+      "value": "預設位置"
+    },
+    {
+      "name": "share_detail_root_folder",
+      "value": "根目錄"
+    },
+    {
+      "name": "share_detail_custom_folder",
+      "value": "指定資料夾"
+    },
+    {
+      "name": "share_detail_custom_folder_placeholder",
+      "value": "例如 收件匣 或 剪藏/2026"
+    },
+    {
+      "name": "share_detail_folder_invalid",
+      "value": "資料夾路徑不合法，不支援 ..、隱藏資料夾或非法字元"
+    },
+    {
+      "name": "share_detail_preview_label",
+      "value": "內容預覽"
+    },
+    {
+      "name": "share_detail_loading",
+      "value": "正在讀取倉庫資訊…"
+    },
+    {
+      "name": "share_detail_save",
+      "value": "儲存至倉庫"
+    },
+    {
+      "name": "share_detail_save_multi",
+      "value": "全部儲存（%d）"
+    },
+    {
+      "name": "share_detail_saving",
+      "value": "正在儲存…"
+    },
+    {
+      "name": "share_detail_cancel",
+      "value": "取消"
+    },
+    {
+      "name": "share_detail_saved_single",
+      "value": "已儲存：%s"
+    },
+    {
+      "name": "share_detail_saved_multi",
+      "value": "已儲存 %s 篇筆記"
+    },
+    {
+      "name": "share_detail_empty_error",
+      "value": "未讀取到可儲存的文字內容"
+    },
+    {
+      "name": "share_detail_no_vault",
+      "value": "尚無可用倉庫，請先開啟洋蔥筆記建立倉庫"
+    },
+    {
+      "name": "share_detail_save_failed",
+      "value": "儲存失敗，請檢查儲存空間或資料夾權限"
+    },
+    {
+      "name": "share_detail_truncated_warning",
+      "value": "檔案超過 10 MB 上限，僅讀取了前 10 MB 文字內容"
     }
   ]
 }

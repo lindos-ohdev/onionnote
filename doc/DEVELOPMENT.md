@@ -24,6 +24,17 @@
   - **复测与单测验证**：重装 `Mate 90 Pro` 后实测通过——`今日待办 1`（与可见行一致）且长词占满行宽显示 `#task ExtremeLongCardTaskTitle_...`、`01:09` 完整无裁切；勾选后删除线正常、角标实时变为 `0`、徽章更新为 `01:14`；切回 `全库待办 4` 未完成排前且全为 `昨天`、纵向滑动可见已完成区且无重叠；点击正文正常跳回 `2026-12-25` 笔记，`hilog` 零异常。`default` 单测 **101/101** 通过、`devecocli build` 成功、`audit-guard` `FAIL=0`。
 - **桌面服务卡片右侧标签改为方案 B（2026-12-26）**：[BlockDao.ets](features/vault/src/main/ets/db/BlockDao.ets) 在 `FormTaskItem` 与 `findUncompletedTasks` 透传 `n.mtime`；[FormRefreshService.ets](products/default/src/main/ets/form/FormRefreshService.ets) 复用 [NoteTimeFormatter.ets](products/default/src/main/ets/viewmodel/NoteTimeFormatter.ets) 单一事实源生成 `HH:mm` / `昨天` / `MM-DD` / `YYYY-MM-DD`，彻底消除原 `shortSourceLabel` 按 6 字符硬截断把 `2026-12-25` 切成 `2026-1…` 的问题；排序保持 `ORDER BY n.mtime DESC, b.ordinal ASC`；移除已无引用的 `FormTaskHelper.shortSourceLabel`。
 
+## 近期变更（2026-12-28，分享详情页重构与外部导入命名/目录单源化）
+
+- **问题根因**：`Mate 90 Pro` 文件管理器实测显示原 `ShareExtensionAbility` 未调用 `session.loadContent(...)`，静默写入上次活跃仓根目录并强制追加 `-YYYYMMDDHHmmss.md`（约 250–350 ms），所有异常均用 `ShareAbilityResultCode.CLOSE` 吞掉；`ExtensionBridge` 跨进程未同步仓库 `newNoteLocationMode`/`newNoteFolder` 设置；外部「打开方式」`VaultViewModel.importExternalToVault` 亦忽略默认新建目录且与分享逻辑双写分裂。
+- **方案落地（方案 A，对照华为 `share-sec-panel` / `share-sec-panel-back` 规范）**：
+  - [ShareNoteHelper.ets](products/default/src/main/ets/share/ShareNoteHelper.ets)（新增）：单源收口 `sanitizeRelativeFolder`（先于 normalize 拦截 `..`/隐藏目录/`conflicts`/非法字符）、`sanitizeNoteBaseName`（含 80 字符截断防 255 字节越界）、`buildUniqueNotePath`（**仅同名冲突追加时间戳**，忽略大小写并支持批内去重）、`hasMarkdownHeader`（识别 `---`、BOM 及 `#{1,6}`）、`composeNoteContent`、可见目录提取、字节格式化与预览摘要。
+  - [ExtensionBridge.ets](features/vault/src/main/ets/manager/ExtensionBridge.ets)：在多进程安全 SQLite RDB `app_state` 新增 `ext_new_note_loc_<vaultId>`（`mode|folder`），`VaultViewModel.loadNewNoteSettings`/`setNewNoteLocation` 同步写入，`:share` 进程绝不直读 Preferences。
+  - [NoteDao.ets](features/vault/src/main/ets/db/NoteDao.ets) / [VaultManager.ets](features/vault/src/main/ets/manager/VaultManager.ets)：新增轻量 `listPathsByVault`、`listDirectFolders`、`listDirectFilePaths`（避免 2,500 篇大仓库扫盘阻塞，同时在写入前复核未索引磁盘文件）及 `readUriTextDetailed`（返回精确字节数与 >10 MB 截断标记）。
+  - [ShareExtensionAbility.ets](products/default/src/main/ets/share/ShareExtensionAbility.ets) / [ShareDetailPage.ets](products/default/src/main/ets/pages/ShareDetailPage.ets)（新增）：支持多文件分享（`module.json5` 放开 `maxFileSupported: 10`）；无有效文本/`getSharedData` 失败返回 `ShareAbilityResultCode.ERROR`，取消返回 `BACK`，保存成功返回 `CLOSE` 并写 `markShareSaved`；页面复用 `app.color.*` 深浅双色板，支持文件名编辑、实时同名冲突提示、目标仓库切换、目标目录选择（`根目录` 与 `指定目录` 并列置前 + 已有目录 + 自定义相对路径校验）、内容预览与 >10 MB 截断提醒，横向芯片 `Scroll` 显式 `.align(Alignment.Start)`。
+  - [VaultViewModel.ets](products/default/src/main/ets/viewmodel/VaultViewModel.ets)：委托 `ShareNoteHelper` 统一净化与命名并尊重 `resolveNewNoteFolder('')`，物理行数由 `3379` 降至 `3350/3380`。
+- **验证**：`devecocli check arkts` 0 错误（新页面直接绑定 `Resource` 无弃用告警）；`default` 单测 **113/113**（新增 6 项命名/目录净化/冲突去重/BOM+H2/跨进程位置桥接用例）；`devecocli build` 成功并重装四台模拟器。`Mate 90 Pro`（深色）与 `Mate X7`（浅色）实测通过：`.md` 无强制时间戳落盘 `folder_01/分享详情页测试.md`、二次分享实时提示冲突并保存 `分享详情页测试-20261228222559.md`、0 字节空文件按 `ERROR` 退回分享面板、`纯文本新测试.txt` 取消按 `BACK` 退回且零落盘、`../bad` 路径拦截红框提示、`ShareInbox/Test` 自动建目录并补 `# 纯文本新测试` 标题、软键盘避让与 `Mate X7` 浅色悬浮卡渲染均正常（测试文件已全部清理）。
+
 ## 近期变更（2026-12-26，代码块行号升级为 `LayoutManager` 双单 `Text` 架构，支持跨行划词复制）
 
 - **问题与突破**：v1.6.13 逐行 `Row` 方案虽能对齐软折行，但拆散 `Text` 会阻断原生跨行拖选复制且在 400 行处产生节点悬崖。现升级为 **1 个只读行号 `Text` + 1 个完整代码 `Text`（`TextController.getLayoutManager()`）**：

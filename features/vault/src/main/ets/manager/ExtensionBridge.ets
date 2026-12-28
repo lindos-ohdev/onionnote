@@ -8,7 +8,14 @@ const LOG: Logger = new Logger('ExtensionBridge');
 
 const KEY_LAST_VAULT_ID: string = 'last_vault_id';
 const KEY_SHARE_PREFIX: string = 'ext_share_vault_';
+const KEY_NEW_NOTE_LOC_PREFIX: string = 'ext_new_note_loc_';
 const KEY_BACKUP_RESTORED: string = 'ext_backup_restored';
+
+/** 跨进程持久化的仓库默认新建笔记位置设置。 */
+export class VaultNewNoteLocation {
+  mode: string = 'root';
+  folder: string = '';
+}
 
 /** Extension 写入笔记后的轻量跨进程通知载荷。 */
 export class ShareNotifyPayload {
@@ -144,6 +151,95 @@ export class ExtensionBridge {
     } catch (error) {
       LOG.warn('consumeShareSavedForVault failed');
       return null;
+    }
+  }
+
+  /** 净化跨进程共享的相对目录（拒绝 `..` 逃逸、隐藏目录与 conflicts）。 */
+  private static sanitizeSharedFolder(raw: string): string {
+    const slash: string = raw.trim().replace(/\\/g, '/');
+    if (slash.length === 0) {
+      return '';
+    }
+    const rawParts: string[] = slash.split('/');
+    for (const seg of rawParts) {
+      if (seg === '..') {
+        return '';
+      }
+    }
+    const cleanParts: string[] = [];
+    for (const seg of rawParts) {
+      const trimmed: string = seg.trim();
+      if (trimmed.length === 0 || trimmed === '.') {
+        continue;
+      }
+      if (trimmed.startsWith('.') || (cleanParts.length === 0 && trimmed === 'conflicts')) {
+        return '';
+      }
+      cleanParts.push(trimmed);
+    }
+    return cleanParts.join('/');
+  }
+
+  /** 序列化仓库默认新建笔记位置（mode|folder）。 */
+  public static encodeNewNoteLocation(mode: string, folder: string): string {
+    const safeMode: string = (mode === 'current' || mode === 'folder') ? mode : 'root';
+    const safeFolder: string = safeMode === 'folder' ? ExtensionBridge.sanitizeSharedFolder(folder) : '';
+    return `${safeMode}|${safeFolder}`;
+  }
+
+  /** 解析仓库默认新建笔记位置；非法值回退为 root。 */
+  public static parseNewNoteLocation(raw: string): VaultNewNoteLocation {
+    const res: VaultNewNoteLocation = new VaultNewNoteLocation();
+    const trimmed: string = raw.trim();
+    const sep: number = trimmed.indexOf('|');
+    if (sep <= 0) {
+      return res;
+    }
+    const mode: string = trimmed.substring(0, sep);
+    const folder: string = trimmed.substring(sep + 1);
+    if (mode === 'folder') {
+      const cleanFolder: string = ExtensionBridge.sanitizeSharedFolder(folder);
+      res.mode = cleanFolder.length > 0 ? 'folder' : 'root';
+      res.folder = cleanFolder;
+      return res;
+    }
+    res.mode = mode === 'current' ? 'current' : 'root';
+    res.folder = '';
+    return res;
+  }
+
+  /** 持久化仓库默认新建笔记位置到 RDB，供 :share 等扩展进程跨进程读取。 */
+  public static async saveVaultNewNoteLocation(context: common.Context, vaultId: number,
+    mode: string, folder: string): Promise<void> {
+    if (vaultId <= 0) {
+      return;
+    }
+    try {
+      await DbHelper.init(context);
+      const encoded: string = ExtensionBridge.encodeNewNoteLocation(mode, folder);
+      await ExtensionBridge.putState(`${KEY_NEW_NOTE_LOC_PREFIX}${vaultId}`, encoded);
+    } catch (error) {
+      LOG.warn('saveVaultNewNoteLocation failed');
+    }
+  }
+
+  /** 在扩展进程中解析目标仓库的默认保存目录（仅 folder 模式返回子目录，其余返回根目录空串）。 */
+  public static async resolveVaultNewNoteFolder(context: common.Context,
+    vaultId: number): Promise<string> {
+    if (vaultId <= 0) {
+      return '';
+    }
+    try {
+      await DbHelper.init(context);
+      const raw: string | null = await ExtensionBridge.getState(`${KEY_NEW_NOTE_LOC_PREFIX}${vaultId}`);
+      if (raw === null) {
+        return '';
+      }
+      const parsed: VaultNewNoteLocation = ExtensionBridge.parseNewNoteLocation(raw);
+      return parsed.mode === 'folder' ? parsed.folder : '';
+    } catch (error) {
+      LOG.warn('resolveVaultNewNoteFolder failed');
+      return '';
     }
   }
 

@@ -82,6 +82,23 @@ export class NoteDao {
     return rows;
   }
 
+  /** 查询仓库下全部笔记相对路径（轻量只读，供分享/导入目录清单与防重名使用）。 */
+  public static async listPathsByVault(context: common.Context,
+    vaultId: number): Promise<string[]> {
+    const store = await DbHelper.getStore();
+    const args: Array<relationalStore.ValueType> = [vaultId];
+    const result = await store.querySql(
+      'SELECT path FROM note WHERE vault_id = ? ORDER BY path ASC', args);
+    const paths: string[] = [];
+    if (result.goToFirstRow()) {
+      do {
+        paths.push(result.getString(0));
+      } while (result.goToNextRow());
+    }
+    result.close();
+    return paths;
+  }
+
   /** 删除仓库下全部笔记记录（重新索引前调用）。 */
   public static async removeByVault(context: common.Context,
     vaultId: number): Promise<void> {

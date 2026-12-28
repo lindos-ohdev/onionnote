@@ -16,6 +16,7 @@ import { AttachmentResolver, BlockDao, BookmarkStorage, DbHelper, DiffLine, Exte
   VaultTreeScanner, VaultTreeSnapshot } from '@ohos/vault';
 import { AbilityContextHolder } from '../defaultability/AbilityContextHolder';
 import { ExternalLinkGuard, ExternalLinkValidation } from './ExternalLinkGuard'; import { NoteTimeFormatter } from './NoteTimeFormatter'; import { NoteHistoryStack } from './NoteHistoryStack';
+import { ShareNoteHelper } from '../share/ShareNoteHelper';
 import { CustomFontImportResult, TypographyFontHelper } from './TypographyFontHelper';
 import { VaultQueryService } from './VaultQueryService';
 
@@ -412,35 +413,9 @@ export class VaultViewModel {
     await this.writePref('showCodeLineNumbers', enabled);
   }
 
-  /** 净化新建笔记目录相对路径（先于 normalize 校验 `..` 逃逸与隐藏目录）。 */
+  /** 净化新建笔记目录相对路径（委托 ShareNoteHelper 单源实现）。 */
   public static sanitizeRelativeFolder(folder: string): string {
-    const rawSlash: string = folder.trim().replace(/\\/g, '/');
-    if (rawSlash.length === 0) {
-      return '';
-    }
-    const rawSegments: string[] = rawSlash.split('/');
-    for (const seg of rawSegments) {
-      if (seg === '..') {
-        return '';
-      }
-    }
-    let cleaned: string = VaultPath.normalize(rawSlash);
-    while (cleaned.endsWith('/')) {
-      cleaned = cleaned.substring(0, cleaned.length - 1);
-    }
-    if (cleaned.length === 0 || cleaned === '.') {
-      return '';
-    }
-    const segments: string[] = cleaned.split('/');
-    if (segments[0] === 'conflicts') {
-      return '';
-    }
-    for (const seg of segments) {
-      if (seg.length === 0 || seg.startsWith('.')) {
-        return '';
-      }
-    }
-    return cleaned;
+    return ShareNoteHelper.sanitizeRelativeFolder(folder);
   }
 
   /** 加载指定仓库的新建笔记与新建日记默认位置设置（异步返回前校验当前仓库未切换）。 */
@@ -476,6 +451,7 @@ export class VaultViewModel {
     this.newNoteFolder = VaultViewModel.sanitizeRelativeFolder(rawFolder);
     this.dailyNoteFolder = rawDailyDir.trim().length === 0 ? '' : VaultViewModel.sanitizeRelativeFolder(rawDailyDir);
     this.dailyNoteMonthlySubdir = rawMonthly;
+    ExtensionBridge.saveVaultNewNoteLocation(context, targetVaultId, this.newNoteLocationMode, this.newNoteFolder);
   }
 
   /** 更新当前仓库新建日记默认位置设置并按仓库隔离持久化。 */
@@ -506,6 +482,9 @@ export class VaultViewModel {
     }
     await this.writePref(`newNoteLocationMode_${vaultId}`, nextMode);
     await this.writePref(`newNoteFolder_${vaultId}`, nextFolder);
+    if (this.context !== null) {
+      await ExtensionBridge.saveVaultNewNoteLocation(this.context, vaultId, nextMode, nextFolder);
+    }
   }
 
   /** 解析当前生效的新建笔记目录：显式指定优先，否则按仓库默认位置规则解析。 */
@@ -1307,25 +1286,17 @@ export class VaultViewModel {
     return true;
   }
 
-  /** 将当前外部只读预览的 Markdown 导入当前仓库（同名时自动追加时间戳防覆盖），返回新笔记路径。 */
+  /** 将当前外部只读预览的 Markdown 导入当前仓库（尊重默认新建目录，仅同名冲突时追加时间戳）。 */
   public async importExternalToVault(): Promise<string> {
     const manager: VaultManager | null = this.manager;
     if (!this.isExternalMode || manager === null || this.currentVault.rootPath.length === 0) {
       return '';
     }
-    const baseRaw: string = SyncFileFilter.stripMarkdownExtension(this.externalFileName).trim();
-    let safeTitle: string = baseRaw.replace(/[\\/:*?"<>|#\[\]]/g, '').trim();
-    if (safeTitle.length === 0) {
-      safeTitle = '外部笔记';
-    }
-    let path: string = `${safeTitle}.md`;
-    if (this.vaultFiles.includes(path)) {
-      const now: Date = new Date();
-      const pad = (value: number): string => value < 10 ? `0${value}` : `${value}`;
-      const stamp: string = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}` +
-        `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-      path = `${safeTitle}-${stamp}.md`;
-    }
+    const targetFolder: string = this.resolveNewNoteFolder('');
+    const diskFiles: string[] = manager.listDirectFilePaths(this.currentVault, targetFolder);
+    const mergedExisting: string[] = this.vaultFiles.concat(diskFiles);
+    const path: string = ShareNoteHelper.buildUniqueNotePath(
+      this.externalFileName, targetFolder, mergedExisting, new Date(), '外部笔记');
     await manager.writeNote(this.currentVault, path, this.noteContent);
     await manager.refreshNote(this.currentVault, path);
     await this.refreshTree();

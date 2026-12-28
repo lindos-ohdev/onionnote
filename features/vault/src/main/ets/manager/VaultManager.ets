@@ -1175,15 +1175,53 @@ export class VaultManager {
     return nodes;
   }
 
+  /**
+   * 列出指定相对目录下的直接可见子目录相对路径（忽略隐藏与 conflicts 目录）。
+   */
+  public listDirectFolders(vault: VaultInfo, relativeDir: string = ''): string[] {
+    const out: string[] = [];
+    try {
+      const metas: FsMeta[] = this.repo(vault).list(relativeDir);
+      for (const meta of metas) {
+        if (!meta.isDir || meta.name.startsWith('.') || meta.relPath === 'conflicts') {
+          continue;
+        }
+        out.push(meta.relPath);
+      }
+    } catch (_ignored) {
+      // 目录不存在或权限异常时返回空数组
+    }
+    out.sort();
+    return out;
+  }
+
+  /**
+   * 列出指定相对目录下的直接文件名（用于写入前磁盘级防重名校验，避免漏检未索引文件）。
+   */
+  public listDirectFilePaths(vault: VaultInfo, relativeDir: string = ''): string[] {
+    const out: string[] = [];
+    try {
+      const metas: FsMeta[] = this.repo(vault).list(relativeDir);
+      for (const meta of metas) {
+        if (!meta.isDir) {
+          out.push(meta.relPath);
+        }
+      }
+    } catch (_ignored) {
+      // 目录尚未创建时视为无冲突文件
+    }
+    return out;
+  }
+
   /** 外部 Markdown 文件只读上限（10 MB），防止超大非文本文件造成内存溢出。 */
   private static readonly MAX_EXTERNAL_FILE_BYTES: number = 10 * 1024 * 1024;
   private static readonly EXTERNAL_READ_CHUNK: number = 65536;
 
   /**
-   * 按只读文件描述符从外部 URI 读取 UTF-8 文本；失败返回 null，空文件返回空串。
-   * 全程不改动外部原文件，也不隐式写入任何仓库。
+   * 按只读文件描述符从外部 URI 读取 UTF-8 文本及元信息（总字节数、是否因超限被截断）；
+   * 失败返回 null，空文件返回 text=''。全程不改动外部原文件。
    */
-  public static readUriText(uri: string): string | null {
+  public static readUriTextDetailed(uri: string): ExternalTextReadResult | null {
     const trimmed: string = uri.trim();
     if (trimmed.length === 0) {
       return null;
@@ -1191,10 +1229,17 @@ export class VaultManager {
     let file: fileIo.File | undefined = undefined;
     try {
       file = fileIo.openSync(trimmed, fileIo.OpenMode.READ_ONLY);
+      let fileSize: number = -1;
+      try {
+        fileSize = fileIo.statSync(file.fd).size;
+      } catch (_ignored) {
+        fileSize = -1;
+      }
       const buffer: ArrayBuffer = new ArrayBuffer(VaultManager.EXTERNAL_READ_CHUNK);
       const decoder: util.TextDecoder = util.TextDecoder.create('utf-8', { ignoreBOM: false });
       const parts: string[] = [];
       let total: number = 0;
+      let hitLimit: boolean = false;
       while (total < VaultManager.MAX_EXTERNAL_FILE_BYTES) {
         const readBytes: number = fileIo.readSync(file.fd, buffer);
         if (readBytes <= 0) {
@@ -1206,12 +1251,20 @@ export class VaultManager {
         if (chunk.length > 0) {
           parts.push(chunk);
         }
+        if (total >= VaultManager.MAX_EXTERNAL_FILE_BYTES) {
+          hitLimit = fileSize > VaultManager.MAX_EXTERNAL_FILE_BYTES || readBytes === VaultManager.EXTERNAL_READ_CHUNK;
+          break;
+        }
       }
       const tail: string = decoder.decodeToString(new Uint8Array(0), { stream: false });
       if (tail.length > 0) {
         parts.push(tail);
       }
-      return parts.join('');
+      const res: ExternalTextReadResult = new ExternalTextReadResult();
+      res.text = parts.join('');
+      res.byteSize = fileSize >= 0 ? fileSize : total;
+      res.truncated = hitLimit;
+      return res;
     } catch (error) {
       const err = error as BusinessError;
       LOG.error(`read uri text failed, code=${err.code}, message=${err.message}`);
@@ -1225,6 +1278,15 @@ export class VaultManager {
         }
       }
     }
+  }
+
+  /**
+   * 按只读文件描述符从外部 URI 读取 UTF-8 文本；失败返回 null，空文件返回空串。
+   * 全程不改动外部原文件，也不隐式写入任何仓库。
+   */
+  public static readUriText(uri: string): string | null {
+    const detailed: ExternalTextReadResult | null = VaultManager.readUriTextDetailed(uri);
+    return detailed === null ? null : detailed.text;
   }
 
   /**
@@ -1272,6 +1334,13 @@ export class VaultBackupInfo {
   path: string = '';
   createdAt: number = 0;
   sizeBytes: number = 0;
+}
+
+/** 外部文本 URI 读取结果（附带总字节数与截断标记，供分享详情页透明展示）。 */
+export class ExternalTextReadResult {
+  text: string = '';
+  byteSize: number = 0;
+  truncated: boolean = false;
 }
 
 /** 单个文件的回收站移动记录：撤销删除时按 originalPath 原路恢复。 */

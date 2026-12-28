@@ -2,149 +2,151 @@ import { ShareExtensionAbility as BaseShareExtensionAbility, UIExtensionContentS
   from '@kit.AbilityKit';
 import { systemShare } from '@kit.ShareKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { MdDocument, NoteRow, SyncFileFilter, VaultInfo } from '@ohos/domain';
 import { Logger } from '@ohos/common';
-import { MarkdownParser } from '@ohos/markdown';
-import { ExtensionBridge, IndexPipeline, VaultManager } from '@ohos/vault';
+import { ExternalTextReadResult, VaultManager } from '@ohos/vault';
+import { ShareDraftItem, ShareNoteHelper } from './ShareNoteHelper';
 
 const LOG: Logger = new Logger('OnionNoteShare');
+const MAX_SHARE_ITEMS: number = 10;
 
-/** 分享面板扩展：把系统分享的内容存为 Markdown 笔记。 */
+/** 分享面板扩展：解析系统分享数据并拉起轻量分享详情页（遵守华为 share-sec-panel / share-sec-panel-back 规范）。 */
 export default class ShareExtensionAbility extends BaseShareExtensionAbility {
+  private activeStorage: LocalStorage | null = null;
+
   onCreate(): void {
     LOG.info('share extension created');
   }
 
-  /** 接收到分享数据时保存为笔记，随后关闭分享面板（不留空白会话）。 */
   onSessionCreate(want: Want, session: UIExtensionContentSession): void {
     systemShare.getSharedData(want).then((data: systemShare.SharedData): void => {
-      const records: Array<systemShare.SharedRecord> = data.getRecords();
-      let title: string = '';
-      let text: string = '';
-      for (const record of records) {
-        const recordContent: string = record.content ?? '';
-        const recordTitle: string = record.title ?? '';
-        const recordUri: string = record.uri ?? '';
-        if (text.length === 0 && recordContent.length > 0) {
-          text = recordContent;
-        }
-        if (text.length === 0 && recordUri.length > 0) {
-          const uriText: string | null = VaultManager.readUriText(recordUri);
-          if (uriText !== null && uriText.length > 0) {
-            text = uriText;
-          }
-          if (title.length === 0) {
-            title = VaultManager.extractUriFileName(recordUri);
-          }
-        }
-        if (title.length === 0 && recordTitle.length > 0) {
-          title = recordTitle;
-        }
+      const items: ShareDraftItem[] = this.extractDraftItems(data.getRecords(), want);
+      if (items.length === 0) {
+        LOG.warn('share payload has no readable text records');
+        this.terminateWithCode(session, systemShare.ShareAbilityResultCode.ERROR);
+        return;
       }
-      if (text.length === 0) {
-        // 兜底：旧版分享方直接塞 want 参数的场景。
-        text = this.extractText(want);
-        title = title.length > 0 ? title : this.extractTitle(want);
-      }
-      this.saveAsNote(title, text).then((): void => {
-        session.terminateSelfWithResult({
-          resultCode: systemShare.ShareAbilityResultCode.CLOSE
-        });
-      });
-    }).catch((error: BusinessError) => {
+      const storage: LocalStorage = new LocalStorage();
+      storage.setOrCreate('shareSession', session);
+      storage.setOrCreate('shareItems', items);
+      this.activeStorage = storage;
+      session.loadContent('pages/ShareDetailPage', storage);
+    }).catch((error: BusinessError): void => {
       LOG.error(`getSharedData failed, code=${error.code}, message=${error.message}`);
-      session.terminateSelfWithResult({
-        resultCode: systemShare.ShareAbilityResultCode.CLOSE
-      });
+      const fallbackItems: ShareDraftItem[] = this.extractFallbackItems(want);
+      if (fallbackItems.length === 0) {
+        this.terminateWithCode(session, systemShare.ShareAbilityResultCode.ERROR);
+        return;
+      }
+      const storage: LocalStorage = new LocalStorage();
+      storage.setOrCreate('shareSession', session);
+      storage.setOrCreate('shareItems', fallbackItems);
+      this.activeStorage = storage;
+      session.loadContent('pages/ShareDetailPage', storage);
     });
   }
 
-  onSessionDestroy(session: UIExtensionContentSession): void {
+  onSessionDestroy(_session: UIExtensionContentSession): void {
+    if (this.activeStorage !== null) {
+      this.activeStorage.clear();
+      this.activeStorage = null;
+    }
   }
 
   onDestroy(): void {
+    if (this.activeStorage !== null) {
+      this.activeStorage.clear();
+      this.activeStorage = null;
+    }
   }
 
-  /** 从 want 参数中提取分享文本（getSharedData 失败时的兜底）。 */
-  private extractText(want: Want): string {
-    const parameters = want.parameters;
-    if (parameters === undefined) {
-      return '';
-    }
-    const candidates: string[] = ['ohos.share.keyContent', 'keyContent', 'content', 'text'];
-    for (const key of candidates) {
-      const value: Object = parameters[key];
-      if (value === undefined) {
-        continue;
-      }
-      const text: string = String(value);
-      if (text.length > 0) {
-        return text;
-      }
-    }
-    return '';
+  private terminateWithCode(session: UIExtensionContentSession,
+    code: systemShare.ShareAbilityResultCode): void {
+    session.terminateSelfWithResult({
+      resultCode: code
+    }).catch((err: BusinessError): void => {
+      LOG.error(`terminateSelfWithResult failed, code=${err.code}, message=${err.message}`);
+    });
   }
 
-  /** 从 want 参数中提取分享标题（getSharedData 失败时的兜底）。 */
-  private extractTitle(want: Want): string {
-    const parameters = want.parameters;
-    if (parameters === undefined) {
-      return '';
-    }
-    const candidates: string[] = ['ohos.share.keyTitle', 'keyTitle', 'title', 'subject'];
-    for (const key of candidates) {
-      const value: Object = parameters[key];
-      if (value === undefined) {
-        continue;
+  /** 将系统 SharedRecord 列表解析为待保存草案列表（支持多文件与纯文本分享）。 */
+  private extractDraftItems(records: Array<systemShare.SharedRecord>, want: Want): ShareDraftItem[] {
+    const items: ShareDraftItem[] = [];
+    for (const record of records) {
+      if (items.length >= MAX_SHARE_ITEMS) {
+        break;
       }
-      const text: string = String(value);
-      if (text.length > 0) {
-        return text;
+      const recordContent: string = record.content ?? '';
+      const recordTitle: string = record.title ?? '';
+      const recordUri: string = record.uri ?? '';
+      const recordUtd: string = record.utd ?? '';
+      if (recordUri.length > 0) {
+        const detailed: ExternalTextReadResult | null = VaultManager.readUriTextDetailed(recordUri);
+        if (detailed !== null && detailed.text.length > 0) {
+          const item: ShareDraftItem = new ShareDraftItem();
+          item.fileName = VaultManager.extractUriFileName(recordUri);
+          const rawBase: string = recordTitle.trim().length > 0 ? recordTitle : item.fileName;
+          item.title = ShareNoteHelper.sanitizeNoteBaseName(rawBase, '分享内容');
+          item.content = detailed.text;
+          item.byteSize = detailed.byteSize;
+          item.isTruncated = detailed.truncated;
+          item.isFromFile = true;
+          item.utd = recordUtd;
+          items.push(item);
+          continue;
+        }
+      }
+      if (recordContent.length > 0) {
+        const item: ShareDraftItem = new ShareDraftItem();
+        const fallbackTitle: string = recordTitle.trim().length > 0 ? recordTitle : '分享内容';
+        item.fileName = fallbackTitle;
+        item.title = ShareNoteHelper.sanitizeNoteBaseName(fallbackTitle, '分享内容');
+        item.content = recordContent;
+        item.byteSize = recordContent.length;
+        item.isTruncated = false;
+        item.isFromFile = false;
+        item.utd = recordUtd;
+        items.push(item);
       }
     }
-    return '';
+    if (items.length === 0) {
+      return this.extractFallbackItems(want);
+    }
+    return items;
   }
 
-  /** 把分享内容写入当前仓库。 */
-  private async saveAsNote(title: string, text: string): Promise<void> {
+  /** 兜底：兼容旧版分享方直接通过 want parameters 传递文本与标题。 */
+  private extractFallbackItems(want: Want): ShareDraftItem[] {
+    const text: string = this.extractParamText(want, ['ohos.share.keyContent', 'keyContent', 'content', 'text']);
     if (text.length === 0) {
-      LOG.info('share payload is empty');
-      return;
+      return [];
     }
-    const context = this.context;
-    if (context === undefined) {
-      return;
+    const title: string = this.extractParamText(want, ['ohos.share.keyTitle', 'keyTitle', 'title', 'subject']);
+    const item: ShareDraftItem = new ShareDraftItem();
+    item.fileName = title.length > 0 ? title : '分享内容';
+    item.title = ShareNoteHelper.sanitizeNoteBaseName(item.fileName, '分享内容');
+    item.content = text;
+    item.byteSize = text.length;
+    item.isTruncated = false;
+    item.isFromFile = false;
+    item.utd = 'general.plain-text';
+    return [item];
+  }
+
+  private extractParamText(want: Want, keys: string[]): string {
+    const parameters = want.parameters;
+    if (parameters === undefined) {
+      return '';
     }
-    try {
-      const manager: VaultManager = await VaultManager.create(context);
-      const vaults: VaultInfo[] = await manager.listVaults();
-      const vault: VaultInfo | null = await ExtensionBridge.resolveActiveVault(context, vaults);
-      if (vault === null) {
-        LOG.warn('no vault available for share');
-        return;
+    for (const key of keys) {
+      const value: Object = parameters[key];
+      if (value === undefined) {
+        continue;
       }
-      const now: Date = new Date();
-      const pad = (value: number): string => value < 10 ? `0${value}` : `${value}`;
-      const stamp: string = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}` +
-        `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-      const baseTitle: string = SyncFileFilter.stripMarkdownExtension(title)
-        .replace(/\.(txt|text|log|html?|org)$/i, '').trim();
-      const name: string = baseTitle.length > 0 ? baseTitle.replace(/[\\/:*?"<>|]/g, '_') : '分享内容';
-      const path: string = `${name}-${stamp}.md`;
-      const trimmedText: string = text.trimStart();
-      const hasDocHeader: boolean = trimmedText.startsWith('---') || trimmedText.startsWith('# ');
-      const content: string = hasDocHeader ? text : `# ${name}\n\n${text}\n`;
-      await manager.writeNote(vault, path, content);
-      const refreshedRow: NoteRow | null = await manager.refreshNote(vault, path);
-      if (refreshedRow !== null) {
-        const doc: MdDocument = MarkdownParser.parse(content);
-        await IndexPipeline.indexNote(context, refreshedRow, doc);
+      const text: string = String(value);
+      if (text.length > 0) {
+        return text;
       }
-      await ExtensionBridge.markShareSaved(context, vault.id, path);
-      LOG.info(`shared content saved: vaultId=${vault.id}, path=${path}`);
-    } catch (error) {
-      const err = error as BusinessError;
-      LOG.error(`save shared note failed, code=${err.code}, message=${err.message}`);
     }
+    return '';
   }
 }

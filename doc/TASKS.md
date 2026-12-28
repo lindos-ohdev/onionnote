@@ -19,6 +19,19 @@
 
 ## 进行中
 
+### [2026-12-28] 分享详情页重构（方案 A）与外部导入命名/目录单源化
+- 状态：已完成
+- 目标：按华为 Share Kit 官方 `share-sec-panel` / `share-sec-panel-back` 规范为 `ShareExtensionAbility` 增加轻量分享详情页，统一系统分享与外部「打开方式」导入的命名/默认目录规则，修复错误码吞没与跨进程设置不同步问题，并支持多文件分享（`maxFileSupported: 10`）。
+- 范围：`ExtensionBridge.ets`、`NoteDao.ets`（只读路径列表）、`VaultManager.ets`（`readUriTextDetailed`）、`ShareNoteHelper.ets`（新增）、`ShareExtensionAbility.ets`、`pages/ShareDetailPage.ets`（新增）、`main_pages.json`、`module.json5`、`VaultViewModel.ets`（`3350/3380` 净减 29 行）、三 locale `string.json`（570/570/570）、`ExternalOpen.test.ets`、`doc/DEVELOPMENT.md`。**不做**：改动 `DesignIndex.ets`（保持 `4755/4756`）、改写原外部文件。
+- 分步清单：
+  - [x] 实测 `Mate 90 Pro` `.md`/`.txt` 分享并核对华为 Share Kit 官方文档
+  - [x] 扩展 `ExtensionBridge`、`NoteDao`、`VaultManager.readUriTextDetailed` 与新增 `ShareNoteHelper.ets`
+  - [x] 重构 `ShareExtensionAbility.ets`、新增 `ShareDetailPage.ets`、注册路由/多文件 UTD/三语言文案与接线 `VaultViewModel.ets`
+  - [x] 补充边界单测，跑通 `check arkts`（0 错误）、`default` 单测（113/113）、`devecocli build` 与 `audit-guard.ps1`
+  - [x] 模拟器实测（`Mate 90 Pro` 深色全场景 + `Mate X7` 浅色展开态，发现并修复 `指定目录` 靠后、底部留白偏紧与宽屏芯片居中对齐 3 处 UX 细节）
+- 风险与回滚：`git checkout` 可完整回滚。
+- 最新进度：2026-12-28 22:34 全部完成（含 `Mate X7` 对齐修正复检）。
+
 ### [2026-12-26] 发布 v1.6.15 小版本
 - 状态：已完成
 - 目标：合入 `MITNC-1.0` 许可证切换、模块声明与三语言「关于 / 许可」文案统一（`10022dd`），发布 `v1.6.15`（`versionCode: 1000817`、`buildVersion: "30"`）。

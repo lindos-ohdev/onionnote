@@ -8,7 +8,7 @@ export { PropDao } from './src/main/ets/db/PropDao';
 export { SearchDao } from './src/main/ets/db/SearchDao';
 export { SyncStateDao, SyncBaseline, SyncBaselineRow } from './src/main/ets/db/SyncStateDao';
 
-export { VaultManager, FileStatInfo, VaultBackupInfo, TrashFolderResult, TrashMoveRecord } from './src/main/ets/manager/VaultManager';
+export { VaultManager, FileStatInfo, VaultBackupInfo, TrashFolderResult, TrashMoveRecord, ExternalTextReadResult } from './src/main/ets/manager/VaultManager';
 export { BookmarkStorage } from './src/main/ets/manager/BookmarkStorage';
 export { VaultPath } from './src/main/ets/manager/VaultPath';
 export { RepoFs, SandboxRepoFs, UriRepoFs, RepoFsFactory, RepoLocationType, FsMeta, RepoUri }
@@ -23,7 +23,7 @@ export { TemplateEngine, TemplatePreset, TemplateRenderResult } from './src/main
 export { TemplateSettings, TemplateStorage } from './src/main/ets/manager/TemplateStorage';
 export { FileHistory, HistorySnapshot, DiffLine } from './src/main/ets/manager/FileHistory';
 export { FuzzyMatcher } from './src/main/ets/manager/FuzzyMatcher';
-export { ExtensionBridge, ShareNotifyPayload } from './src/main/ets/manager/ExtensionBridge';
+export { ExtensionBridge, ShareNotifyPayload, VaultNewNoteLocation } from './src/main/ets/manager/ExtensionBridge';
 
 export { IndexPipeline } from './src/main/ets/indexer/IndexPipeline';
 export { Tokenizer } from './src/main/ets/indexer/Tokenizer';

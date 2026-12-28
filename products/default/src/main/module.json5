@@ -169,12 +169,12 @@
               {
                 "scheme": "file",
                 "utd": "general.markdown",
-                "maxFileSupported": 1
+                "maxFileSupported": 10
               },
               {
                 "scheme": "file",
                 "utd": "general.plain-text",
-                "maxFileSupported": 1
+                "maxFileSupported": 10
               }
             ]
           }

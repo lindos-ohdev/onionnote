@@ -2179,6 +2179,106 @@
     {
       "name": "sync_pull_error_hint",
       "value": "Sync failed. Check Sync Settings or network."
+    },
+    {
+      "name": "share_detail_title",
+      "value": "Save to OnionNote"
+    },
+    {
+      "name": "share_detail_title_multi",
+      "value": "Save %d notes to OnionNote"
+    },
+    {
+      "name": "share_detail_filename_label",
+      "value": "Note filename"
+    },
+    {
+      "name": "share_detail_filename_placeholder",
+      "value": "Enter filename (.md added automatically)"
+    },
+    {
+      "name": "share_detail_collision_hint",
+      "value": "A note with this name exists; a timestamp will be appended"
+    },
+    {
+      "name": "share_detail_items_label",
+      "value": "Items to save (%d · %s)"
+    },
+    {
+      "name": "share_detail_vault_label",
+      "value": "Target vault"
+    },
+    {
+      "name": "share_detail_folder_label",
+      "value": "Destination folder"
+    },
+    {
+      "name": "share_detail_default_badge",
+      "value": "Default"
+    },
+    {
+      "name": "share_detail_root_folder",
+      "value": "Root"
+    },
+    {
+      "name": "share_detail_custom_folder",
+      "value": "Custom folder"
+    },
+    {
+      "name": "share_detail_custom_folder_placeholder",
+      "value": "e.g. Inbox or Clips/2026"
+    },
+    {
+      "name": "share_detail_folder_invalid",
+      "value": "Invalid folder path (no .., hidden folders, or illegal chars)"
+    },
+    {
+      "name": "share_detail_preview_label",
+      "value": "Preview"
+    },
+    {
+      "name": "share_detail_loading",
+      "value": "Loading vaults…"
+    },
+    {
+      "name": "share_detail_save",
+      "value": "Save to vault"
+    },
+    {
+      "name": "share_detail_save_multi",
+      "value": "Save all (%d)"
+    },
+    {
+      "name": "share_detail_saving",
+      "value": "Saving…"
+    },
+    {
+      "name": "share_detail_cancel",
+      "value": "Cancel"
+    },
+    {
+      "name": "share_detail_saved_single",
+      "value": "Saved: %s"
+    },
+    {
+      "name": "share_detail_saved_multi",
+      "value": "Saved %s notes"
+    },
+    {
+      "name": "share_detail_empty_error",
+      "value": "No readable text found in shared content"
+    },
+    {
+      "name": "share_detail_no_vault",
+      "value": "No vault available. Open OnionNote to create one first."
+    },
+    {
+      "name": "share_detail_save_failed",
+      "value": "Failed to save. Check storage space or folder permissions."
+    },
+    {
+      "name": "share_detail_truncated_warning",
+      "value": "File exceeds 10 MB; only the first 10 MB of text was read."
     }
   ]
 }
