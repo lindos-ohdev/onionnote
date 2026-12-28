@@ -1,6 +1,5 @@
 import { common } from '@kit.AbilityKit';
 import { UIContext } from '@kit.ArkUI';
-import { BusinessError } from '@kit.BasicServicesKit';
 import { fileIo, picker } from '@kit.CoreFileKit';
 import { Logger } from '@ohos/common';
 
@@ -25,30 +24,47 @@ export class TypographyFontHelper {
   public static readonly DEFAULT_FONT_FAMILY: string = 'HarmonyOS Sans';
   private static readonly FONTS_DIR: string = 'custom_fonts';
 
+  private importing: boolean = false;
+  private cancelled: boolean = false;
+
+  /** 切换到系统字体时，忽略尚未完成的选择或复制。 */
+  public cancelImport(): void {
+    this.cancelled = true;
+  }
+
   /** 拉起系统文件选择器并把字体文件导入应用沙箱。 */
-  public static async pickAndCopyFont(context: common.Context,
-    previousFile: string = ''): Promise<CustomFontImportResult> {
+  public async pickAndCopyFont(context: common.Context): Promise<CustomFontImportResult> {
     const empty: CustomFontImportResult = new CustomFontImportResult();
+    if (this.importing) {
+      return empty;
+    }
+    this.importing = true;
+    this.cancelled = false;
     try {
       const documentPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker(context);
       const options: picker.DocumentSelectOptions = new picker.DocumentSelectOptions();
       options.maxSelectNumber = 1;
       options.fileSuffixFilters = ['.ttf', '.otf', '.ttc'];
       const uris: string[] = await documentPicker.select(options);
-      if (uris.length === 0) {
+      if (this.cancelled || uris.length === 0) {
         return empty;
       }
-      return TypographyFontHelper.copyFontUriToSandbox(context, uris[0], previousFile);
+      const result: CustomFontImportResult = await TypographyFontHelper.copyFontUriToSandbox(context, uris[0]);
+      if (this.cancelled) {
+        TypographyFontHelper.removeSandboxFont(context, result.sandboxFile);
+        return empty;
+      }
+      return result;
     } catch (error) {
-      const err: BusinessError = error as BusinessError;
-      LOG.error(`pick custom font failed: code=${err.code}`);
+      LOG.error('pick custom font failed');
       return empty;
+    } finally {
+      this.importing = false;
     }
   }
 
   /** 将系统文件 URI 复制至应用沙箱并校验扩展名。 */
-  public static copyFontUriToSandbox(context: common.Context, uri: string,
-    previousFile: string = ''): CustomFontImportResult {
+  private static async copyFontUriToSandbox(context: common.Context, uri: string): Promise<CustomFontImportResult> {
     const empty: CustomFontImportResult = new CustomFontImportResult();
     const displayName: string = TypographyFontHelper.extractDisplayName(uri);
     const dotIdx: number = displayName.lastIndexOf('.');
@@ -57,17 +73,15 @@ export class TypographyFontHelper {
       return empty;
     }
     const dir: string = `${context.filesDir}/${TypographyFontHelper.FONTS_DIR}`;
+    let targetFile: string = '';
     try {
-      if (!fileIo.accessSync(dir)) {
-        fileIo.mkdirSync(dir, true);
+      if (!(await fileIo.access(dir))) {
+        await fileIo.mkdir(dir, true);
       }
       const stamp: number = Date.now();
-      const targetFile: string = `font_${stamp}${ext}`;
+      targetFile = `font_${stamp}${ext}`;
       const targetAbs: string = `${dir}/${targetFile}`;
-      TypographyFontHelper.copyUriContent(uri, targetAbs);
-      if (previousFile.length > 0 && previousFile !== targetFile) {
-        TypographyFontHelper.removeSandboxFont(context, previousFile);
-      }
+      await TypographyFontHelper.copyUriContent(uri, targetAbs);
       const res: CustomFontImportResult = new CustomFontImportResult();
       res.ok = true;
       res.displayName = displayName;
@@ -75,6 +89,7 @@ export class TypographyFontHelper {
       res.familyAlias = `OnionCustom_${stamp}`;
       return res;
     } catch (error) {
+      TypographyFontHelper.removeSandboxFont(context, targetFile);
       LOG.error('copy font file to sandbox failed');
       return empty;
     }
@@ -131,24 +146,27 @@ export class TypographyFontHelper {
     }
   }
 
-  private static copyUriContent(uri: string, destAbs: string): void {
-    const src = fileIo.openSync(uri, fileIo.OpenMode.READ_ONLY);
+  private static async copyUriContent(uri: string, destAbs: string): Promise<void> {
+    const src: fileIo.File = await fileIo.open(uri, fileIo.OpenMode.READ_ONLY);
     try {
-      const dest = fileIo.openSync(destAbs,
+      const dest: fileIo.File = await fileIo.open(destAbs,
         fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
       try {
         const chunk: ArrayBuffer = new ArrayBuffer(65536);
-        let bytesRead: number = fileIo.readSync(src.fd, chunk);
+        let bytesRead: number = await fileIo.read(src.fd, chunk);
         while (bytesRead > 0) {
-          fileIo.writeSync(dest.fd, chunk, { length: bytesRead });
-          bytesRead = fileIo.readSync(src.fd, chunk);
+          const written: number = await fileIo.write(dest.fd, chunk, { length: bytesRead });
+          if (written !== bytesRead) {
+            throw new Error('Incomplete font write');
+          }
+          bytesRead = await fileIo.read(src.fd, chunk);
         }
-        fileIo.fsyncSync(dest.fd);
+        await fileIo.fsync(dest.fd);
       } finally {
-        fileIo.closeSync(dest);
+        await fileIo.close(dest);
       }
     } finally {
-      fileIo.closeSync(src);
+      await fileIo.close(src);
     }
   }
 }

@@ -135,6 +135,7 @@ export class VaultViewModel {
   @Trace letterSpacing: number = 0;
   @Trace customFontName: string = '';
   @Trace customFontFamily: string = TypographyFontHelper.DEFAULT_FONT_FAMILY;
+  private readonly fontImporter: TypographyFontHelper = new TypographyFontHelper();
   private customFontFile: string = '';
   private customFontAlias: string = '';
   @Trace themeMode: number = ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET;
@@ -318,6 +319,7 @@ export class VaultViewModel {
 
   /** 选用系统字体：清空导入字体文件，直接以系统字体族名作为正文字体。 */
   public async useSystemFont(family: string): Promise<void> {
+    this.fontImporter.cancelImport();
     if (this.context !== null && this.customFontFile.length > 0) {
       TypographyFontHelper.removeSandboxFont(this.context, this.customFontFile);
     }
@@ -356,9 +358,9 @@ export class VaultViewModel {
     if (context === null || ui === null) {
       return false;
     }
-    const res: CustomFontImportResult = await TypographyFontHelper.pickAndCopyFont(
-      context, this.customFontFile);
-    if (!res.ok) {
+    const res: CustomFontImportResult = await this.fontImporter.pickAndCopyFont(context);
+    if (!res.ok || context !== this.context || ui !== this.uiContext) {
+      TypographyFontHelper.removeSandboxFont(context, res.sandboxFile);
       return false;
     }
     const registered: string = TypographyFontHelper.registerSandboxFont(
@@ -366,6 +368,9 @@ export class VaultViewModel {
     if (registered === TypographyFontHelper.DEFAULT_FONT_FAMILY) {
       TypographyFontHelper.removeSandboxFont(context, res.sandboxFile);
       return false;
+    }
+    if (this.customFontFile !== res.sandboxFile) {
+      TypographyFontHelper.removeSandboxFont(context, this.customFontFile);
     }
     this.customFontFile = res.sandboxFile;
     this.customFontAlias = res.familyAlias;
@@ -379,14 +384,7 @@ export class VaultViewModel {
 
   /** 恢复系统默认字体并清理沙箱内已导入的字体文件。 */
   public async resetCustomFont(): Promise<void> {
-    TypographyFontHelper.removeSandboxFont(this.context, this.customFontFile);
-    this.customFontFile = '';
-    this.customFontAlias = '';
-    this.customFontName = '';
-    this.customFontFamily = TypographyFontHelper.DEFAULT_FONT_FAMILY;
-    await this.writePref('customFontName', '');
-    await this.writePref('customFontFile', '');
-    await this.writePref('customFontAlias', '');
+    await this.useSystemFont('');
   }
   /** 更新主题模式（-1 跟随系统 / 0 深色 / 1 浅色）并持久化。 */
   public async setThemeMode(mode: number): Promise<void> {
