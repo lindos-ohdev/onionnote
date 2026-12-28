@@ -2,9 +2,9 @@
   "app": {
     "bundleName": "com.mrsong.onionnote",
     "vendor": "mrsong",
-    "versionCode": 1000817,
-    "versionName": "1.6.15",
-    "buildVersion": "30",
+    "versionCode": 1000818,
+    "versionName": "1.6.16",
+    "buildVersion": "31",
     "icon": "$media:layered_image",
     "label": "$string:app_name"
   }

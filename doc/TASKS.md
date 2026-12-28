@@ -19,6 +19,11 @@
 
 ## 进行中
 
+### [2026-12-28] 发布 v1.6.16 小版本
+- 状态：已完成
+- 目标：合入分享详情页重构与外部导入命名/目录单源化（`0f18f8f`），发布 `v1.6.16`（`versionCode: 1000818`、`buildVersion: "31"`）。
+- 范围：`AppScope/app.json5`、`README.md`、`doc/TASKS.md`、Release 产物。
+
 ### [2026-12-28] 分享详情页重构（方案 A）与外部导入命名/目录单源化
 - 状态：已完成
 - 目标：按华为 Share Kit 官方 `share-sec-panel` / `share-sec-panel-back` 规范为 `ShareExtensionAbility` 增加轻量分享详情页，统一系统分享与外部「打开方式」导入的命名/默认目录规则，修复错误码吞没与跨进程设置不同步问题，并支持多文件分享（`maxFileSupported: 10`）。
