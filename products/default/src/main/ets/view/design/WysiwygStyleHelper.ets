@@ -20,9 +20,9 @@ export class WysiwygThemeColors {
   highlightBg: string = 'rgba(255,193,7,0.22)';
   codeBg: string = 'rgba(0,0,0,0.05)';
   kwColor: string = '#7C3AED';
-  strColor: string = '#15803D';
-  cmtColor: string = '#78716C';
-  numColor: string = '#C2410C';
+  strColor: string = '#126E35';
+  cmtColor: string = '#655F5B';
+  numColor: string = '#AE390A';
   typeColor: string = '#0369A1';
 }
 
@@ -81,9 +81,9 @@ export class WysiwygStyleHelper {
     c.highlightBg = c.isDark ? 'rgba(255,193,7,0.28)' : 'rgba(255,193,7,0.22)';
     c.codeBg = c.isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)';
     c.kwColor = WysiwygStyleHelper.pick(mgr, 'md_code_keyword', c.isDark ? '#A78BFA' : '#7C3AED');
-    c.strColor = WysiwygStyleHelper.pick(mgr, 'md_code_string', c.isDark ? '#4ADE80' : '#15803D');
-    c.cmtColor = WysiwygStyleHelper.pick(mgr, 'md_code_comment', c.isDark ? '#9CA3AF' : '#78716C');
-    c.numColor = WysiwygStyleHelper.pick(mgr, 'md_code_number', c.isDark ? '#FB923C' : '#C2410C');
+    c.strColor = WysiwygStyleHelper.pick(mgr, 'md_code_string', c.isDark ? '#4ADE80' : '#126E35');
+    c.cmtColor = WysiwygStyleHelper.pick(mgr, 'md_code_comment', c.isDark ? '#9CA3AF' : '#655F5B');
+    c.numColor = WysiwygStyleHelper.pick(mgr, 'md_code_number', c.isDark ? '#FB923C' : '#AE390A');
     c.typeColor = WysiwygStyleHelper.pick(mgr, 'md_code_type', c.isDark ? '#38BDF8' : '#0369A1');
     return c;
   }

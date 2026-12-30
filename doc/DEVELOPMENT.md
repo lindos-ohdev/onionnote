@@ -24,6 +24,16 @@
   - **复测与单测验证**：重装 `Mate 90 Pro` 后实测通过——`今日待办 1`（与可见行一致）且长词占满行宽显示 `#task ExtremeLongCardTaskTitle_...`、`01:09` 完整无裁切；勾选后删除线正常、角标实时变为 `0`、徽章更新为 `01:14`；切回 `全库待办 4` 未完成排前且全为 `昨天`、纵向滑动可见已完成区且无重叠；点击正文正常跳回 `2026-12-25` 笔记，`hilog` 零异常。`default` 单测 **101/101** 通过、`devecocli build` 成功、`audit-guard` `FAIL=0`。
 - **桌面服务卡片右侧标签改为方案 B（2026-12-26）**：[BlockDao.ets](features/vault/src/main/ets/db/BlockDao.ets) 在 `FormTaskItem` 与 `findUncompletedTasks` 透传 `n.mtime`；[FormRefreshService.ets](products/default/src/main/ets/form/FormRefreshService.ets) 复用 [NoteTimeFormatter.ets](products/default/src/main/ets/viewmodel/NoteTimeFormatter.ets) 单一事实源生成 `HH:mm` / `昨天` / `MM-DD` / `YYYY-MM-DD`，彻底消除原 `shortSourceLabel` 按 6 字符硬截断把 `2026-12-25` 切成 `2026-1…` 的问题；排序保持 `ORDER BY n.mtime DESC, b.ordinal ASC`；移除已无引用的 `FormTaskHelper.shortSourceLabel`。
 
+## 近期变更（2026-12-30，深浅色板 WCAG AA 对比度精调与视觉审美验收）
+
+- **背景**：全仓色板审查发现 5 类前景色在次级背景/标签底上对比度位于 `3.38–4.46:1`（均高于图形 `3.0:1`，但低于正文 WCAG AA `4.5:1`）。按「温润陶土/和纸感、不浑浊、不刺眼、保持主次层级」原则做最小色相偏移精调：
+  - **主强调色（浅色）**：`design_accent` / `md_accent` `#6F5BD6 → #614CC7`、`*_accent_weak` `#1A6F5BD6 → #1A614CC7`（`/ design_bg` `4.63 → 5.69:1`、`/ design_elevated` `4.24 → 5.22:1`、`/ accent_weak@elevated` `3.74 → 4.55:1`、`on_accent/accent` `5.07 → 6.24:1`）。
+  - **浅色莫兰迪五色标签统一 ≥ 4.5:1**：`design_tint_sage_fg` `#556F5A → #4C6651`（`4.46 → 5.11:1`）、`design_tint_rose_fg` `#8B5A58 → #7E4F4D`（`4.30 → 5.11:1`）、`design_tint_ochre_fg` `#7A6842 → #6E5E3B`（按 RGB 90% 等比压暗保留金赭色相，`4.19 → 4.90:1`）；`violet`（`4.87:1`）与 `sky`（`4.52:1`）已达标保持不变。
+  - **深色次级文字**：`design_text_secondary` / `md_text_secondary` `#9E9590 → #ABA29C`（`/ design_elevated #3B3533` `4.11 → 4.81:1`、`/ design_surface_solid #231F1E` `5.56 → 6.52:1`、`/ md_card_bg #2B2624` `5.09 → 5.96:1`），与 `#F5EFEA` 主文字仍保持清晰层级。
+  - **浅色 Markdown 语义/代码高亮（`md_card_bg #EFEAE4`）**：`md_danger` `#E84026 → #C13525`（`3.38 → 4.62:1`）、`md_code_string` `#15803D → #126E35`（`4.19 → 5.31:1`）、`md_code_comment` `#78716C → #655F5B`（`4.01 → 5.26:1`）、`md_code_number` `#C2410C → #AE390A`（`4.33 → 5.18:1`）。
+  - **兜底常量单源同步**：同步更新 [DesignPalette.ets](products/default/src/main/ets/viewmodel/DesignPalette.ets)、[GraphView.ets](products/default/src/main/ets/view/design/GraphView.ets) 与 [WysiwygStyleHelper.ets](products/default/src/main/ets/view/design/WysiwygStyleHelper.ets)。
+- **验证**：`Mate 90 Pro` 深浅双模式全场景实机截图目视复核（首页莫兰迪卡片与胶囊、Markdown 代码块/表格/链接/标签、更多、外观与阅读），确认色相温润统一、无荧光刺眼或发灰浑浊，状态栏对比度保持清晰；`default` 单测 **116/116**、`audit-guard.ps1` `FAIL=0`。
+
 ## 近期变更（2026-12-30，修复上架检测状态栏对比度 < 3）
 
 - **问题现象**：云测试（Mate 80，HarmonyOS 7.0.0.105，v1.6.12，报告 ID `1343528143198472333`）3 次 UX 状态栏不通过（`10:30:42`、`10:31:59`、`10:37:19`）：浅色页面（`#F4F4F4`/`#F5F1EE`）顶部状态栏显示白色文字（`#DBDBDB~#FFFFFF`），对比度 `< 3`。首页（`r2_part_1`/`r3_part_1`）为正常黑字，工作台阅读与抽屉（`r1_part_1..5`/`r2_part_5`/`r3_part_5`）全为白字。

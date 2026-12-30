@@ -102,11 +102,11 @@
     },
     {
       "name": "design_accent",
-      "value": "#6F5BD6"
+      "value": "#614CC7"
     },
     {
       "name": "design_accent_weak",
-      "value": "#1A6F5BD6"
+      "value": "#1A614CC7"
     },
     {
       "name": "design_stroke",
@@ -166,7 +166,7 @@
     },
     {
       "name": "design_tint_sage_fg",
-      "value": "#556F5A"
+      "value": "#4C6651"
     },
     {
       "name": "design_tint_ochre_bg",
@@ -178,7 +178,7 @@
     },
     {
       "name": "design_tint_ochre_fg",
-      "value": "#7A6842"
+      "value": "#6E5E3B"
     },
     {
       "name": "design_tint_rose_bg",
@@ -190,7 +190,7 @@
     },
     {
       "name": "design_tint_rose_fg",
-      "value": "#8B5A58"
+      "value": "#7E4F4D"
     },
     {
       "name": "design_tint_violet_bg",

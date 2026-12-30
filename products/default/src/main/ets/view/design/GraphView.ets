@@ -69,7 +69,7 @@ export struct GraphView {
     const ctx: CanvasRenderingContext2D = this.context;
     const hostCtx = this.getUIContext().getHostContext();
     const accentHex: string = hostCtx !== undefined
-      ? DesignPalette.color(hostCtx.resourceManager, 'design_accent') : '#6F5BD6';
+      ? DesignPalette.color(hostCtx.resourceManager, 'design_accent') : '#614CC7';
     const secondaryHex: string = hostCtx !== undefined
       ? DesignPalette.color(hostCtx.resourceManager, 'design_text_secondary') : '#6E6660';
     ctx.clearRect(0, 0, this.canvasWidth, this.canvasHeight);

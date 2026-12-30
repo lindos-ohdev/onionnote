@@ -61,7 +61,7 @@ export class DesignPalette {
 
   /** 默认次文字色兜底（与 base/dark color.json 中 design_text_secondary 对齐）。 */
   public static defaultTextSecondary(isDark: boolean): string {
-    return isDark ? '#9E9590' : '#6E6660';
+    return isDark ? '#ABA29C' : '#6E6660';
   }
 
   /** 默认卡片实底色兜底（与 base/dark color.json 中 design_surface_solid 对齐）。 */
@@ -71,7 +71,7 @@ export class DesignPalette {
 
   /** 默认强调色兜底（与 base/dark color.json 中 design_accent 对齐）。 */
   public static defaultAccent(isDark: boolean): string {
-    return isDark ? '#9D8DF1' : '#6F5BD6';
+    return isDark ? '#9D8DF1' : '#614CC7';
   }
 
   /** 默认强调色前景色兜底（与 base/dark color.json 中 design_on_accent 对齐）。 */
