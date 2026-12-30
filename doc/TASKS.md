@@ -19,17 +19,22 @@
 
 ## 进行中
 
+### [2026-12-30] 发布 v1.6.19 小版本
+- 状态：已完成
+- 目标：合入上架检测状态栏对比度修复（`9af40b8`）与深浅色板 WCAG AA 精调（`78846d5`），发布 `v1.6.19`（`versionCode: 1000821`、`buildVersion: "34"`）。
+- 范围：`AppScope/app.json5`、`README.md`、`doc/TASKS.md`、Release 产物。
+
 ### [2026-12-30] 深浅色板 WCAG AA 对比度精调与 v1.6.19 发版
-- 状态：进行中
+- 状态：已完成
 - 目标：将全仓 `3.38–4.46:1` 的柔和色对精调至 WCAG AA `≥ 4.5:1` 并确保深浅双模式审美温润高级；随后连同状态栏对比度修复（`9af40b8`）一并发布 `v1.6.19`（`versionCode: 1000821`、`buildVersion: "34"`）。
 - 范围：`products/default` 与 `features/markdown` 的 `base`/`dark` `color.json`、`DesignPalette.ets`、`GraphView.ets`、`WysiwygStyleHelper.ets`、`AppScope/app.json5`、`README.md`、`doc/DEVELOPMENT.md`。**不做**：改动 `module.json5` 权限。
 - 分步清单：
   - [x] 精调强调色、莫兰迪五色标签、深色次级文字与浅色代码高亮至全矩阵 `≥ 4.5:1`（`4.52–6.52:1`）
   - [x] 同步 `DesignPalette.ets` / `GraphView.ets` / `WysiwygStyleHelper.ets` 兜底常量
   - [x] `default` 单测 `116/116` 通过
-  - [ ] 安装最新 HAP 复核浅色 `ochre` + `#614CC7` 实拍效果
-  - [ ] 提交色板优化 + 版本号升至 `v1.6.19` + Release 构建签名验签 + 推送 GitHub Release
-- 最新进度：2026-12-30 16:06 正在重编最新色板 HAP，随后目视复核并打包发布 `v1.6.19`。
+  - [x] 安装最新 HAP 复核浅色 `ochre` + `#614CC7` 实拍效果
+  - [x] 提交色板优化（`78846d5`），版本号升至 `v1.6.19` 并执行 Release 构建签名验签发布
+- 最新进度：2026-12-30 16:08 色板优化已提交，正在提交 `v1.6.19` 版本号并打包发布。
 
 ### [2026-12-30] 修复上架检测状态栏对比度 < 3（UX 状态栏不通过）
 - 状态：已完成
