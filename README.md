@@ -6,7 +6,7 @@
 
 **HarmonyOS 原生 · 本地优先 · 双链 Markdown 知识库应用**
 
-[![Version](https://img.shields.io/badge/version-v1.6.16-6F5BD6?style=flat-square)](AppScope/app.json5)
+[![Version](https://img.shields.io/badge/version-v1.6.17-6F5BD6?style=flat-square)](AppScope/app.json5)
 [![Platform](https://img.shields.io/badge/HarmonyOS-API%2024%2B%20(%E5%85%BC%E5%AE%B9%2026.0.0)-262321?style=flat-square)](#构建与运行)
 [![ArkTS](https://img.shields.io/badge/ArkTS-ComponentV2%20%2B%20Trace-556F5A?style=flat-square)](#技术架构与模块结构)
 [![Local-First](https://img.shields.io/badge/Storage-Local--First%20%2B%20WebDAV-7A6842?style=flat-square)](#五webdav-流式安全同步与本地快照备份)
@@ -15,7 +15,7 @@
 面向 HarmonyOS 生态的本地优先（Local-First）Markdown 知识库与双链笔记应用。<br/>
 纯血 ArkTS 原生渲染与所见即所得写作 · HiDPI 表格与矢量图表 · 毫秒级 RDB / FTS5 中文检索引擎 · WebDAV 流式增量同步 · 全场景多端自适应。
 
-[**华为应用市场邀请测试**](https://appgallery.huawei.com/apptest/iccQPCNYX4) · [**GitHub Release (v1.6.16)**](https://github.com/lindos-ohdev/onionnote/releases/tag/v1.6.16) · [界面预览](#界面预览) · [核心特性](#核心特性) · [架构设计](#技术架构与模块结构) · [构建与运行](#构建与运行)
+[**华为应用市场邀请测试**](https://appgallery.huawei.com/apptest/iccQPCNYX4) · [**GitHub Release (v1.6.17)**](https://github.com/lindos-ohdev/onionnote/releases/tag/v1.6.17) · [界面预览](#界面预览) · [核心特性](#核心特性) · [架构设计](#技术架构与模块结构) · [构建与运行](#构建与运行)
 
 <br/>
 
@@ -30,7 +30,7 @@
 | 渠道 | 适用对象与说明 | 获取入口 |
 |---|---|---|
 | **华为应用市场（AppGallery 邀请测试）** | 推荐终端用户直接使用，官方商店通道分发与自动更新（当前处于公开邀请测试阶段） | [**加入邀请测试体验**](https://appgallery.huawei.com/apptest/iccQPCNYX4)<br/>`https://appgallery.huawei.com/apptest/iccQPCNYX4` |
-| **GitHub Releases（未签名包）** | 供开发者源码对照、模拟器调试或自行配置个人签名证书重签安装（严禁分发调试签名包） | [`onionnote-1.6.16-unsigned.hap`](https://github.com/lindos-ohdev/onionnote/releases/download/v1.6.16/onionnote-1.6.16-unsigned.hap)（[v1.6.16 发布页](https://github.com/lindos-ohdev/onionnote/releases/tag/v1.6.16)） |
+| **GitHub Releases（未签名包）** | 供开发者源码对照、模拟器调试或自行配置个人签名证书重签安装（严禁分发调试签名包） | [`onionnote-1.6.17-unsigned.hap`](https://github.com/lindos-ohdev/onionnote/releases/download/v1.6.17/onionnote-1.6.17-unsigned.hap)（[v1.6.17 发布页](https://github.com/lindos-ohdev/onionnote/releases/tag/v1.6.17)） |
 
 ---
 
@@ -38,7 +38,7 @@
 
 | 项目 | 说明 |
 |---|---|
-| **当前版本** | `v1.6.16`（`versionCode: 1000818`） |
+| **当前版本** | `v1.6.17`（`versionCode: 1000819`） |
 | **应用包名** | `com.mrsong.onionnote`（`vendor: mrsong`） |
 | **入口与扩展能力** | `DefaultAbility`、桌面服务卡片（`FormExtensionAbility`）、系统 `.md` / 纯文本分享接收（`ShareExtensionAbility`）、系统文件「打开方式」（`file` scheme `viewData` / `editData`）、应用数据备份恢复（`DefaultBackupAbility`）与桌面长按快捷方式 |
 | **适配设备形态** | 手机（Phone）、折叠屏 / 阔直屏（Foldable）、平板（Tablet）与 PC / 2in1 键盘操作 |
@@ -179,7 +179,7 @@ products/default (UI · ViewModel · 能力扩展)
 <summary><b>展开查看完整工程目录结构</b></summary>
 
 ```text
-AppScope/                         应用级配置与版本信息（v1.6.16, versionCode: 1000818）
+AppScope/                         应用级配置与版本信息（v1.6.17, versionCode: 1000819）
 common/                           HAR：通用 UI、响应式工具、统一动效与硬件加密存储
   constants/                      CommonConstants
   ui/                             EmptyState、FileTreeView、FileTreeDataSource、MoreDotsIcon
@@ -254,7 +254,7 @@ hdc install -r products/default/build/default/outputs/default/default-default-si
 hdc shell aa start -a DefaultAbility -b com.mrsong.onionnote
 ```
 
-> 上架合规与安全说明：GitHub Release 仅发布未签名包 `onionnote-1.6.16-unsigned.hap`，不包含开发者签名证书与任何敏感凭据；终端用户请优先通过 [**华为应用市场邀请测试**](https://appgallery.huawei.com/apptest/iccQPCNYX4) 获取官方签名体验包。
+> 上架合规与安全说明：GitHub Release 仅发布未签名包 `onionnote-1.6.17-unsigned.hap`，不包含开发者签名证书与任何敏感凭据；终端用户请优先通过 [**华为应用市场邀请测试**](https://appgallery.huawei.com/apptest/iccQPCNYX4) 获取官方签名体验包。
 
 ---
 
@@ -262,6 +262,7 @@ hdc shell aa start -a DefaultAbility -b com.mrsong.onionnote
 
 | 版本 | 核心里程碑 |
 |---|---|
+| **`v1.6.17`** | **修复所见模式标题下空行输入继承粗体/大字号（Issue #15）**：1）修复 `expectedProgrammaticText` 滞留屏蔽首点选区回调、输入前未校准 `typingStyle`、空行首次上屏把继承自标题/加粗/代码/已完成任务的样式固化为永久行内格式及重刷后未重置 `typingStyle` 等根因（RC1–RC5），覆盖空正文/无序/有序/待办/引用且保护主动 `B`/`I`、Markdown 触发器、富文本粘贴与 `- # 标题`；2）提取单源 `WysiwygStyleHelper.inlineFromSpanProps`，一并修复等宽代码短路、Callout 标题防误加粗及未完成任务保留 `~~划线~~` 三处漂移；3）补齐 `insertImage`、`handleOnCut`、`handleSingleEnterSplit`（`CODE`/`MATH` 与 `TABLE`/`IMAGE`）、`handleTap`（勾选任务）、`indentActiveLines` 与 `replaceAllKeyword` 6 处 `typingStyle` 同步。 |
 | **`v1.6.16`** | **系统分享详情页重构 & 外部导入命名/目录单源化**：按华为 Share Kit 官方 `share-sec-panel` / `share-sec-panel-back` 规范为 `ShareExtensionAbility` 新增轻量分享详情页（支持文件名编辑、仅同名冲突才追加时间戳、实时冲突提示、目标仓库切换、保存目录选择（`根目录`/`指定目录`/已有目录及路径逃逸校验）、内容预览与 >10 MB 截断提醒，支持多文件批量分享 `maxFileSupported: 10`）；无有效文本/异常按 `ERROR` 退回分享面板、取消按 `BACK`、保存按 `CLOSE`；`ExtensionBridge` 通过 SQLite RDB 跨进程同步默认新建位置设置；外部「打开方式」导入复用同一单源 `ShareNoteHelper` 并尊重默认新建目录。 |
 | **`v1.6.15`** | **许可证切换为 `MITNC-1.0`**：自本版本起项目采用 `MIT + NO CLAUDE License (MITNC-1.0)`（`LicenseRef-MITNC-1.0`，源码可见/非 OSI 认证开源许可；此前已按 `MIT License` 发布的版本沿用原许可）；同步统一全部 6 个模块 `oh-package.json5` 的 `license` 字段、`PRIVACY.md`、`README.md` 与应用内三语言「关于 / 许可」文案。 |
 | **`v1.6.14`** | **多形态列表/顶栏宽度优化、阅读态 FAB 自动滚隐、分屏自动折叠与访问历史后退/前进**：1）全端列表卡片（默认/收藏/时间线）去除行 2 冗余路径并将时间下移与目录徽章并排（徽章自适应省略、时间不截断）；`HomeRecentNoteCard`/`HomeBookmarkNoteCard` 随容器宽度（`< 300vp`，扣减多选框）自动切紧凑态并保留 ≥`40×42vp` 触控热区，`HomeTimelineNoteRow` 将收藏星移至行 2；2）`md` 侧栏收敛 `80 → 64vp`，消除 `splitNavBarWidthVp()` 在 `840vp` 处的 `-83.5vp` 断崖并将 `navBarWidthRange` 下限收紧至 `340vp`；多选工具栏改 `FlexWrap` 自动换行；`更多` 页 3 条副标题三语言精简；3）`EditorPane` 紧凑顶栏（`< 420vp`）收紧圆按钮为 `38vp`，宽屏窄栏收起重复的分屏双开按钮、窄屏将收藏收进 `...` 菜单首项（全端补齐），阅读态下滑自动隐藏编辑 FAB、上滑/回顶/切篇恢复；4）分屏双开在 `< 1120vp` 窗口（如 `Mate X7` 展开 `707.2vp`）自动收起左栏让两篇笔记各享半屏（折叠回手机或关闭分屏自动恢复），大屏保留三栏；5）新增纯逻辑 `NoteHistoryStack`（上限 50、竞态防护、重命名/删除联动），宽屏标题左侧按需提供 `<`/`>`、紧凑宽栏提供 `<`，全端 `...` 菜单提供「上一篇 / 下一篇」。 |
