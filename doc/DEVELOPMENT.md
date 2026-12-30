@@ -24,6 +24,19 @@
   - **复测与单测验证**：重装 `Mate 90 Pro` 后实测通过——`今日待办 1`（与可见行一致）且长词占满行宽显示 `#task ExtremeLongCardTaskTitle_...`、`01:09` 完整无裁切；勾选后删除线正常、角标实时变为 `0`、徽章更新为 `01:14`；切回 `全库待办 4` 未完成排前且全为 `昨天`、纵向滑动可见已完成区且无重叠；点击正文正常跳回 `2026-12-25` 笔记，`hilog` 零异常。`default` 单测 **101/101** 通过、`devecocli build` 成功、`audit-guard` `FAIL=0`。
 - **桌面服务卡片右侧标签改为方案 B（2026-12-26）**：[BlockDao.ets](features/vault/src/main/ets/db/BlockDao.ets) 在 `FormTaskItem` 与 `findUncompletedTasks` 透传 `n.mtime`；[FormRefreshService.ets](products/default/src/main/ets/form/FormRefreshService.ets) 复用 [NoteTimeFormatter.ets](products/default/src/main/ets/viewmodel/NoteTimeFormatter.ets) 单一事实源生成 `HH:mm` / `昨天` / `MM-DD` / `YYYY-MM-DD`，彻底消除原 `shortSourceLabel` 按 6 字符硬截断把 `2026-12-25` 切成 `2026-1…` 的问题；排序保持 `ORDER BY n.mtime DESC, b.ordinal ASC`；移除已无引用的 `FormTaskHelper.shortSourceLabel`。
 
+## 近期变更（2026-12-30，强化 PR #16 自定义字体异步导入）
+
+- **背景**：PR #16（`1b3a938`）将字体复制改为 64 KB 异步 JS↔NAPI 循环并补了取消标志，但仍存在三类 2 阶/3 阶隐患：① 大 CJK 字体产生数百次 promise 往返且无临时文件原子切换；② 仅校验扩展名，坏/伪装/0 字节/超大文件可能静默注册失败或撑爆沙箱；③ `boolean` 返回值把用户取消误报为「字体导入失败」，且丢弃了 `BusinessError` 错误码日志。
+- **方案与修改**：
+  - [TypographyFontHelper.ets](products/default/src/main/ets/viewmodel/TypographyFontHelper.ets)：新增 `FontImportStatus`（`SUCCESS`/`CANCELLED`/`BUSY`/`INVALID_FORMAT`/`TOO_LARGE`/`FAILED`）与纯静态校验 `extensionOf` / `isSupportedFontExtension` / `isValidFontSize`（`12 B ~ 80 MB`）/ `isValidFontHeader`（`00 01 00 00`、`OTTO`、`true`、`typ1`、`ttcf`）/ `isSafeSandboxFileName`；`probeFontUri` 独立开闭 fd 预检体积与魔数（避免推进偏移吞掉文件头 12 字节；允许虚拟 provider 报 `stat.size === 0` 进入读头）；`copyFileAtomic` 以全新源/目标 fd 调原生 `fileIo.copyFile(src.fd, dest.fd, 0)` 写 `.tmp`，复核真实落盘 `stat.size`、`fsync`、`safeCloseAsync` 后再 `rename`；`importGen` 代际令牌替代裸布尔 `cancelled`；`ensureFontsDir` 容忍 `EEXIST`（`13900015`）；恢复 `BusinessError` `code`/`message` 日志。
+  - [VaultViewModel.ets](products/default/src/main/ets/viewmodel/VaultViewModel.ets)（`3351/3380` 行）：`importCustomFont` 返回 `Promise<FontImportStatus>`，上下文失配或注册失败时清理新文件，注册成功后才删旧文件。
+  - [SettingsSheet.ets](products/default/src/main/ets/view/design/SettingsSheet.ets)（`874/880` 行）与三 locale `string.json`（`573/573/573`）：取消导入静默不弹提示，精确区分 `BUSY`/`INVALID_FORMAT`/`TOO_LARGE`/`FAILED`。
+  - [AbilityHardening.test.ets](products/default/src/test/AbilityHardening.test.ets)：新增扩展名、5 种魔数、体积边界与沙箱文件名安全校验单测。
+- **真实下载开源字体 + 极限边界模拟器实测（`Mate 90 Pro` `127.0.0.1:5555`）**：
+  - 异常拦截：取消系统选择器无错误提示；`fake_text.ttf`（38 B，14 ms）/ `empty.ttf`（0 B，2 ms）弹「字体文件无效或已损坏」且零文件落盘；`too_large_81mb.ttf`（81 MB 合法魔数，5 ms）弹「字体文件过大（上限 80 MB）」且保留既有有效字体。
+  - 真实字体全格式导入（全部无 `.tmp` 残留、自动清理旧文件）：`valid_italic.ttf`（308 KB，16 ms）、`SmileySans-Oblique.otf`（得意黑，`OTTO`，2.0 MB，44 ms，像素变化 `20.08%`）、`MaShanZheng-Regular.ttf`（马善政，5.9 MB，28 ms，像素变化 `17.76%`）、`LXGWWenKai-Regular.ttf`（霞鹜文楷，25.9 MB，83 ms，像素变化 `11.55%`）、`valid_serif.ttc`（Noto Serif CJK，`ttcf`，26.4 MB，183 ms，像素变化 `10.79%`，冷重启持久化生效）、`ZCOOLKuaiLe-Regular.ttf`（站酷快乐体，1.5 MB，39 ms，实际笔记阅读页正文生效）；「恢复默认」后 `custom_fonts/` 彻底清空。
+- **验证**：`devecocli check arkts` 0 真实错误、`default` 单测 **115/115**、`devecocli build` 成功、`audit-guard.ps1` `FAIL=0, WARN=1`。
+
 ## 近期变更（2026-12-30，修复 Issue #15 所见模式标题下空行输入继承 H1 样式）
 
 - **问题根因（RC1–RC5）**：

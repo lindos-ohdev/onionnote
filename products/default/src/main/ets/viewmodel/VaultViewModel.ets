@@ -17,7 +17,7 @@ import { AttachmentResolver, BlockDao, BookmarkStorage, DbHelper, DiffLine, Exte
 import { AbilityContextHolder } from '../defaultability/AbilityContextHolder';
 import { ExternalLinkGuard, ExternalLinkValidation } from './ExternalLinkGuard'; import { NoteTimeFormatter } from './NoteTimeFormatter'; import { NoteHistoryStack } from './NoteHistoryStack';
 import { ShareNoteHelper } from '../share/ShareNoteHelper';
-import { CustomFontImportResult, TypographyFontHelper } from './TypographyFontHelper';
+import { CustomFontImportResult, FontImportStatus, TypographyFontHelper } from './TypographyFontHelper';
 import { VaultQueryService } from './VaultQueryService';
 
 const LOG: Logger = new Logger('OnionNoteVM');
@@ -352,22 +352,25 @@ export class VaultViewModel {
   }
 
   /** 导入本地自定义字体（.ttf / .otf / .ttc）并立即注册生效。 */
-  public async importCustomFont(): Promise<boolean> {
+  public async importCustomFont(): Promise<FontImportStatus> {
     const context: common.Context | null = this.context;
     const ui: UIContext | null = this.uiContext;
     if (context === null || ui === null) {
-      return false;
+      return FontImportStatus.FAILED;
     }
     const res: CustomFontImportResult = await this.fontImporter.pickAndCopyFont(context);
-    if (!res.ok || context !== this.context || ui !== this.uiContext) {
+    if (!res.ok) {
+      return res.status;
+    }
+    if (context !== this.context || ui !== this.uiContext) {
       TypographyFontHelper.removeSandboxFont(context, res.sandboxFile);
-      return false;
+      return FontImportStatus.CANCELLED;
     }
     const registered: string = TypographyFontHelper.registerSandboxFont(
       context, ui, res.sandboxFile, res.familyAlias);
     if (registered === TypographyFontHelper.DEFAULT_FONT_FAMILY) {
       TypographyFontHelper.removeSandboxFont(context, res.sandboxFile);
-      return false;
+      return FontImportStatus.FAILED;
     }
     if (this.customFontFile !== res.sandboxFile) {
       TypographyFontHelper.removeSandboxFont(context, this.customFontFile);
@@ -379,7 +382,7 @@ export class VaultViewModel {
     await this.writePref('customFontName', res.displayName);
     await this.writePref('customFontFile', res.sandboxFile);
     await this.writePref('customFontAlias', res.familyAlias);
-    return true;
+    return FontImportStatus.SUCCESS;
   }
 
   /** 恢复系统默认字体并清理沙箱内已导入的字体文件。 */

@@ -19,6 +19,19 @@
 
 ## 进行中
 
+### [2026-12-30] 强化 PR #16 自定义字体异步导入并发布 v1.6.18
+- 状态：已完成
+- 目标：在已合入的 PR #16（`1b3a938`）基础上做 2 阶/3 阶加固，改为原生 `fileIo.copyFile` + `.tmp`/`fsync`/`rename` 原子落盘，补齐字体魔数与体积边界校验、代际取消令牌与结构化结果状态（消除取消误报「导入失败」），经单测与真实开源字体模拟器极限验证后发布 `v1.6.18`。
+- 范围：`TypographyFontHelper.ets`、`VaultViewModel.ets`、`SettingsSheet.ets`、三 locale `string.json`（`base`/`en`/`zh_Hant`）、`AbilityHardening.test.ets`、`doc/DEVELOPMENT.md`。**不做**：改动 `DesignIndex.ets` 或 `module.json5` 权限。
+- 分步清单：
+  - [x] 修改 `TypographyFontHelper.ets`、`VaultViewModel.ets`、`SettingsSheet.ets` 及三语言文案（`573/573/573`）
+  - [x] 在 `AbilityHardening.test.ets` 补充字体校验纯函数边界单测
+  - [x] 跑通 `check arkts`（0 真实错误）、`default` 单测（`115/115`）、`devecocli build` 与 `audit-guard.ps1`（`FAIL=0`）
+  - [x] 使用真实下载开源字体 + 极端边界文件在 `Mate 90 Pro` 全量实测（取消/假 `.ttf`/0B/`81MB`/得意黑 `.otf`/马善政 `.ttf`/霞鹜文楷 25.9MB `.ttf`/思源宋体 26.4MB `.ttc`/站酷快乐体 `.ttf`/坏字体保旧字/冷重启持久化/笔记正文渲染/`恢复默认` 清理）并清理测试文件
+  - [x] 更新 `doc/DEVELOPMENT.md`，提交功能修复并发布 `v1.6.18`
+- 风险与回滚：`git checkout` 可完整回滚。
+- 最新进度：2026-12-30 15:03 全部实测通过并清理测试文件，开始提交并发布 `v1.6.18`。
+
 ### [2026-12-30] 发布 v1.6.17 小版本
 - 状态：已完成
 - 目标：合入 Issue #15 所见模式标题下空行输入样式泄漏修复与单源 span 提取（`37aecbc`），发布 `v1.6.17`（`versionCode: 1000819`、`buildVersion: "32"`）并关闭/回复 Issue #15。

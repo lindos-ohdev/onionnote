@@ -2013,6 +2013,18 @@
       "value": "字体导入失败，仅支持 .ttf / .otf / .ttc"
     },
     {
+      "name": "settings_custom_font_busy",
+      "value": "正在导入字体，请稍候"
+    },
+    {
+      "name": "settings_custom_font_invalid",
+      "value": "字体文件无效或已损坏"
+    },
+    {
+      "name": "settings_custom_font_too_large",
+      "value": "字体文件过大（上限 80 MB）"
+    },
+    {
       "name": "settings_font_preview_second_para",
       "value": "第二段预览：行高、字距与段落间距实时生效。"
     },

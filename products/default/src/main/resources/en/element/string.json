@@ -2013,6 +2013,18 @@
       "value": "Import failed. Supports .ttf / .otf / .ttc only."
     },
     {
+      "name": "settings_custom_font_busy",
+      "value": "Font import in progress, please wait."
+    },
+    {
+      "name": "settings_custom_font_invalid",
+      "value": "Invalid or corrupted font file."
+    },
+    {
+      "name": "settings_custom_font_too_large",
+      "value": "Font file is too large (max 80 MB)."
+    },
+    {
       "name": "settings_font_preview_second_para",
       "value": "Second paragraph: line height, letter spacing, and paragraph gap update live."
     },

@@ -11,6 +11,7 @@ import { NoteHistoryStack } from '../main/ets/viewmodel/NoteHistoryStack';
 import { DrawerGestureHelper } from '../main/ets/viewmodel/DrawerGestureHelper';
 import { SyncHandoffHelper, SyncHandoffHint } from '../main/ets/viewmodel/SyncHandoffHelper';
 import { SyncViewModel } from '../main/ets/viewmodel/SyncViewModel';
+import { TypographyFontHelper } from '../main/ets/viewmodel/TypographyFontHelper';
 import { FormTaskHelper, FormTaskToggleEvent } from '../main/ets/form/FormTaskHelper';
 import { FormTaskLocator } from '../main/ets/form/FormTaskLocator';
 import { ImmersiveWindow } from '../main/ets/defaultability/ImmersiveWindow';
@@ -777,6 +778,45 @@ export default function abilityHardeningTest() {
       const openInl: WysiwygInline = WysiwygStyleHelper.inlineFromSpanProps(
         openTask, 'cancelled', undefined, boldTs);
       expect(openInl.strike).assertTrue();
+    });
+
+    it('validates custom font extension, magic header, size, and safe sandbox name', 0, () => {
+      // 扩展名（大小写不敏感 + 多点号）
+      expect(TypographyFontHelper.isSupportedFontExtension('NotoSansSC-Regular.ttf')).assertTrue();
+      expect(TypographyFontHelper.isSupportedFontExtension('LXGWWenKai.OTF')).assertTrue();
+      expect(TypographyFontHelper.isSupportedFontExtension('Songti.v2.TtC')).assertTrue();
+      expect(TypographyFontHelper.isSupportedFontExtension('fake.woff2')).assertFalse();
+      expect(TypographyFontHelper.isSupportedFontExtension('readme.md')).assertFalse();
+      expect(TypographyFontHelper.isSupportedFontExtension('noext')).assertFalse();
+      expect(TypographyFontHelper.isSupportedFontExtension('')).assertFalse();
+
+      // 魔数：全部 5 种合法 sfnt / TTC 签名 + 截断/伪装/空数组拒绝
+      expect(TypographyFontHelper.isValidFontHeader(new Uint8Array([0x00, 0x01, 0x00, 0x00, 0, 1]))).assertTrue();
+      expect(TypographyFontHelper.isValidFontHeader(new Uint8Array([0x4F, 0x54, 0x54, 0x4F]))).assertTrue(); // OTTO
+      expect(TypographyFontHelper.isValidFontHeader(new Uint8Array([0x74, 0x72, 0x75, 0x65]))).assertTrue(); // true
+      expect(TypographyFontHelper.isValidFontHeader(new Uint8Array([0x74, 0x79, 0x70, 0x31]))).assertTrue(); // typ1
+      expect(TypographyFontHelper.isValidFontHeader(new Uint8Array([0x74, 0x74, 0x63, 0x66]))).assertTrue(); // ttcf
+      expect(TypographyFontHelper.isValidFontHeader(new Uint8Array([0x00, 0x01, 0x00]))).assertFalse();
+      expect(TypographyFontHelper.isValidFontHeader(new Uint8Array([]))).assertFalse();
+      expect(TypographyFontHelper.isValidFontHeader(new Uint8Array([0x48, 0x65, 0x6C, 0x6C]))).assertFalse(); // Hell
+      expect(TypographyFontHelper.isValidFontHeader(new Uint8Array([0x50, 0x4B, 0x03, 0x04]))).assertFalse(); // ZIP
+
+      // 体积边界：0 / 11 / 12 / 80MB / 80MB+1 / 非有限数
+      expect(TypographyFontHelper.isValidFontSize(0)).assertFalse();
+      expect(TypographyFontHelper.isValidFontSize(11)).assertFalse();
+      expect(TypographyFontHelper.isValidFontSize(12)).assertTrue();
+      expect(TypographyFontHelper.isValidFontSize(TypographyFontHelper.MAX_FONT_BYTES)).assertTrue();
+      expect(TypographyFontHelper.isValidFontSize(TypographyFontHelper.MAX_FONT_BYTES + 1)).assertFalse();
+      expect(TypographyFontHelper.isValidFontSize(-5)).assertFalse();
+      expect(TypographyFontHelper.isValidFontSize(Number.NaN)).assertFalse();
+
+      // 沙箱单段文件名安全校验
+      expect(TypographyFontHelper.isSafeSandboxFileName('font_123456.ttf')).assertTrue();
+      expect(TypographyFontHelper.isSafeSandboxFileName('font_123456.ttf.tmp')).assertTrue();
+      expect(TypographyFontHelper.isSafeSandboxFileName('')).assertFalse();
+      expect(TypographyFontHelper.isSafeSandboxFileName('../secret.ttf')).assertFalse();
+      expect(TypographyFontHelper.isSafeSandboxFileName('sub/font.ttf')).assertFalse();
+      expect(TypographyFontHelper.isSafeSandboxFileName('sub\\font.ttf')).assertFalse();
     });
   });
 }

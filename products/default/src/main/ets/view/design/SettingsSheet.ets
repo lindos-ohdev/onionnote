@@ -1,6 +1,7 @@
 import { bundleManager, ConfigurationConstant } from '@kit.AbilityKit';
 import { VaultBackupInfo } from '@ohos/vault';
 import { VaultViewModel } from '../../viewmodel/VaultViewModel';
+import { FontImportStatus } from '../../viewmodel/TypographyFontHelper';
 import { SystemFontPicker } from './SystemFontPicker';
 import { LanguagePicker } from './LanguagePicker';
 import { QuickTaskTagSetting } from './QuickTaskTagSetting';
@@ -242,9 +243,18 @@ export struct SettingsSheet {
                     .backgroundColor($r('app.color.design_accent_weak'))
                     .flexShrink(0)
                     .onClick(() => {
-                      this.vm.importCustomFont().then((ok: boolean): void => {
-                        this.toast(ok ? $r('app.string.settings_custom_font_imported')
-                          : $r('app.string.settings_custom_font_failed'));
+                      this.vm.importCustomFont().then((status: FontImportStatus): void => {
+                        if (status === FontImportStatus.SUCCESS) {
+                          this.toast($r('app.string.settings_custom_font_imported'));
+                        } else if (status === FontImportStatus.BUSY) {
+                          this.toast($r('app.string.settings_custom_font_busy'));
+                        } else if (status === FontImportStatus.INVALID_FORMAT) {
+                          this.toast($r('app.string.settings_custom_font_invalid'));
+                        } else if (status === FontImportStatus.TOO_LARGE) {
+                          this.toast($r('app.string.settings_custom_font_too_large'));
+                        } else if (status === FontImportStatus.FAILED) {
+                          this.toast($r('app.string.settings_custom_font_failed'));
+                        }
                       });
                     })
                 }
