@@ -24,6 +24,24 @@
   - **复测与单测验证**：重装 `Mate 90 Pro` 后实测通过——`今日待办 1`（与可见行一致）且长词占满行宽显示 `#task ExtremeLongCardTaskTitle_...`、`01:09` 完整无裁切；勾选后删除线正常、角标实时变为 `0`、徽章更新为 `01:14`；切回 `全库待办 4` 未完成排前且全为 `昨天`、纵向滑动可见已完成区且无重叠；点击正文正常跳回 `2026-12-25` 笔记，`hilog` 零异常。`default` 单测 **101/101** 通过、`devecocli build` 成功、`audit-guard` `FAIL=0`。
 - **桌面服务卡片右侧标签改为方案 B（2026-12-26）**：[BlockDao.ets](features/vault/src/main/ets/db/BlockDao.ets) 在 `FormTaskItem` 与 `findUncompletedTasks` 透传 `n.mtime`；[FormRefreshService.ets](products/default/src/main/ets/form/FormRefreshService.ets) 复用 [NoteTimeFormatter.ets](products/default/src/main/ets/viewmodel/NoteTimeFormatter.ets) 单一事实源生成 `HH:mm` / `昨天` / `MM-DD` / `YYYY-MM-DD`，彻底消除原 `shortSourceLabel` 按 6 字符硬截断把 `2026-12-25` 切成 `2026-1…` 的问题；排序保持 `ORDER BY n.mtime DESC, b.ordinal ASC`；移除已无引用的 `FormTaskHelper.shortSourceLabel`。
 
+## 近期变更（2026-12-30，修复 Issue #15 所见模式标题下空行输入继承 H1 样式）
+
+- **问题根因（RC1–RC5）**：
+  1. `loadMarkdownInternal`/`applySnapshotPatch`/`runProgrammaticMutation` 在 `isLoadingDocument` 或 `programmaticDepth > 0` 期间给 `expectedProgrammaticText` 赋值后从未清空，导致 `handleSelectionChange` 静默丢弃首点选区变更，工具栏滞留 `H1` 且未同步 `typingStyle`（RC1）；
+  2. `handleAboutToIMEInput` 清理 `expectedProgrammaticText` 后未按 `insertOffset` 校准 `typingStyle`（RC2）；
+  3. `handleDidChange` 仅对非 `PARAGRAPH` 空行调 `applyParagraphVisualStyle`，而 `inlineFromExistingSpan` 将从上一行标题继承的 `FontWeight.Bold` 误判为用户手动加粗，导致首字固化为正文字号粗体、工具栏切换高亮 `B`（RC3）；
+  4. `applyParagraphVisualStyle` 后未调用 `applyTypingStyleForCaret`，导致第 2 个字符起沿用残留 H1 大字号粗体 `typingStyle`（RC4）；
+  5. `spliceMetasMultiLine` 结尾未同步 `typingStyle`（RC5）。
+- **2 阶/3 阶防回归设计**：
+  - [WysiwygStyleHelper.ets](products/default/src/main/ets/view/design/WysiwygStyleHelper.ets)：新增纯函数 `shouldNormalizeFreshEmptyLineInput`（精准放行 `PARAGRAPH`/`BULLET`/`ORDERED`/`TASK`/`QUOTE` 空行 + 真实键盘/IME 输入 + `!typingOverrideActive` + `!triggered` + `!isHeadingParagraph`，保护主动 `B`/`I` 覆盖、Markdown 触发器、粘贴富文本、标题、`- # 标题` Issue #10 与原子块）及 `shouldSyncSelectionDespitePendingExpected`（不清除 `expectedProgrammaticText`，兼顾选区即时同步与异步 `onDidChange` 回声防误触发）。
+  - [WysiwygEditorEngine.ets](products/default/src/main/ets/view/design/WysiwygEditorEngine.ets)（`3739/3748` 行）：接入 RC1–RC5，`tryLiveMarkdownTriggers` 返回触发布尔值，空行首次真实输入先将 `[raStart, raEnd)` 归一化为 `defTextStyle(meta)`，再重刷段落样式与 `typingStyle`。
+- **同类尾巴与单源化收口（同日追加）**：
+  - [WysiwygStyleHelper.ets](products/default/src/main/ets/view/design/WysiwygStyleHelper.ets) 提取单源 `inlineFromSpanProps`，消除 `WysiwygEditorEngine.inlineFromExistingSpan` 与 `buildExtractedTextInline` 的三处历史漂移（① `monospace` 行内代码短路防误加粗/高亮；② `CALLOUT` 标题防误加粗；③ 未完成任务保留用户 `~~划线~~`）。
+  - [WysiwygEditorEngine.ets](products/default/src/main/ets/view/design/WysiwygEditorEngine.ets)（`3743/3748` 行）补齐 6 处 `applyTypingStyleForCaret` 同步：`insertImage`（双分支重置 `typingOverrideActive` 并切到图片下方新空行）、`handleOnCut`、`handleSingleEnterSplit`（`CODE`/`MATH` 与 `TABLE`/`IMAGE`）、`handleTap`（仅光标位于被勾选任务行且 `!typingOverrideActive` 时同步，避免误改其他行）、`indentActiveLines`（`!typingOverrideActive`）、`replaceAllKeyword`（钳制偏移防越界）。
+- **多形态极限复测（4 台模拟器全过，0 崩溃/0 冻屏）**：
+  - `Mate 90 Pro`（手机深色）、`Mate X7`（折叠屏浅色展开 + 折叠态）、`MatePad Pro 13`（平板宽屏）与 `Huawei_2in1_Foldable`（二合一自由窗）均实测 `H1 Title` / `inline code` / `all bold` / `☑ done` / `Callout` / `H3 Title` 后紧跟空行的输入矩阵（`afterh1`/`aftercode`/`afterdoneopenstrike`、`x7h1`/`x7code`、`tabh1`/`tabcode`/`tabbold`/`tabtasktabquotetabord`、`pc1`/`pc2`/`pc3`/`pc4done`/`Cpc5allout`/`H3pc6Title`）以及标题内续写工具栏高亮（`H3` 准确同步），全部零泄漏、零崩溃（注：`Mate X7` 折叠回载入时 `x7code*x7bold*` 变为字面星号属 `v1.6.12` CommonMark 词内单星号规则预期行为）。
+- **验证**：`check arkts` 2 文件 0 错误、`default` 单测 **114/114**、`devecocli build` 成功、`audit-guard.ps1` `FAIL=0, WARN=1`；测试笔记均已还原。
+
 ## 近期变更（2026-12-28，分享详情页重构与外部导入命名/目录单源化）
 
 - **问题根因**：`Mate 90 Pro` 文件管理器实测显示原 `ShareExtensionAbility` 未调用 `session.loadContent(...)`，静默写入上次活跃仓根目录并强制追加 `-YYYYMMDDHHmmss.md`（约 250–350 ms），所有异常均用 `ShareAbilityResultCode.CLOSE` 吞掉；`ExtensionBridge` 跨进程未同步仓库 `newNoteLocationMode`/`newNoteFolder` 设置；外部「打开方式」`VaultViewModel.importExternalToVault` 亦忽略默认新建目录且与分享逻辑双写分裂。

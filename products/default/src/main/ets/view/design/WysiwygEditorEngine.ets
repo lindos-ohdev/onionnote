@@ -250,7 +250,8 @@ export class WysiwygEditorEngine {
 
   public setEditorFocused(focused: boolean): void {
     if (!focused) {
-      this.pendingTextMutation = false;
+      const wasUserIme: boolean = this.pendingTextMutation;
+    this.pendingTextMutation = false;
     }
     if (!focused && this.editorFocused && this.activeWikiOpenCaret >= 0) {
       this.tryFinalizeWikiAround(this.lastCaretOffset, true);
@@ -415,6 +416,7 @@ export class WysiwygEditorEngine {
       return;
     }
     this.clearSyncTimer();
+    const wasUserIme: boolean = this.pendingTextMutation;
     this.pendingTextMutation = false;
     let cachedCurParas: WysiwygParagraph[] | null = null;
     const current: WysiwygUndoSnapshot = new WysiwygUndoSnapshot();
@@ -443,6 +445,7 @@ export class WysiwygEditorEngine {
       return;
     }
     this.clearSyncTimer();
+    const wasUserIme: boolean = this.pendingTextMutation;
     this.pendingTextMutation = false;
     let cachedCurParas: WysiwygParagraph[] | null = null;
     const current: WysiwygUndoSnapshot = new WysiwygUndoSnapshot();
@@ -528,6 +531,9 @@ export class WysiwygEditorEngine {
     }
 
     this.pushUndoFromCache(offset);
+    if (!this.typingOverrideActive && pIdx >= 0 && pIdx < this.metas.length) {
+      this.applyTypingStyleForCaret(pIdx, offset, curText);
+    }
     this.pendingTextMutation = true;
     return true;
   }
@@ -645,7 +651,11 @@ export class WysiwygEditorEngine {
     this.expectedProgrammaticText = nextText;
     this.richController.deleteSpans({ start: start, end: deleteEnd });
     this.prevPlainText = nextText;
+    this.typingOverrideActive = false;
+    this.lastCaretOffset = start;
     this.richController.setCaretOffset(start);
+    this.applyTypingStyleForCaret(lineIdx, start, nextText);
+    this.emitFormatStateAtCaret(start, nextText);
     this.scheduleDebouncedSync();
   }
 
@@ -792,6 +802,7 @@ export class WysiwygEditorEngine {
     if (this.isLoadingDocument || this.programmaticDepth > 0) {
       return null;
     }
+    const wasUserIme: boolean = this.pendingTextMutation;
     this.pendingTextMutation = false;
     const oldText: string = this.prevPlainText;
     this.syncMetaCountToPlainText(oldText);
@@ -871,12 +882,15 @@ export class WysiwygEditorEngine {
       } else {
         this.applyTypingOverrideIfMatching(startLine, rbStart, raStart, raEnd);
         forcedWikiCaret = this.tryLiveAutoPairWiki(startLine, raStart, raEnd, newText);
-        this.tryLiveMarkdownTriggers(startLine, raStart, raEnd, this.prevPlainText);
-        if (wasEmptyLine && startLine < this.metas.length &&
-          this.metas[startLine].kind !== WysiwygBlockKind.PARAGRAPH) {
+        const triggered: boolean = this.tryLiveMarkdownTriggers(startLine, raStart, raEnd, this.prevPlainText);
+        if (raEnd > raStart && startLine < this.metas.length &&
+          WysiwygStyleHelper.shouldNormalizeFreshEmptyLineInput(
+            this.metas[startLine], wasEmptyLine, wasUserIme, this.typingOverrideActive, triggered)) {
           const curRange: [number, number] = this.lineRangeAt(this.prevPlainText, startLine);
           if (curRange[1] > curRange[0]) {
-            this.applyParagraphVisualStyle(startLine, this.prevPlainText);
+            const c: WysiwygThemeColors = WysiwygStyleHelper.resolveThemeColors(this.resMgr);
+            this.richController.updateSpanStyle({ start: raStart, end: raEnd, textStyle: this.defTextStyle(this.metas[startLine], c) });
+            this.applyParagraphVisualStyle(startLine, this.prevPlainText); this.applyTypingStyleForCaret(startLine, raEnd, this.prevPlainText);
           }
         }
       }
@@ -910,7 +924,10 @@ export class WysiwygEditorEngine {
     const startPos: number = range.start !== undefined ? Math.max(0, Math.min(text.length, range.start)) : 0;
     const endPos: number = range.end !== undefined ? Math.max(startPos, Math.min(text.length, range.end)) : startPos;
 
-    if (this.pendingTextMutation || this.expectedProgrammaticText !== null) {
+    const canSyncStale: boolean = WysiwygStyleHelper.shouldSyncSelectionDespitePendingExpected(
+      this.isLoadingDocument, this.programmaticDepth, this.pendingTextMutation,
+      this.expectedProgrammaticText, text);
+    if (this.pendingTextMutation || (this.expectedProgrammaticText !== null && !canSyncStale)) {
       // 按键/IME 上屏或程序化补全中间态的短暂选区偏移，交由随后的 handleDidChange 统一处理，不破坏工具栏高亮态。
       this.lastCaretOffset = startPos;
       return null;
@@ -952,6 +969,7 @@ export class WysiwygEditorEngine {
 
   /** 点击编辑器：优先处理任务勾选，否则若从未闭合的 [[...]] 点向空白/别处，触发自动闭合转双链。 */
   public handleTap(event: ClickEvent): boolean {
+    const wasUserIme: boolean = this.pendingTextMutation;
     this.pendingTextMutation = false;
     if (!this.ready || this.uiCtx === null) {
       return false;
@@ -985,6 +1003,10 @@ export class WysiwygEditorEngine {
       this.pushUndoNow();
       meta.checked = !meta.checked;
       this.applyParagraphVisualStyle(pIdx, this.prevPlainText);
+      const curCaret: number = this.safeCaret();
+      if (!this.typingOverrideActive && this.lineIndexAt(this.prevPlainText, curCaret) === pIdx) {
+        this.applyTypingStyleForCaret(pIdx, curCaret, this.prevPlainText);
+      }
       this.emitImmediateChange();
       return true;
     }
@@ -1150,7 +1172,10 @@ export class WysiwygEditorEngine {
         paragraphStyle: this.paraStyle(this.metas[pIdx + 1])
       });
       this.prevPlainText = expectedAfterImg;
+      this.typingOverrideActive = false;
+      this.lastCaretOffset = caret + 2;
       this.richController.setCaretOffset(caret + 2);
+      this.applyTypingStyleForCaret(pIdx + 1, caret + 2, expectedAfterImg);
     } else {
       const insertAt: number = range[1];
       const expected: string = `${curText.substring(0, insertAt)}\n \n${curText.substring(insertAt)}`;
@@ -1168,9 +1193,13 @@ export class WysiwygEditorEngine {
       });
       this.richController.addTextSpan('\n', { offset: insertAt + 2, style: bodyStyle, paragraphStyle: bodyPStyle });
       this.prevPlainText = expected;
+      this.typingOverrideActive = false;
+      this.lastCaretOffset = insertAt + 3;
       this.richController.setCaretOffset(insertAt + 3);
+      this.applyTypingStyleForCaret(pIdx + 2, insertAt + 3, expected);
     }
     this.emitActiveKind();
+    this.emitFormatStateAtCaret(this.lastCaretOffset, this.prevPlainText);
     this.emitImmediateChange();
   }
 
@@ -1446,6 +1475,10 @@ export class WysiwygEditorEngine {
       }
     }
     this.prevPlainText = working;
+    const safeC: number = Math.max(0, Math.min(working.length, this.safeCaret()));
+    this.typingOverrideActive = false;
+    this.applyTypingStyleForCaret(this.lineIndexAt(working, safeC), safeC, working);
+    this.emitFormatStateAtCaret(safeC, working);
     this.emitImmediateChange();
   }
 
@@ -1468,7 +1501,8 @@ export class WysiwygEditorEngine {
       this.typingOverrideActive = false;
       this.typingOverrideStart = -1;
       this.typingOverrideLine = -1;
-      this.pendingTextMutation = false;
+      const wasUserIme: boolean = this.pendingTextMutation;
+    this.pendingTextMutation = false;
       this.activeWikiOpenCaret = -1;
       // #7：清空旧文档遗留的撤销快照降频状态，防止新文档首次变更误吞/误补撤销快照。
       this.structureChangedSinceSnapshot = false;
@@ -1981,18 +2015,13 @@ export class WysiwygEditorEngine {
 
   // ==================== 行首与行内实时触发 ====================
 
-  private tryLiveMarkdownTriggers(lineIdx: number, raStart: number, raEnd: number, curText: string): void {
-    if (lineIdx < 0 || lineIdx >= this.metas.length) {
-      return;
-    }
+  private tryLiveMarkdownTriggers(lineIdx: number, raStart: number, raEnd: number, curText: string): boolean {
+    if (lineIdx < 0 || lineIdx >= this.metas.length) { return false; }
     const meta: WysiwygParagraph = this.metas[lineIdx];
     const immutableBlock: boolean = meta.kind === WysiwygBlockKind.CODE ||
       meta.kind === WysiwygBlockKind.TABLE || meta.kind === WysiwygBlockKind.MATH ||
-      meta.kind === WysiwygBlockKind.HTML || meta.kind === WysiwygBlockKind.HR ||
-      meta.kind === WysiwygBlockKind.IMAGE;
-    if (immutableBlock) {
-      return;
-    }
+      meta.kind === WysiwygBlockKind.HTML || meta.kind === WysiwygBlockKind.HR || meta.kind === WysiwygBlockKind.IMAGE;
+    if (immutableBlock) { return false; }
 
     const lineRange: [number, number] = this.lineRangeAt(curText, lineIdx);
     const caret: number = Math.max(lineRange[0], Math.min(lineRange[1], raEnd));
@@ -2001,29 +2030,22 @@ export class WysiwygEditorEngine {
     if (meta.kind === WysiwygBlockKind.PARAGRAPH) {
       const fullLine: string = curText.substring(lineRange[0], lineRange[1]);
       const blockTrig: BlockTriggerResult | null = WysiwygTriggers.matchBlockPrefix(prefix);
-      if (blockTrig !== null) {
-        this.applyBlockTrigger(lineIdx, lineRange[0], blockTrig, curText);
-        return;
-      }
+      if (blockTrig !== null) { this.applyBlockTrigger(lineIdx, lineRange[0], blockTrig, curText); return true; }
       if (raEnd - raStart > 1 && raStart === lineRange[0]) {
         const leadingMatch: RegExpExecArray | null =
           /^(#{1,6}\s+|[-*+]\s+\[[ xX]?\]\s+|[-*+]\s+|\d+[.)]\s+|>\s+)/.exec(fullLine);
         if (leadingMatch !== null) {
           const leadTrig: BlockTriggerResult | null = WysiwygTriggers.matchBlockPrefix(leadingMatch[1]);
-          if (leadTrig !== null) {
-            this.applyBlockTrigger(lineIdx, lineRange[0], leadTrig, curText);
-            return;
-          }
+          if (leadTrig !== null) { this.applyBlockTrigger(lineIdx, lineRange[0], leadTrig, curText); return true; }
         }
       }
     }
 
     if (raEnd > raStart) {
       const inlineTrig: InlineTriggerResult | null = WysiwygTriggers.matchInlineSyntax(prefix);
-      if (inlineTrig !== null) {
-        this.applyInlineTrigger(lineIdx, lineRange[0], inlineTrig, curText);
-      }
+      if (inlineTrig !== null) { this.applyInlineTrigger(lineIdx, lineRange[0], inlineTrig, curText); return true; }
     }
+    return false;
   }
 
   private applyBlockTrigger(lineIdx: number, lineStart: number, trig: BlockTriggerResult,
@@ -2248,6 +2270,7 @@ export class WysiwygEditorEngine {
       this.metas.splice(lineIdx + 1, 0, nextCode);
       this.prevPlainText = newText;
       this.applyParagraphVisualStyle(lineIdx + 1, newText);
+      this.applyTypingStyleForCaret(lineIdx + 1, this.safeCaret(), newText);
       return;
     }
 
@@ -2323,6 +2346,8 @@ export class WysiwygEditorEngine {
       this.prevPlainText = newText;
       this.applyParagraphVisualStyle(lineIdx, newText);
       this.applyParagraphVisualStyle(lineIdx + 1, newText);
+      const c: number = this.safeCaret();
+      this.applyTypingStyleForCaret(this.lineIndexAt(newText, c), c, newText);
       return;
     }
 
@@ -2390,6 +2415,7 @@ export class WysiwygEditorEngine {
     this.metas.splice(startLine, oldCount, ...replacements);
     this.prevPlainText = newText;
     this.applyParagraphVisualStyle(startLine, newText);
+    this.applyTypingStyleForCaret(startLine, this.safeCaret(), newText);
   }
 
   private unwrapParagraphToPlain(pIdx: number): void {
@@ -2556,6 +2582,9 @@ export class WysiwygEditorEngine {
       if (selStart === selEnd) {
         this.lastCaretOffset = nextStart;
         this.richController.setCaretOffset(nextStart);
+        if (!this.typingOverrideActive) {
+          this.applyTypingStyleForCaret(this.lineIndexAt(working, nextStart), nextStart, working);
+        }
       } else {
         this.richController.setSelection(nextStart, nextEnd);
       }
@@ -3439,30 +3468,9 @@ export class WysiwygEditorEngine {
   }
 
   private inlineFromExistingSpan(meta: WysiwygParagraph, sp: RichEditorTextSpanResult): WysiwygInline {
-    const inline: WysiwygInline = new WysiwygInline();
-    inline.text = sp.value;
     const urlStr: string | undefined = sp.urlStyle !== undefined && sp.urlStyle.url !== undefined
       ? String(sp.urlStyle.url) : undefined;
-    const decoded: DecodedSpanUrl = WysiwygStyleHelper.decodeSpanUrl(urlStr);
-    inline.kind = decoded.kind;
-    inline.target = decoded.target;
-    inline.originalDisplay = decoded.originalDisplay;
-    if (decoded.kind === WysiwygSpanKind.PLAIN) {
-      const fam: string = sp.textStyle.fontFamily !== undefined ? sp.textStyle.fontFamily.toLowerCase() : '';
-      inline.code = fam.includes('monospace');
-      inline.bold = !WysiwygStyleHelper.isHeadingParagraph(meta) &&
-        WysiwygStyleHelper.isBoldWeight(sp.textStyle.fontWeight);
-      inline.italic = sp.textStyle.fontStyle === FontStyle.Italic;
-      inline.strike = meta.kind !== WysiwygBlockKind.TASK &&
-        sp.textStyle.decoration !== undefined &&
-        sp.textStyle.decoration.type === TextDecorationType.LineThrough;
-      const bg: string = sp.textStyle.textBackgroundStyle !== undefined &&
-        sp.textStyle.textBackgroundStyle.color !== undefined
-        ? String(sp.textStyle.textBackgroundStyle.color).toLowerCase() : '';
-      inline.highlight = !inline.code && bg.length > 0 && bg !== '#00000000' && bg !== '0' &&
-        sp.textStyle.textBackgroundStyle?.color !== Color.Transparent;
-    }
-    return inline;
+    return WysiwygStyleHelper.inlineFromSpanProps(meta, sp.value, urlStr, sp.textStyle);
   }
 
   private renumberOrderedFrom(anchorIdx: number, fullText: string): void {

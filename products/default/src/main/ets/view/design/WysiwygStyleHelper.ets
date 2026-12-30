@@ -567,23 +567,26 @@ export class WysiwygStyleHelper {
     return inline;
   }
 
-  private static buildExtractedTextInline(meta: WysiwygParagraph, s: ExtractedSpan): WysiwygInline {
+  /**
+   * 文本 Span 样式反向提取为 WysiwygInline 的唯一单源实现（供 extractParagraphs 与 applyParagraphVisualStyle 共用）。
+   * 命中等宽字体时立即短路返回 inline.code=true，并区分标题/Callout 粗体与已完成任务划线，防止样式误固化。
+   */
+  public static inlineFromSpanProps(meta: WysiwygParagraph, value: string,
+    url: string | undefined, ts: RichEditorTextStyleResult | undefined): WysiwygInline {
     const inline: WysiwygInline = new WysiwygInline();
-    inline.text = s.value;
-    const decoded: DecodedSpanUrl = WysiwygStyleHelper.decodeSpanUrl(s.url);
+    inline.text = value;
+    const decoded: DecodedSpanUrl = WysiwygStyleHelper.decodeSpanUrl(url);
     if (decoded.kind !== WysiwygSpanKind.PLAIN) {
       inline.kind = decoded.kind;
       inline.target = decoded.target;
       inline.originalDisplay = decoded.originalDisplay;
       return inline;
     }
-    const ts: RichEditorTextStyleResult | undefined = s.textStyle;
     if (ts === undefined) {
       return inline;
     }
     const family: string = ts.fontFamily !== undefined ? ts.fontFamily.toLowerCase() : '';
-    const isMono: boolean = family.includes('monospace');
-    if (isMono) {
+    if (family.includes('monospace')) {
       inline.code = true;
       return inline;
     }
@@ -603,6 +606,10 @@ export class WysiwygStyleHelper {
     return inline;
   }
 
+  private static buildExtractedTextInline(meta: WysiwygParagraph, s: ExtractedSpan): WysiwygInline {
+    return WysiwygStyleHelper.inlineFromSpanProps(meta, s.value, s.url, s.textStyle);
+  }
+
   /** 是否具备标题排版（独立 HEADING 块，或列表项内嵌标题 `- ## 标题`）。 */
   public static isHeadingParagraph(meta: WysiwygParagraph): boolean {
     if (meta.kind === WysiwygBlockKind.HEADING) {
@@ -611,6 +618,36 @@ export class WysiwygStyleHelper {
     return (meta.kind === WysiwygBlockKind.BULLET ||
       meta.kind === WysiwygBlockKind.ORDERED ||
       meta.kind === WysiwygBlockKind.TASK) && meta.level > 0;
+  }
+
+  /**
+   * 判定空行首次输入是否需要剥离 RichEditor 可能从上一行（如标题）继承的异常样式并重置为段落默认样式。
+   * 保护边界：保留用户主动 B/I/~/==/` 覆盖、Markdown 触发器结果、粘贴富文本、标题及列表内嵌标题。
+   */
+  public static shouldNormalizeFreshEmptyLineInput(meta: WysiwygParagraph, wasEmptyLine: boolean,
+    wasUserIme: boolean, typingOverrideActive: boolean, triggered: boolean): boolean {
+    if (!wasEmptyLine || !wasUserIme || typingOverrideActive || triggered) {
+      return false;
+    }
+    if (WysiwygStyleHelper.isHeadingParagraph(meta)) {
+      return false;
+    }
+    return meta.kind === WysiwygBlockKind.PARAGRAPH ||
+      meta.kind === WysiwygBlockKind.BULLET ||
+      meta.kind === WysiwygBlockKind.ORDERED ||
+      meta.kind === WysiwygBlockKind.TASK ||
+      meta.kind === WysiwygBlockKind.QUOTE;
+  }
+
+  /**
+   * 判定选区变更时能否跳过陈旧的 expectedProgrammaticText 拦截以即时同步工具栏与 typingStyle
+   * （同时保留 expectedProgrammaticText 供可能迟到的异步 onDidChange 回声核销）。
+   */
+  public static shouldSyncSelectionDespitePendingExpected(isLoading: boolean,
+    programmaticDepth: number, pendingTextMutation: boolean,
+    expected: string | null, prevPlainText: string): boolean {
+    return !isLoading && programmaticDepth === 0 && !pendingTextMutation &&
+      expected !== null && expected === prevPlainText;
   }
 
   /** 切换指定标题层级：列表项保留原列表符号（仅切换 level），普通段/标题切换 HEADING。 */

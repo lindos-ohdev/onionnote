@@ -2,7 +2,8 @@ import { describe, it, expect } from '@ohos/hypium';
 import { SyncStatus, SyncFileFilter, SyncPathGuard, VaultInfo } from '@ohos/domain';
 import { Breakpoints } from '@ohos/common';
 import { ExtensionBridge, ShareNotifyPayload, VaultPath } from '@ohos/vault';
-import { WysiwygTriggers } from '@ohos/markdown';
+import { WysiwygBlockKind, WysiwygInline, WysiwygParagraph, WysiwygTriggers } from '@ohos/markdown';
+import { WysiwygStyleHelper } from '../main/ets/view/design/WysiwygStyleHelper';
 import { ExternalLinkGuard, ExternalLinkValidation } from '../main/ets/viewmodel/ExternalLinkGuard';
 import { NoteSortPrefs } from '../main/ets/viewmodel/NoteSortPrefs';
 import { NoteTimeFormatter, NoteTimeLabel } from '../main/ets/viewmodel/NoteTimeFormatter';
@@ -671,6 +672,111 @@ export default function abilityHardeningTest() {
       }
       expect(h.size()).assertEqual(NoteHistoryStack.MAX_SIZE);
       expect(h.current()).assertEqual('n_64.md');
+    });
+
+    it('normalizes fresh empty-line IME input without overriding headings, user bold, triggers, or paste', 0, () => {
+      const makePara = (kind: WysiwygBlockKind, level: number = 0): WysiwygParagraph => {
+        const p: WysiwygParagraph = new WysiwygParagraph();
+        p.kind = kind;
+        p.level = level;
+        return p;
+      };
+      // 空正文/无序/有序/待办/引用在真实 IME 首次上屏且无主动覆盖与触发时必须归一化
+      expect(WysiwygStyleHelper.shouldNormalizeFreshEmptyLineInput(
+        makePara(WysiwygBlockKind.PARAGRAPH), true, true, false, false)).assertTrue();
+      expect(WysiwygStyleHelper.shouldNormalizeFreshEmptyLineInput(
+        makePara(WysiwygBlockKind.BULLET), true, true, false, false)).assertTrue();
+      expect(WysiwygStyleHelper.shouldNormalizeFreshEmptyLineInput(
+        makePara(WysiwygBlockKind.ORDERED), true, true, false, false)).assertTrue();
+      expect(WysiwygStyleHelper.shouldNormalizeFreshEmptyLineInput(
+        makePara(WysiwygBlockKind.TASK), true, true, false, false)).assertTrue();
+      expect(WysiwygStyleHelper.shouldNormalizeFreshEmptyLineInput(
+        makePara(WysiwygBlockKind.QUOTE), true, true, false, false)).assertTrue();
+
+      // 保护边界：非空行 / 粘贴富文本 / 主动 B/I 覆盖 / 已触发 Markdown 语法
+      expect(WysiwygStyleHelper.shouldNormalizeFreshEmptyLineInput(
+        makePara(WysiwygBlockKind.BULLET), false, true, false, false)).assertFalse();
+      expect(WysiwygStyleHelper.shouldNormalizeFreshEmptyLineInput(
+        makePara(WysiwygBlockKind.BULLET), true, false, false, false)).assertFalse();
+      expect(WysiwygStyleHelper.shouldNormalizeFreshEmptyLineInput(
+        makePara(WysiwygBlockKind.BULLET), true, true, true, false)).assertFalse();
+      expect(WysiwygStyleHelper.shouldNormalizeFreshEmptyLineInput(
+        makePara(WysiwygBlockKind.BULLET), true, true, false, true)).assertFalse();
+
+      // 保护边界：标题、列表内嵌标题（Issue #10）、代码块、Callout 标题与原子块
+      expect(WysiwygStyleHelper.shouldNormalizeFreshEmptyLineInput(
+        makePara(WysiwygBlockKind.HEADING, 1), true, true, false, false)).assertFalse();
+      expect(WysiwygStyleHelper.shouldNormalizeFreshEmptyLineInput(
+        makePara(WysiwygBlockKind.BULLET, 2), true, true, false, false)).assertFalse();
+      expect(WysiwygStyleHelper.shouldNormalizeFreshEmptyLineInput(
+        makePara(WysiwygBlockKind.CODE), true, true, false, false)).assertFalse();
+      expect(WysiwygStyleHelper.shouldNormalizeFreshEmptyLineInput(
+        makePara(WysiwygBlockKind.CALLOUT), true, true, false, false)).assertFalse();
+      expect(WysiwygStyleHelper.shouldNormalizeFreshEmptyLineInput(
+        makePara(WysiwygBlockKind.TABLE), true, true, false, false)).assertFalse();
+      expect(WysiwygStyleHelper.shouldNormalizeFreshEmptyLineInput(
+        makePara(WysiwygBlockKind.IMAGE), true, true, false, false)).assertFalse();
+      expect(WysiwygStyleHelper.shouldNormalizeFreshEmptyLineInput(
+        makePara(WysiwygBlockKind.HR), true, true, false, false)).assertFalse();
+      expect(WysiwygStyleHelper.shouldNormalizeFreshEmptyLineInput(
+        makePara(WysiwygBlockKind.EMBED), true, true, false, false)).assertFalse();
+
+      // RC1：仅当非加载、非编程变更、非按键中间态且 expected 与当前文本一致时允许选区即时同步
+      expect(WysiwygStyleHelper.shouldSyncSelectionDespitePendingExpected(
+        false, 0, false, 'abc', 'abc')).assertTrue();
+      expect(WysiwygStyleHelper.shouldSyncSelectionDespitePendingExpected(
+        true, 0, false, 'abc', 'abc')).assertFalse();
+      expect(WysiwygStyleHelper.shouldSyncSelectionDespitePendingExpected(
+        false, 1, false, 'abc', 'abc')).assertFalse();
+      expect(WysiwygStyleHelper.shouldSyncSelectionDespitePendingExpected(
+        false, 0, true, 'abc', 'abc')).assertFalse();
+      expect(WysiwygStyleHelper.shouldSyncSelectionDespitePendingExpected(
+        false, 0, false, 'abc', 'ab')).assertFalse();
+      expect(WysiwygStyleHelper.shouldSyncSelectionDespitePendingExpected(
+        false, 0, false, null, 'abc')).assertFalse();
+
+      // 单源 inlineFromSpanProps：等宽代码短路、标题/Callout 屏蔽粗体、已完成任务屏蔽划线
+      const monoTs: RichEditorTextStyleResult = {
+        fontColor: '#000000',
+        fontSize: 15,
+        fontStyle: FontStyle.Italic,
+        fontWeight: FontWeight.Bold,
+        fontFamily: 'monospace',
+        decoration: { type: TextDecorationType.LineThrough, color: '#000000' },
+        textBackgroundStyle: { color: '#FFFF00' }
+      };
+      const monoInl: WysiwygInline = WysiwygStyleHelper.inlineFromSpanProps(
+        makePara(WysiwygBlockKind.PARAGRAPH), 'const x = 1', undefined, monoTs);
+      expect(monoInl.code).assertTrue();
+      expect(monoInl.bold).assertFalse();
+      expect(monoInl.italic).assertFalse();
+      expect(monoInl.strike).assertFalse();
+      expect(monoInl.highlight).assertFalse();
+
+      const boldTs: RichEditorTextStyleResult = {
+        fontColor: '#000000',
+        fontSize: 15,
+        fontStyle: FontStyle.Normal,
+        fontWeight: FontWeight.Bold,
+        fontFamily: 'HarmonyOS Sans',
+        decoration: { type: TextDecorationType.LineThrough, color: '#000000' }
+      };
+      const calloutInl: WysiwygInline = WysiwygStyleHelper.inlineFromSpanProps(
+        makePara(WysiwygBlockKind.CALLOUT), 'Note title', undefined, boldTs);
+      expect(calloutInl.bold).assertFalse();
+      expect(calloutInl.strike).assertTrue();
+
+      const checkedTask: WysiwygParagraph = makePara(WysiwygBlockKind.TASK);
+      checkedTask.checked = true;
+      const checkedInl: WysiwygInline = WysiwygStyleHelper.inlineFromSpanProps(
+        checkedTask, 'done', undefined, boldTs);
+      expect(checkedInl.bold).assertTrue();
+      expect(checkedInl.strike).assertFalse();
+
+      const openTask: WysiwygParagraph = makePara(WysiwygBlockKind.TASK);
+      const openInl: WysiwygInline = WysiwygStyleHelper.inlineFromSpanProps(
+        openTask, 'cancelled', undefined, boldTs);
+      expect(openInl.strike).assertTrue();
     });
   });
 }

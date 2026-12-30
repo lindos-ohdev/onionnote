@@ -19,6 +19,18 @@
 
 ## 进行中
 
+### [2026-12-30] 修复 Issue #15：所见模式标题下空行输入继承 H1 粗体与大字号
+- 状态：已完成
+- 目标：根治 GitHub Issue #15（在 `# 标题` 下方空列表/任务/引用/正文行输入时，首字被固化为正文字号加粗、后续字沿用 H1 大字号加粗且工具栏误亮 `H1`/`B`），并收口全部同类尾巴与 2 阶/3 阶防回归。
+- 范围：`WysiwygStyleHelper.ets`、`WysiwygEditorEngine.ets`（`3743/3748` 行）、`AbilityHardening.test.ets`、`doc/DEVELOPMENT.md`。**不做**：改动 `DesignIndex.ets` 或标题 `\n` 行高语义。
+- 分步清单：
+  - [x] 拉取 Issue #15 录屏并在 `Mate 90 Pro` 上用 `helloworld` 像素级复现（`h` 小号加粗 + `elloworld` 大号加粗 + 工具栏亮 `B`）
+  - [x] 在 `WysiwygStyleHelper.ets` 新增 `shouldNormalizeFreshEmptyLineInput` / `shouldSyncSelectionDespitePendingExpected` / 单源 `inlineFromSpanProps`，改造 `WysiwygEditorEngine.ets`（RC1–RC5 + 6 处同类 `typingStyle` 同步尾巴）
+  - [x] 补充边界单测，跑通 `check arkts`（0 错误）、`default` 单测（114/114）、`devecocli build` 与 `audit-guard.ps1`（`FAIL=0`）
+  - [x] 在 `Mate 90 Pro` 复测空有序 `1. ordereditem`、空无序 `helloworld`、空待办 `taskitem`、空引用 `quoteok`、主动 `B`+输入（导出 `- **boldtext**`）、未完成划线 `☐ cancelled`、Callout、代码块、`- ## KeepH2`（Issue #10）与标题内续写，并还原 `Edge-Long-Note.md`
+- 风险与回滚：`git checkout` 可完整回滚。
+- 最新进度：2026-12-30 13:05 已通过全部 4 台模拟器（手机/折叠展开+折叠/平板/二合一自由窗）极限复测，开始提交并发布 `v1.6.17`。
+
 ### [2026-12-28] 发布 v1.6.16 小版本
 - 状态：已完成
 - 目标：合入分享详情页重构与外部导入命名/目录单源化（`0f18f8f`），发布 `v1.6.16`（`versionCode: 1000818`、`buildVersion: "31"`）。
