@@ -1,4 +1,5 @@
 import { describe, it, expect } from '@ohos/hypium';
+import { ConfigurationConstant } from '@kit.AbilityKit';
 import { SyncStatus, SyncFileFilter, SyncPathGuard, VaultInfo } from '@ohos/domain';
 import { Breakpoints } from '@ohos/common';
 import { ExtensionBridge, ShareNotifyPayload, VaultPath } from '@ohos/vault';
@@ -817,6 +818,28 @@ export default function abilityHardeningTest() {
       expect(TypographyFontHelper.isSafeSandboxFileName('../secret.ttf')).assertFalse();
       expect(TypographyFontHelper.isSafeSandboxFileName('sub/font.ttf')).assertFalse();
       expect(TypographyFontHelper.isSafeSandboxFileName('sub\\font.ttf')).assertFalse();
+    });
+
+    it('resolves effective dark mode and status bar content color without relying on mediaquery', 0, () => {
+      const notSet: number = ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET;
+      const dark: number = ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+      const light: number = ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT;
+
+      // 跟随系统：严格遵从运行期 config.colorMode
+      expect(ImmersiveWindow.resolveEffectiveIsDark(notSet, dark)).assertTrue();
+      expect(ImmersiveWindow.resolveEffectiveIsDark(notSet, light)).assertFalse();
+      expect(ImmersiveWindow.resolveEffectiveIsDark(notSet, undefined)).assertFalse();
+      expect(ImmersiveWindow.resolveEffectiveIsDark(notSet, notSet)).assertFalse();
+
+      // 应用显式指定浅/深色：覆盖系统模式（避免系统深色+应用浅色时状态栏变白）
+      expect(ImmersiveWindow.resolveEffectiveIsDark(light, dark)).assertFalse();
+      expect(ImmersiveWindow.resolveEffectiveIsDark(light, light)).assertFalse();
+      expect(ImmersiveWindow.resolveEffectiveIsDark(dark, light)).assertTrue();
+      expect(ImmersiveWindow.resolveEffectiveIsDark(dark, dark)).assertTrue();
+
+      // 前景色映射与 base/dark color.json design_text_primary 一致
+      expect(ImmersiveWindow.resolveStatusBarContentColor(false)).assertEqual('#1D1B18');
+      expect(ImmersiveWindow.resolveStatusBarContentColor(true)).assertEqual('#F5EFEA');
     });
   });
 }

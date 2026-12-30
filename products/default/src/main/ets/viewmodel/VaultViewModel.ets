@@ -524,9 +524,11 @@ export class VaultViewModel {
     }
   }
 
-  private applyThemeMode(mode: number): void {
+  private applyThemeMode(mode: number, skipIfNotSet: boolean = false): void {
+    AbilityContextHolder.appThemeMode = mode;
     const context: common.Context | null = this.context;
     if (context === null) {
+      AbilityContextHolder.syncSystemBarColors();
       return;
     }
     try {
@@ -534,12 +536,17 @@ export class VaultViewModel {
         context.getApplicationContext().setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_DARK);
       } else if (mode === ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT) {
         context.getApplicationContext().setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT);
-      } else {
+      } else if (!skipIfNotSet) {
         context.getApplicationContext().setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET);
+      }
+      if (AbilityContextHolder.context !== undefined) {
+        AbilityContextHolder.systemColorMode = AbilityContextHolder.context.config.colorMode;
       }
     } catch (error) {
       LOG.warn('apply theme mode failed');
     }
+    // 手动调用 setColorMode 不会触发 onConfigurationUpdate，须主动同步窗口级状态栏前景色。
+    AbilityContextHolder.syncSystemBarColors();
   }
 
   public async loadPreferences(context: common.Context): Promise<void> {
@@ -554,7 +561,7 @@ export class VaultViewModel {
         ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET);
       if (typeof theme === 'number') {
         this.themeMode = theme;
-        this.applyThemeMode(theme);
+        this.applyThemeMode(theme, true);
       }
       const dblTap: preferences.ValueType = await store.get('doubleTapToEdit', false);
       if (typeof dblTap === 'boolean') {

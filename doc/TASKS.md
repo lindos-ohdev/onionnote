@@ -19,6 +19,19 @@
 
 ## 进行中
 
+### [2026-12-30] 修复上架检测状态栏对比度 < 3（UX 状态栏不通过）
+- 状态：已完成
+- 目标：根治云测试（Mate 80，HarmonyOS 7.0.0.105，v1.6.12）3 项 UX 状态栏不通过（浅色页面显示白色状态栏文字，对比度 ~1.07 < 3.0）。
+- 范围：`ImmersiveWindow.ets`、`AbilityContextHolder.ets`、`DefaultAbility.ets`、`ImmersiveChrome.ets`、`VaultViewModel.ets`、`DesignIndex.ets`（`4695/4756`，净减 60 行）、`EditorPane.ets`（`1812/1815`）、`AbilityHardening.test.ets`、`doc/DEVELOPMENT.md`。**不做**：改动 `module.json5` 权限或 UI 视觉色板。
+- 分步清单：
+  - [x] 提取 3 份 MHTML 报告 15 张截图并解析 529 MB `hilog-20261226-102130.gz`
+  - [x] 修复 4 层并发根因并统一抽取 `ImmersiveChrome.titleBarStyle()`（`EditorPane` 补齐 `contentStyle.titleStyle.mainTitleColor`，彻底消除 `HdsNavigation` 在 `FullPage` 切换时将 `#FF1D1B18` 强行覆盖为 `#FFFFFFFF` 的 C++ 行为）
+  - [x] 在 `AbilityHardening.test.ets` 补充 `resolveEffectiveIsDark` 全状态矩阵单测
+  - [x] 跑通 `default` 单测（`116/116`）、`devecocli build` 与 `audit-guard.ps1`（`FAIL=0, WARN=1`）
+  - [x] 模拟器全矩阵 WCAG 对比度实测（浅色首页/工作台阅读/滚动模糊/抽屉/编辑态 `15.51–15.65:1`，深色首页/工作台/编辑态/搜索/更多 `16.38:1`），`hilog` 确认全部 4 个 `HdsNavigation` 输出 `#FF1D1B18`/`#FFF5EFEA`、零 `#FFFFFFFF` 覆盖
+  - [x] 更新 `doc/DEVELOPMENT.md` 并汇报（待用户确认是否一并发版 `v1.6.19`）
+- 最新进度：2026-12-30 15:36 全部验证通过，准备提交。
+
 ### [2026-12-30] 发布 v1.6.18 小版本
 - 状态：已完成
 - 目标：合入 PR #16（`1b3a938`）及其 2/3 阶加固（`af54103`），发布 `v1.6.18`（`versionCode: 1000820`、`buildVersion: "33"`）。

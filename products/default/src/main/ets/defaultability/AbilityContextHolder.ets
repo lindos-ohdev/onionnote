@@ -1,4 +1,6 @@
-import { common } from '@kit.AbilityKit';
+import { common, ConfigurationConstant } from '@kit.AbilityKit';
+import { window } from '@kit.ArkUI';
+import { ImmersiveWindow } from './ImmersiveWindow';
 
 /**
  * Ability 上下文持有者。
@@ -8,6 +10,19 @@ import { common } from '@kit.AbilityKit';
 export class AbilityContextHolder {
   /** 当前 UIAbility 上下文；未注册时为 undefined。 */
   public static context: common.UIAbilityContext | undefined = undefined;
+  /** 主窗口引用（用于窗口级统一同步状态栏与导航条前景色）。 */
+  public static mainWindow: window.Window | undefined = undefined;
+  /** 用户在应用内设置的主题偏好（COLOR_MODE_NOT_SET / DARK / LIGHT）。 */
+  public static appThemeMode: number = ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET;
+  /** 最新运行期环境 colorMode（来自 context.config.colorMode / onConfigurationUpdate）。 */
+  public static systemColorMode: number | undefined = undefined;
+
+  /** 按应用偏好与运行期环境 colorMode 统一同步系统栏前景色。 */
+  public static syncSystemBarColors(): void {
+    const isDark: boolean = ImmersiveWindow.resolveEffectiveIsDark(
+      AbilityContextHolder.appThemeMode, AbilityContextHolder.systemColorMode);
+    ImmersiveWindow.applySystemBarColors(AbilityContextHolder.mainWindow, isDark);
+  }
   /** 桌面长按快捷方式/服务卡片待消费动作（quick_note / daily_note / search / quick_add_task / open_note）。 */
   public static pendingShortcutAction: string = '';
   /** 服务卡片跳转指定笔记时携带的相对路径。 */

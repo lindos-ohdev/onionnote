@@ -2,7 +2,6 @@ import {
   curves,
   KeyboardAvoidMode,
   LengthMetrics,
-  mediaquery,
   SegmentButtonV2ItemOptions,
   SegmentButtonV2Items,
   SymbolGlyphModifier,
@@ -201,7 +200,6 @@ struct DesignIndex {
   private pendingExternalEditAfter: boolean = false; // 导入后是否立即进入编辑态
   @Local keyboardHeight: number = 0;       // 键盘高度（vp，NONE 避让下让位）
   @Local editorKeyboardMode: boolean = false; // 编辑区键盘交互态（切换 NONE 避让）
-  @Local isDarkMode: boolean = false;    // 深色模式标志（供 HdsNavigation.systemBarStyle 同步状态栏前景色）
 
   // ===== 控制器与画布上下文 =====
   private swiperController: SwiperController = new SwiperController();
@@ -221,7 +219,6 @@ struct DesignIndex {
   private itemLongPressTimer: number = -1;
   @Local initReady: boolean = false;             // 视图模型初始化完成（未就绪前不渲染引导页防闪烁）
   private syncReady: boolean = false;            // 同步配置初始化完成
-  private darkModeListener: mediaquery.MediaQueryListener | null = null; // 深浅色切换监听（Canvas 重绘）
   /** 主窗口：用于订阅键盘高度变化。 */
   private mainWindow: window.Window | undefined = undefined;
   /** 键盘高度变化回调（单位 px）。 */
@@ -351,28 +348,9 @@ struct DesignIndex {
     return new SegmentButtonV2Items(opts);
   }
 
-  /** 沉浸光感渐进模糊顶栏的静止/滚动后显式深浅对比文字与图标样式（静止态不设 blurRadius 以保持列表首行锐利）。 */
+  /** 沉浸光感渐进模糊顶栏的静止/滚动后样式（复用 ImmersiveChrome 单一事实源）。 */
   private createImmersiveTitleBarStyle(scrolled: boolean): HdsNavigationTitleBarStyle {
-    return {
-      backgroundStyle: scrolled ? {
-        backgroundColor: Color.Transparent,
-        blurRadius: ImmersiveChrome.GRADIENT_BLUR_RADIUS
-      } : {
-        backgroundColor: Color.Transparent
-      },
-      contentStyle: {
-        titleStyle: {
-          mainTitleColor: $r('app.color.design_text_primary'),
-          subTitleColor: $r('app.color.design_text_secondary')
-        },
-        backIconStyle: {
-          iconColor: $r('app.color.design_text_primary')
-        },
-        menuStyle: {
-          iconColor: $r('app.color.design_text_primary')
-        }
-      }
-    };
+    return ImmersiveChrome.titleBarStyle(scrolled);
   }
 
   // ===== 静态定义 =====
@@ -508,12 +486,6 @@ struct DesignIndex {
         LOG.error(`background draft flush failed: ${error.message}`);
       });
     };
-    // 深浅色切换：同步状态栏/导航栏前景色
-    this.darkModeListener = this.getUIContext().getMediaQuery().matchMediaSync('(dark-mode: true)');
-    this.isDarkMode = this.darkModeListener.matches;
-    this.darkModeListener.on('change', (result: mediaquery.MediaQueryResult) => {
-      this.syncSystemBarColors(result.matches);
-    });
   }
 
   onPageShow(): void {
@@ -551,11 +523,10 @@ struct DesignIndex {
         this.mainWindow.off('avoidAreaChange', this.avoidAreaCallback);
       } catch (_error) {
       }
+      if (AbilityContextHolder.mainWindow === this.mainWindow) {
+        AbilityContextHolder.mainWindow = undefined;
+      }
       this.mainWindow = undefined;
-    }
-    if (this.darkModeListener !== null) {
-      this.darkModeListener.off('change');
-      this.darkModeListener = null;
     }
   }
 
@@ -1712,10 +1683,6 @@ struct DesignIndex {
     .bindToScrollable(this.filesSegment === 0 ? [this.filesScroller, this.notesGridScroller] :
       [this.bookmarksScroller, this.bookmarksGridScroller])
     .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
-    .systemBarStyle(
-      { statusBarContentColor: ImmersiveChrome.statusBarContentColor(this.isDarkMode) },
-      { statusBarContentColor: ImmersiveChrome.statusBarContentColor(this.isDarkMode) }
-    )
     .titleBar({
       avoidLayoutSafeArea: true,
       enableComponentSafeArea: false,
@@ -2904,10 +2871,6 @@ struct DesignIndex {
     .backgroundColor($r('app.color.design_bg'))
     .bindToScrollable([this.searchScroller])
     .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
-    .systemBarStyle(
-      { statusBarContentColor: ImmersiveChrome.statusBarContentColor(this.isDarkMode) },
-      { statusBarContentColor: ImmersiveChrome.statusBarContentColor(this.isDarkMode) }
-    )
     .titleBar({
       avoidLayoutSafeArea: true,
       enableComponentSafeArea: false,
@@ -3136,10 +3099,6 @@ struct DesignIndex {
     .backgroundColor($r('app.color.design_bg'))
     .bindToScrollable([this.moreScroller])
     .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
-    .systemBarStyle(
-      { statusBarContentColor: ImmersiveChrome.statusBarContentColor(this.isDarkMode) },
-      { statusBarContentColor: ImmersiveChrome.statusBarContentColor(this.isDarkMode) }
-    )
     .titleBar({
       avoidLayoutSafeArea: true,
       enableComponentSafeArea: false,
@@ -3471,8 +3430,9 @@ struct DesignIndex {
         return;
       }
       this.mainWindow = win;
+      AbilityContextHolder.mainWindow = win;
       this.refreshWindowAvoidAreas(win);
-      this.syncSystemBarColors(this.darkModeListener !== null ? this.darkModeListener.matches : false);
+      AbilityContextHolder.syncSystemBarColors();
       try {
         win.on('avoidAreaChange', this.avoidAreaCallback);
       } catch (error) {
@@ -3524,26 +3484,6 @@ struct DesignIndex {
     } catch (error) {
       const err = error as BusinessError;
       LOG.error(`refresh avoid area failed, code=${err.code}, message=${err.message}`);
-    }
-  }
-
-  /** 沉浸全屏模式下同步系统状态栏与导航条前景色，确保深浅主题下图标文字清晰对比。 */
-  private syncSystemBarColors(isDark: boolean): void {
-    this.isDarkMode = isDark;
-    if (this.mainWindow === undefined) {
-      return;
-    }
-    const contentColor: string = ImmersiveChrome.statusBarContentColor(isDark);
-    try {
-      this.mainWindow.setWindowSystemBarProperties({
-        statusBarContentColor: contentColor,
-        navigationBarContentColor: contentColor
-      }).catch((error: BusinessError): void => {
-        LOG.debug(`setWindowSystemBarProperties ignored, code=${error.code}, message=${error.message}`);
-      });
-    } catch (error) {
-      const err = error as BusinessError;
-      LOG.debug(`setWindowSystemBarProperties unsupported, code=${err.code}`);
     }
   }
 

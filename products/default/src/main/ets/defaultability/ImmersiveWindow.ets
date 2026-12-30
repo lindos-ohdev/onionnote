@@ -1,3 +1,4 @@
+import { ConfigurationConstant } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
 import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -33,6 +34,54 @@ export class ImmersiveWindow {
   private static readonly MIN_WINDOW_WIDTH_VP: number = 360;
   /** 自由窗口最小高度（vp）。 */
   private static readonly MIN_WINDOW_HEIGHT_VP: number = 480;
+  /** 深色模式状态栏浅色图标/文字（与 dark/element/color.json 中 design_text_primary 一致）。 */
+  static readonly STATUS_BAR_DARK_CONTENT: string = '#F5EFEA';
+  /** 浅色模式状态栏深色图标/文字（与 base/element/color.json 中 design_text_primary 一致）。 */
+  static readonly STATUS_BAR_LIGHT_CONTENT: string = '#1D1B18';
+
+  /**
+   * 判定当前窗口实际应呈现的深浅色状态（单一事实源）：
+   * - 应用内显式指定浅/深色时优先遵从应用设置；
+   * - 跟随系统（COLOR_MODE_NOT_SET）时严格以运行期 config.colorMode 为准，
+   *   禁止依赖可能与实际渲染主题错位的 `matchMediaSync('(dark-mode: true)')`。
+   */
+  static resolveEffectiveIsDark(appThemeMode: number, configColorMode: number | undefined): boolean {
+    if (appThemeMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK) {
+      return true;
+    }
+    if (appThemeMode === ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT) {
+      return false;
+    }
+    return configColorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+  }
+
+  /** 返回当前深浅色对应的状态栏/导航条前景色（浅底深字 #1D1B18、深底浅字 #F5EFEA）。 */
+  static resolveStatusBarContentColor(isDark: boolean): string {
+    return isDark ? ImmersiveWindow.STATUS_BAR_DARK_CONTENT : ImmersiveWindow.STATUS_BAR_LIGHT_CONTENT;
+  }
+
+  /**
+   * 窗口级统一同步系统状态栏与导航条前景色。
+   * 遵循 ArkUI 官方规范（ts-basic-components-navigation），不与 Navigation/HdsNavigation.systemBarStyle 混用，
+   * 避免压入 NavDestination 时触发 `SetStatusBarColorForNavigation: clear` 恢复默认白色状态栏。
+   */
+  static applySystemBarColors(mainWindow: window.Window | undefined, isDark: boolean): void {
+    if (mainWindow === undefined) {
+      return;
+    }
+    const contentColor: string = ImmersiveWindow.resolveStatusBarContentColor(isDark);
+    try {
+      mainWindow.setWindowSystemBarProperties({
+        statusBarContentColor: contentColor,
+        navigationBarContentColor: contentColor
+      }).catch((error: BusinessError): void => {
+        hilog.debug(DOMAIN, TAG, 'setWindowSystemBarProperties ignored, code=%{public}d', error.code);
+      });
+    } catch (error) {
+      const err = error as BusinessError;
+      hilog.debug(DOMAIN, TAG, 'setWindowSystemBarProperties unsupported, code=%{public}d', err.code);
+    }
+  }
 
   /** 是否为本次沉浸改造的目标设备形态（仅 2in1 自由窗口）。 */
   static isTargetDevice(): boolean {

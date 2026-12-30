@@ -1,4 +1,4 @@
-import { AbilityConstant, ConfigurationConstant, UIAbility, Want } from '@kit.AbilityKit';
+import { AbilityConstant, Configuration, ConfigurationConstant, UIAbility, Want } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { KeyboardAvoidMode, window } from '@kit.ArkUI';
 import { AbilityContextHolder } from './AbilityContextHolder';
@@ -11,6 +11,7 @@ export default class DefaultAbility extends UIAbility {
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
     // 注册 Ability 上下文，供视图模型启动外部链接（系统浏览器）。
     AbilityContextHolder.context = this.context;
+    AbilityContextHolder.systemColorMode = this.context.config.colorMode;
     this.extractLaunchWant(want);
   }
 
@@ -86,10 +87,15 @@ export default class DefaultAbility extends UIAbility {
       // 键盘避让默认压缩模式：弹窗与浮层不会被键盘遮挡。
       // 窄屏编辑器进入键盘交互态时，DesignIndex 会临时切换为 NONE 避让，
       // 使底部悬浮导航栏沉到键盘下方、编辑工具栏紧贴键盘上沿。
-      windowStage.getMainWindowSync().getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE);
+      const mainWin = windowStage.getMainWindowSync();
+      mainWin.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE);
+      // 记录主窗口并在 loadContent 生效后立即同步状态栏前景色（避免首帧闪烁及 setColorMode 乱序竞态）。
+      AbilityContextHolder.mainWindow = mainWin;
+      AbilityContextHolder.systemColorMode = this.context.config.colorMode;
+      AbilityContextHolder.syncSystemBarColors();
       // 2in1 沉浸式：隐藏系统标题栏（保留三键下沉页面区），由应用 chrome 接管。
       // 文档要求 setWindowDecorVisible 在 loadContent 生效后调用，故置于本回调内。
-      ImmersiveWindow.apply(windowStage.getMainWindowSync());
+      ImmersiveWindow.apply(mainWin);
     });
 
     try {
@@ -98,22 +104,26 @@ export default class DefaultAbility extends UIAbility {
     } catch (err) {
       hilog.error(DOMAIN, 'testTag', 'Failed to set layout fullscreen. Cause: %{public}s', JSON.stringify(err));
     }
+  }
 
-    try {
-      this.context.getApplicationContext().setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET);
-    } catch (err) {
-      hilog.error(DOMAIN, 'testTag', 'Failed to set colorMode. Cause: %{public}s', JSON.stringify(err));
+  onConfigurationUpdate(newConfig: Configuration): void {
+    if (newConfig.colorMode !== undefined) {
+      AbilityContextHolder.systemColorMode = newConfig.colorMode;
+      AbilityContextHolder.syncSystemBarColors();
     }
   }
 
   onWindowStageDestroy(): void {
     // Main window is destroyed, release UI related resources
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onWindowStageDestroy');
+    AbilityContextHolder.mainWindow = undefined;
   }
 
   onForeground(): void {
     // Ability has brought to foreground
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onForeground');
+    AbilityContextHolder.systemColorMode = this.context.config.colorMode;
+    AbilityContextHolder.syncSystemBarColors();
     if (AbilityContextHolder.onForeground !== null) {
       AbilityContextHolder.onForeground();
     }

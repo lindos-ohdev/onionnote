@@ -382,8 +382,8 @@ export struct EditorPane {
             divider: { showType: DividerShowType.OFF }
           },
           style: {
-            originalStyle: { backgroundStyle: { backgroundColor: Color.Transparent } },
-            scrollEffectStyle: { backgroundStyle: { backgroundColor: Color.Transparent, blurRadius: ImmersiveChrome.GRADIENT_BLUR_RADIUS } },
+            originalStyle: ImmersiveChrome.titleBarStyle(false),
+            scrollEffectStyle: ImmersiveChrome.titleBarStyle(true),
             scrollEffectOpts: ImmersiveChrome.scrollEffectOpts(),
             systemMaterialEffect: ImmersiveChrome.systemMaterialEffect()
           }
